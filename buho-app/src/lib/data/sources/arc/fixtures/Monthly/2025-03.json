@@ -1,0 +1,379 @@
+{
+    "timelineItems": [
+        {
+            "itemId": "A1000000-0000-4000-8000-000000000001",
+            "isVisit": true,
+            "startDate": "2025-03-14T07:00:00Z",
+            "endDate": "2025-03-14T07:42:10Z",
+            "nextItemId": "A1000000-0000-4000-8000-000000000002",
+            "center": {
+                "latitude": 48.8566,
+                "longitude": 2.3522
+            },
+            "radius": {
+                "mean": 18,
+                "sd": 6
+            },
+            "altitude": 35.2,
+            "stepCount": 120,
+            "floorsAscended": 1,
+            "floorsDescended": 0,
+            "lastSaved": "2025-03-14T20:00:00Z",
+            "samples": [
+                {
+                    "sampleId": "S-A-1",
+                    "timelineItemId": "A1000000-0000-4000-8000-000000000001",
+                    "date": "2025-03-14T07:00:00Z",
+                    "secondsFromGMT": 3600,
+                    "movingState": "stationary",
+                    "recordingState": "recording",
+                    "stepHz": 0,
+                    "xyAcceleration": 0.12,
+                    "zAcceleration": 0.08,
+                    "courseVariance": 0.1,
+                    "lastSaved": "2025-03-14T20:00:00Z",
+                    "location": {
+                        "latitude": 48.85661,
+                        "longitude": 2.35221,
+                        "timestamp": "2025-03-14T07:00:00Z",
+                        "horizontalAccuracy": 8,
+                        "verticalAccuracy": 4,
+                        "speed": 0,
+                        "course": 300.5,
+                        "altitude": 35.0
+                    }
+                },
+                {
+                    "sampleId": "S-A-2",
+                    "timelineItemId": "A1000000-0000-4000-8000-000000000001",
+                    "date": "2025-03-14T07:30:00Z",
+                    "secondsFromGMT": 3600,
+                    "movingState": "stationary",
+                    "recordingState": "recording",
+                    "stepHz": 0,
+                    "xyAcceleration": 0.12,
+                    "zAcceleration": 0.08,
+                    "courseVariance": 0.1,
+                    "lastSaved": "2025-03-14T20:00:00Z",
+                    "location": null
+                }
+            ]
+        },
+        {
+            "itemId": "A1000000-0000-4000-8000-000000000002",
+            "isVisit": false,
+            "activityType": "cycling",
+            "activityTypeConfidenceScore": 0.92,
+            "startDate": "2025-03-14T07:42:10Z",
+            "endDate": "2025-03-14T08:01:30Z",
+            "previousItemId": "A1000000-0000-4000-8000-000000000001",
+            "nextItemId": "A1000000-0000-4000-8000-000000000003",
+            "altitude": 38.0,
+            "stepCount": 0,
+            "lastSaved": "2025-03-14T20:00:00Z",
+            "samples": [
+                {
+                    "sampleId": "S-T-0",
+                    "timelineItemId": "A1000000-0000-4000-8000-000000000002",
+                    "date": "2025-03-14T07:42:10Z",
+                    "secondsFromGMT": 3600,
+                    "movingState": "moving",
+                    "recordingState": "recording",
+                    "stepHz": 0,
+                    "xyAcceleration": 0.12,
+                    "zAcceleration": 0.08,
+                    "courseVariance": 0.1,
+                    "lastSaved": "2025-03-14T20:00:00Z",
+                    "location": {
+                        "latitude": 48.8566,
+                        "longitude": 2.3522,
+                        "timestamp": "2025-03-14T07:42:10Z",
+                        "horizontalAccuracy": 8,
+                        "verticalAccuracy": 4,
+                        "speed": 4.2,
+                        "course": 300.5,
+                        "altitude": 35.0
+                    }
+                },
+                {
+                    "sampleId": "S-T-1",
+                    "timelineItemId": "A1000000-0000-4000-8000-000000000002",
+                    "date": "2025-03-14T07:42:12Z",
+                    "secondsFromGMT": 3600,
+                    "movingState": "moving",
+                    "recordingState": "recording",
+                    "stepHz": 0,
+                    "xyAcceleration": 0.12,
+                    "zAcceleration": 0.08,
+                    "courseVariance": 0.1,
+                    "lastSaved": "2025-03-14T20:00:00Z",
+                    "location": {
+                        "latitude": 48.85662,
+                        "longitude": 2.3521,
+                        "timestamp": "2025-03-14T07:42:12Z",
+                        "horizontalAccuracy": 8,
+                        "verticalAccuracy": 4,
+                        "speed": 4.2,
+                        "course": 300.5,
+                        "altitude": 35.0
+                    }
+                },
+                {
+                    "sampleId": "S-T-2",
+                    "timelineItemId": "A1000000-0000-4000-8000-000000000002",
+                    "date": "2025-03-14T07:42:40Z",
+                    "secondsFromGMT": 3600,
+                    "movingState": "moving",
+                    "recordingState": "recording",
+                    "stepHz": 0,
+                    "xyAcceleration": 0.12,
+                    "zAcceleration": 0.08,
+                    "courseVariance": 0.1,
+                    "lastSaved": "2025-03-14T20:00:00Z",
+                    "location": {
+                        "latitude": 48.8571,
+                        "longitude": 2.3498,
+                        "timestamp": "2025-03-14T07:42:40Z",
+                        "horizontalAccuracy": 10,
+                        "verticalAccuracy": 4,
+                        "speed": 4.2,
+                        "course": 300.5,
+                        "altitude": 35.0
+                    }
+                },
+                {
+                    "sampleId": "S-T-3",
+                    "timelineItemId": "A1000000-0000-4000-8000-000000000002",
+                    "date": "2025-03-14T07:43:15Z",
+                    "secondsFromGMT": 3600,
+                    "movingState": "moving",
+                    "recordingState": "recording",
+                    "stepHz": 0,
+                    "xyAcceleration": 0.12,
+                    "zAcceleration": 0.08,
+                    "courseVariance": 0.1,
+                    "lastSaved": "2025-03-14T20:00:00Z",
+                    "location": {
+                        "latitude": 48.8579,
+                        "longitude": 2.3462,
+                        "timestamp": "2025-03-14T07:43:15Z",
+                        "horizontalAccuracy": 1500,
+                        "verticalAccuracy": 4,
+                        "speed": 4.2,
+                        "course": 300.5,
+                        "altitude": 35.0
+                    }
+                },
+                {
+                    "sampleId": "S-T-4",
+                    "timelineItemId": "A1000000-0000-4000-8000-000000000002",
+                    "date": "2025-03-14T07:46:00Z",
+                    "secondsFromGMT": 3600,
+                    "movingState": "moving",
+                    "recordingState": "recording",
+                    "stepHz": 0,
+                    "xyAcceleration": 0.12,
+                    "zAcceleration": 0.08,
+                    "courseVariance": 0.1,
+                    "lastSaved": "2025-03-14T20:00:00Z",
+                    "location": {
+                        "latitude": 48.8601,
+                        "longitude": 2.3355,
+                        "timestamp": "2025-03-14T07:46:00Z",
+                        "horizontalAccuracy": 6,
+                        "verticalAccuracy": 4,
+                        "speed": 4.2,
+                        "course": 300.5,
+                        "altitude": 35.0
+                    }
+                },
+                {
+                    "sampleId": "S-T-5",
+                    "timelineItemId": "A1000000-0000-4000-8000-000000000002",
+                    "date": "2025-03-14T07:51:30Z",
+                    "secondsFromGMT": 3600,
+                    "movingState": "moving",
+                    "recordingState": "recording",
+                    "stepHz": 0,
+                    "xyAcceleration": 0.12,
+                    "zAcceleration": 0.08,
+                    "courseVariance": 0.1,
+                    "lastSaved": "2025-03-14T20:00:00Z",
+                    "location": {
+                        "latitude": 48.8642,
+                        "longitude": 2.321,
+                        "timestamp": "2025-03-14T07:51:30Z",
+                        "horizontalAccuracy": 6,
+                        "verticalAccuracy": 4,
+                        "speed": 4.2,
+                        "course": 300.5,
+                        "altitude": 35.0
+                    }
+                },
+                {
+                    "sampleId": "S-T-6",
+                    "timelineItemId": "A1000000-0000-4000-8000-000000000002",
+                    "date": "2025-03-14T07:56:45Z",
+                    "secondsFromGMT": 3600,
+                    "movingState": "moving",
+                    "recordingState": "recording",
+                    "stepHz": 0,
+                    "xyAcceleration": 0.12,
+                    "zAcceleration": 0.08,
+                    "courseVariance": 0.1,
+                    "lastSaved": "2025-03-14T20:00:00Z",
+                    "location": {
+                        "latitude": 48.869,
+                        "longitude": 2.307,
+                        "timestamp": "2025-03-14T07:56:45Z",
+                        "horizontalAccuracy": 12,
+                        "verticalAccuracy": 4,
+                        "speed": 4.2,
+                        "course": 300.5,
+                        "altitude": 35.0
+                    }
+                },
+                {
+                    "sampleId": "S-T-7",
+                    "timelineItemId": "A1000000-0000-4000-8000-000000000002",
+                    "date": "2025-03-14T08:01:30Z",
+                    "secondsFromGMT": 3600,
+                    "movingState": "moving",
+                    "recordingState": "recording",
+                    "stepHz": 0,
+                    "xyAcceleration": 0.12,
+                    "zAcceleration": 0.08,
+                    "courseVariance": 0.1,
+                    "lastSaved": "2025-03-14T20:00:00Z",
+                    "location": {
+                        "latitude": 48.8738,
+                        "longitude": 2.295,
+                        "timestamp": "2025-03-14T08:01:30Z",
+                        "horizontalAccuracy": 9,
+                        "verticalAccuracy": 4,
+                        "speed": 4.2,
+                        "course": 300.5,
+                        "altitude": 35.0
+                    }
+                }
+            ]
+        },
+        {
+            "itemId": "A1000000-0000-4000-8000-000000000003",
+            "isVisit": true,
+            "startDate": "2025-03-14T08:01:30Z",
+            "endDate": "2025-03-14T12:15:00Z",
+            "previousItemId": "A1000000-0000-4000-8000-000000000002",
+            "center": {
+                "latitude": 48.8738,
+                "longitude": 2.295
+            },
+            "radius": {
+                "mean": 25,
+                "sd": 9
+            },
+            "altitude": 52.1,
+            "stepCount": 2300,
+            "lastSaved": "2025-03-14T20:00:00Z",
+            "samples": [
+                {
+                    "sampleId": "S-B-1",
+                    "timelineItemId": "A1000000-0000-4000-8000-000000000003",
+                    "date": "2025-03-14T08:01:30Z",
+                    "secondsFromGMT": 3600,
+                    "movingState": "stationary",
+                    "recordingState": "recording",
+                    "stepHz": 0,
+                    "xyAcceleration": 0.12,
+                    "zAcceleration": 0.08,
+                    "courseVariance": 0.1,
+                    "lastSaved": "2025-03-14T20:00:00Z",
+                    "location": {
+                        "latitude": 48.87381,
+                        "longitude": 2.29501,
+                        "timestamp": "2025-03-14T08:01:30Z",
+                        "horizontalAccuracy": 8,
+                        "verticalAccuracy": 4,
+                        "speed": 0,
+                        "course": 300.5,
+                        "altitude": 35.0
+                    }
+                }
+            ]
+        },
+        {
+            "itemId": "A1000000-0000-4000-8000-000000000004",
+            "isVisit": true,
+            "startDate": "2025-03-14T10:20:05Z",
+            "endDate": "2025-03-14T10:20:05Z",
+            "center": {
+                "latitude": 48.874,
+                "longitude": 2.2952
+            },
+            "radius": {
+                "mean": 0,
+                "sd": 0
+            },
+            "altitude": 52.0,
+            "lastSaved": "2025-03-14T20:00:00Z",
+            "samples": [
+                {
+                    "sampleId": "S-F-1",
+                    "timelineItemId": "A1000000-0000-4000-8000-000000000004",
+                    "date": "2025-03-14T10:20:05Z",
+                    "secondsFromGMT": 3600,
+                    "movingState": "stationary",
+                    "recordingState": "recording",
+                    "stepHz": 0,
+                    "xyAcceleration": 0.12,
+                    "zAcceleration": 0.08,
+                    "courseVariance": 0.1,
+                    "lastSaved": "2025-03-14T20:00:00Z",
+                    "location": {
+                        "latitude": 48.874,
+                        "longitude": 2.2952,
+                        "timestamp": "2025-03-14T10:20:05Z",
+                        "horizontalAccuracy": 8,
+                        "verticalAccuracy": 4,
+                        "speed": 0,
+                        "course": 300.5,
+                        "altitude": 35.0
+                    }
+                }
+            ]
+        },
+        {
+            "itemId": "A1000000-0000-4000-8000-000000000005",
+            "isVisit": false,
+            "activityType": "bogus",
+            "startDate": "2025-03-14T12:15:00Z",
+            "endDate": "2025-03-14T12:16:00Z",
+            "lastSaved": "2025-03-14T20:00:00Z",
+            "samples": [
+                {
+                    "sampleId": "S-X-1",
+                    "timelineItemId": "A1000000-0000-4000-8000-000000000005",
+                    "date": "2025-03-14T12:15:30Z",
+                    "secondsFromGMT": 3600,
+                    "movingState": "moving",
+                    "recordingState": "recording",
+                    "stepHz": 0,
+                    "xyAcceleration": 0.12,
+                    "zAcceleration": 0.08,
+                    "courseVariance": 0.1,
+                    "lastSaved": "2025-03-14T20:00:00Z",
+                    "location": {
+                        "latitude": 48.9,
+                        "longitude": 2.4,
+                        "timestamp": "2025-03-14T12:15:30Z",
+                        "horizontalAccuracy": 65,
+                        "verticalAccuracy": 4,
+                        "speed": 4.2,
+                        "course": 300.5,
+                        "altitude": 35.0
+                    }
+                }
+            ]
+        }
+    ]
+}

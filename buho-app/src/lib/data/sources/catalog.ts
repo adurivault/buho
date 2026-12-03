@@ -327,6 +327,36 @@ export const CATALOG_SOURCES: CatalogSource[] = [
         },
     },
     {
+        id: 'arc',
+        label: 'Arc Timeline',
+        metaDescription:
+            'Export your Arc Timeline history from the iPhone — every visit and trip, a point every few seconds — and map it in your browser. Nothing leaves your device.',
+        icon: 'arc',
+        parserIds: ['arc'],
+        request: 'JSON export, from the app',
+        format: 'One .json.gz file per month, or per day',
+        size: 'Tens of MB per year, zipped',
+        delay: 'Immediate',
+        wait: 'instant',
+        madeOnPhone: true,
+        fills: ['positions'],
+        guide: {
+            intro: 'Arc Timeline is an iPhone app that records the places you visit and the trips between them, with a location every few seconds.',
+            get: 'Export it from Arc',
+            steps: [
+                'Open <strong>Arc Timeline</strong> and go to its <strong>settings</strong>.',
+                'Find the <strong>exports</strong> and choose <strong>JSON</strong>. Arc writes one file per month, or per day, to iCloud Drive.',
+            ],
+            warning: 'Menu names change between versions of the app.',
+            wait: {
+                title: 'Send it to your computer',
+                body: "Open the folder in iCloud Drive on your computer, or use AirDrop. Each file is named after its month, like <code class='text-xs'>2025-03.json.gz</code>.",
+            },
+            dropNote:
+                'Drop the whole folder. The <code>.gz</code> files are read as they are, and unzipped <code>.json</code> ones work too. Daily and monthly files of the same days are counted once.',
+        },
+    },
+    {
         id: 'google-activity',
         label: 'Google Takeout',
         metaDescription:

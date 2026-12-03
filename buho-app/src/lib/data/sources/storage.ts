@@ -55,6 +55,7 @@ export const SOURCE_STORAGE: Record<string, SourceStore[]> = {
         { module: 'steps', table: 'gait_readings', beside: true },
     ],
     strava: [{ module: 'positions', table: 'location_segments', scope: bySource('strava') }],
+    arc: [{ module: 'positions', table: 'location_segments', scope: bySource('arc') }],
 };
 
 /**

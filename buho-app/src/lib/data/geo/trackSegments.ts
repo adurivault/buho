@@ -25,6 +25,12 @@ export interface TrackFix {
     heartRate: number | null;
     /** As recorded: one foot for a runner, one revolution for a cyclist. */
     cadence: number | null;
+    /**
+     * Minutes east of UTC at this fix, for the recorders that state it fix by
+     * fix — a phone's trip can cross a timezone, a flight always does. Absent,
+     * the track's own offset applies.
+     */
+    offsetMinutes?: number;
 }
 
 /** One activity, ready to become segments. */
@@ -91,12 +97,15 @@ export function trackSegments({
             fix.speed ??
             (legMeters != null && durationSeconds > 0 ? legMeters / durationSeconds : null);
 
-        const timestamp = wallClock(fix.ms, offsetMinutes);
+        // Both ends in the fix's own offset, so a leg across a timezone keeps
+        // its true length rather than gaining or losing the difference.
+        const offset = fix.offsetMinutes ?? offsetMinutes;
+        const timestamp = wallClock(fix.ms, offset);
         segments.push({
             source,
             timestamp,
             date: timestamp.slice(0, 10),
-            endTimestamp: wallClock(next ? next.ms : fix.ms, offsetMinutes),
+            endTimestamp: wallClock(next ? next.ms : fix.ms, offset),
             durationSeconds,
             lat: fix.lat,
             lon: fix.lon,

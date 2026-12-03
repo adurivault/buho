@@ -14,6 +14,7 @@ export type IconName =
     | 'deezer'
     | 'lastfm'
     | 'map-pin'
+    | 'arc'
     | 'message'
     | 'google-activity'
     | 'footprints'

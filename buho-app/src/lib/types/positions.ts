@@ -1,5 +1,5 @@
 /** Who recorded a position. Several providers share the one table. */
-export type LocationSource = 'google-timeline' | 'garmin' | 'strava';
+export type LocationSource = 'google-timeline' | 'arc' | 'garmin' | 'strava';
 
 /**
  * One row of the `location_segments` table.
@@ -11,7 +11,7 @@ export type LocationSource = 'google-timeline' | 'garmin' | 'strava';
  * sources/googleTimeline/parse and sources/garmin/tracks for how each one resolves it.
  *
  * The table is shared: Google Timeline contributes a coarse point every minute
- * or so, a Garmin watch — or a Strava export of the same kind of recording — a
+ * or so, Arc one every thirty seconds of a trip, a Garmin watch — or a Strava export of the same kind of recording — a
  * dense one every second or two while an activity is running. `source` is what
  * keeps them legible side by side, and the last three fields only ever come from
  * something strapped to a body.

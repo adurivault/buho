@@ -99,6 +99,12 @@
                  all, closes up into a blob. -->
             <path d="M5.5 14 10.5 4 15.5 14" />
             <path d="M11.8 14 15.4 21 19 14" />
+        {:else if name === 'arc'}
+            <!-- An arc between two places: the trip from one visit to the next,
+                 which is how Arc divides a day. -->
+            <path d="M5 17a7 7 0 0 1 14 0" />
+            <circle cx="5" cy="19" r="1.5" />
+            <circle cx="19" cy="19" r="1.5" />
         {:else if name === 'map-pin'}
             <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z" />
             <circle cx="12" cy="9" r="2.5" />

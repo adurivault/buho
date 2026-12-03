@@ -45,6 +45,7 @@ const AZIMUTH_BUCKET_SQL = `
 /** Human labels for the provider slugs, so the pie doesn't read like a table key. */
 export const SOURCE_LABELS: Record<string, string> = {
     'google-timeline': 'Google Timeline',
+    arc: 'Arc',
     garmin: 'Garmin',
 };
 

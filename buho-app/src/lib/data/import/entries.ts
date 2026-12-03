@@ -16,8 +16,9 @@ import { ImportError, type ImportFailure } from './errors';
 const READABLE = /\.(json|txt|gpx|tcx)$/i;
 /**
  * Binary formats a parser can read: Garmin ships its raw data as `.fit`, Deezer
- * its whole export as one `.xlsx`, and Strava gzips every track file it hands
- * back — `.fit.gz`, and the odd `.tcx.gz` from a decade ago.
+ * its whole export as one `.xlsx`, Strava gzips every track file it hands back
+ * — `.fit.gz`, and the odd `.tcx.gz` from a decade ago — and Arc gzips each day
+ * or month of its timeline as `.json.gz`.
  *
  * An .xlsx is a zip, but it is deliberately *not* expanded as one below — its
  * members are XML fragments meaningless on their own, and the Deezer parser
@@ -28,7 +29,7 @@ const READABLE = /\.(json|txt|gpx|tcx)$/i;
  * to hundreds of megabytes, close to the longest string an engine will build,
  * and its parser decodes it a slice at a time instead.
  */
-const BINARY = /\.(fit|xlsx)$|\.(fit|gpx|tcx)\.gz$|(^|\/)export\.xml$/i;
+const BINARY = /\.(fit|xlsx)$|\.(fit|gpx|tcx|json)\.gz$|(^|\/)export\.xml$/i;
 const ZIP = /\.zip$/i;
 
 const isOpenable = (name: string) => READABLE.test(name) || BINARY.test(name);

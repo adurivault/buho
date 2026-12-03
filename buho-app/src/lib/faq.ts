@@ -129,7 +129,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
                 id: 'which-services',
                 question: 'Which services can Buho read?',
                 answer: [
-                    'Spotify, Deezer and Last.fm for music. Google Timeline, Garmin and Strava for places. Garmin for steps and health too. Google Takeout for your activity on YouTube, Search, Maps and the rest. WhatsApp, Messenger and Instagram for messages.',
+                    'Spotify, Deezer and Last.fm for music. Google Timeline, Arc, Garmin and Strava for places. Garmin for steps and health too. Google Takeout for your activity on YouTube, Search, Maps and the rest. WhatsApp, Messenger and Instagram for messages.',
                 ],
                 links: [{ href: 'sources', label: 'Every export, and how to get it' }],
             },
@@ -137,7 +137,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
                 id: 'how-long',
                 question: 'How long until I get my export?',
                 answer: [
-                    'WhatsApp, Last.fm and Google Timeline: right away. Strava: a few minutes. Google Takeout: minutes to hours. Messenger, Instagram and Garmin: a few hours. Spotify: about a day. Deezer: a few days.',
+                    'WhatsApp, Last.fm, Google Timeline and Arc: right away. Strava: a few minutes. Google Takeout: minutes to hours. Messenger, Instagram and Garmin: a few hours. Spotify: about a day. Deezer: a few days.',
                     'If you want to try something today, export a WhatsApp chat from your phone.',
                 ],
             },

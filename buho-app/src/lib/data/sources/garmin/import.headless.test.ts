@@ -377,6 +377,24 @@ describe('provider precedence', () => {
         expect(active().map((r) => r.source)).toEqual(['strava', 'google-timeline']);
     });
 
+    /**
+     * Two phones logging the same life: Arc keeps a point every thirty seconds
+     * of a trip where Google keeps one every minute or two, so Arc has the
+     * minutes both hold — and still gives way to a watch.
+     */
+    it('ranks Arc between the watch and Google Timeline', () => {
+        importSegments([
+            segment('google-timeline', '2026-07-12 18:00:10', 48.85, 2.35),
+            segment('arc', '2026-07-12 18:00:40', 48.851, 2.351),
+            segment('arc', '2026-07-12 18:29:10', 48.86, 2.36),
+            segment('garmin', '2026-07-12 18:29:31', 46.89, 6.92),
+            segment('google-timeline', '2026-07-12 19:00:00', 48.87, 2.37),
+        ]);
+        supersede();
+
+        expect(active().map((r) => r.source)).toEqual(['arc', 'garmin', 'google-timeline']);
+    });
+
     it('changes nothing at all without a watch import', () => {
         importSegments(TIMELINE);
         supersede();

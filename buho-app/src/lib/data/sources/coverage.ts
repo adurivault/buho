@@ -22,6 +22,7 @@ export type SourceCoverage = 'continuous' | 'episodic';
 /** Coverage per source slug, as stored in `location_segments.source`. */
 export const POSITION_SOURCE_COVERAGE: Record<string, SourceCoverage> = {
     'google-timeline': 'continuous',
+    arc: 'continuous',
     garmin: 'episodic',
     strava: 'episodic',
 };

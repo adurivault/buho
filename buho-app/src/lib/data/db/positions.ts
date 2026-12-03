@@ -73,10 +73,16 @@ export const POSITIONS_VIEW_SQL = `
  * it was. Both are ahead of a phone, which samples once a minute where they
  * sample once a second.
  *
+ * Arc and Google Timeline are both that phone, logging the same life, and Arc
+ * the finer of the two: its trips keep a point every thirty seconds where
+ * Google's paths keep one every minute or two. So Arc wins the minutes both
+ * hold. A visit is one row at its first minute, so two providers' versions of
+ * the same stay both survive this; the rule settles the trips between them.
+ *
  * Anything unlisted ranks last, which is the right default: a source logging a
  * life is exactly the one that should give way to a recorded activity.
  */
-const POSITION_PRECEDENCE = ['garmin', 'strava'];
+const POSITION_PRECEDENCE = ['garmin', 'strava', 'arc'];
 
 /** That order as a rank over a `source` column — lower wins. */
 function precedenceSql(column: string): string {

@@ -7,6 +7,7 @@ import type { Play } from '#lib/types/play.ts';
 import type { AnySourceParser, ArchiveContext, ImportEntry, RoutingResult } from './types';
 import { PEEK_LENGTH } from './types';
 import { appleHealthParser } from './appleHealth/parser';
+import { arcParser } from './arc/parser';
 import { deezerXlsxParser } from './deezer/parser';
 import { garminFitParser } from './garmin/parser';
 import { googleActivityParser } from './googleActivity/parser';
@@ -28,6 +29,7 @@ export const SOURCE_PARSERS: AnySourceParser[] = [
     whatsappTextParser,
     googleActivityParser,
     googleTimelineParser,
+    arcParser,
     garminFitParser,
     appleHealthParser,
     stravaParser,
@@ -43,7 +45,8 @@ const READABLE = /\.(json|txt|gpx|tcx)$/i;
  *
  * Two reasons land a format here, and both come out the same way. Some have no
  * head a `match` could read: Garmin's `.fit`, Deezer's `.xlsx` — itself a zip —
- * and the `.gz` Strava wraps each of its tracks in. The rest have one and nobody
+ * the `.gz` Strava wraps each of its tracks in, and the one Arc wraps each day
+ * or month of its timeline in. The rest have one and nobody
  * sniffs it: a `.gpx` or a `.tcx` is claimed on its extension, since no other
  * export Buho reads ships either.
  *
@@ -52,7 +55,7 @@ const READABLE = /\.(json|txt|gpx|tcx)$/i;
  * hundred track files, every one of which the parser then reads again. Apple
  * Health's `export.xml` is the extreme case: one file of hundreds of megabytes.
  */
-const NO_PEEK = /\.(fit|xlsx|gpx|tcx)$|\.(fit|gpx|tcx)\.gz$|^export\.xml$/i;
+const NO_PEEK = /\.(fit|xlsx|gpx|tcx)$|\.(fit|gpx|tcx|json)\.gz$|^export\.xml$/i;
 
 export function buildArchiveContext(entries: ImportEntry[]): ArchiveContext {
     const paths = entries.map((e) => e.path.toLowerCase());

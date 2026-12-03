@@ -20,6 +20,7 @@ export const FIXTURE_SOURCES = [
     'spotify',
     'lastfm',
     'googleTimeline',
+    'arc',
     'googleActivity',
     'metaJson',
     'normalizedJson',

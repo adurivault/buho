@@ -69,13 +69,13 @@ describe('AppSidebar', () => {
         const { container } = render(AppSidebar);
 
         // Named after the dataset and pointing at whatever fills it. Positions
-        // names three exports because a Garmin archive carries GPS tracks as
+        // names four exports because a Garmin archive carries GPS tracks as
         // well as step counters — the reason no module is called "Garmin".
         const groups = [...container.querySelectorAll<HTMLElement>('nav a.nav-link')];
         expect(groups.map(tooltip)).toEqual([
             'Every module side by side',
             'From Last.fm, Spotify or Deezer',
-            'From Google Timeline, Strava or Garmin Connect',
+            'From Google Timeline, Arc Timeline, Strava or Garmin Connect',
             'From WhatsApp, Messenger or Instagram',
             'From Google Takeout',
             'From Apple Health or Garmin Connect',
