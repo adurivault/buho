@@ -10,6 +10,7 @@ import {
     hasContinuousRows,
     hasEpisodicRows,
     progressOf,
+    splitActivities,
     samplePos,
     sampleHeads,
     type RelativeTrack,
@@ -299,6 +300,66 @@ describe('buildActivityTraces', () => {
         );
 
         expect(ds.knee).toBeNull();
+    });
+});
+
+describe('splitActivities', () => {
+    const NORTH = HOME_LAT + 0.01;
+    const SOUTH = HOME_LAT - 0.01;
+    /** One fix of a run on `lat`, ending where its next fix starts. */
+    const fix = (t: number, lat: number, last = false): Seg => ({
+        tStart: t,
+        tEnd: last ? undefined : t + 1,
+        lat,
+        lon: HOME_LON + (t - 600) * 0.0001,
+        garmin: true,
+    });
+
+    /**
+     * Two recordings whose hours overlap, sampled on the same seconds. Sorted
+     * by time their fixes alternate, and cut at each end they made one run
+     * that leapt between the two streets every second.
+     */
+    it('keeps two runs apart when their hours overlap', () => {
+        const rows = mkRows([
+            fix(600, NORTH),
+            fix(600, SOUTH),
+            fix(601, NORTH),
+            fix(601, SOUTH),
+            fix(602, NORTH, true),
+            fix(602, SOUTH, true),
+        ]);
+        const lats = splitActivities(rows).map((a) => a.map((i) => Number(rows.lat[i])));
+
+        expect(lats).toEqual([
+            [NORTH, NORTH, NORTH],
+            [SOUTH, SOUTH, SOUTH],
+        ]);
+    });
+
+    it('keeps them apart when one started first', () => {
+        const rows = mkRows([
+            fix(599, NORTH),
+            fix(600, NORTH),
+            fix(600, SOUTH),
+            fix(601, NORTH, true),
+            fix(601, SOUTH),
+            fix(602, SOUTH, true),
+        ]);
+        const lats = splitActivities(rows).map((a) => a.map((i) => Number(rows.lat[i])));
+
+        expect(lats).toEqual([
+            [NORTH, NORTH, NORTH],
+            [SOUTH, SOUTH, SOUTH],
+        ]);
+    });
+
+    /** A minute a better recording holds is missing from the view. */
+    it('bridges a fix that is missing, as long as the watch was not off', () => {
+        // 601 was superseded: 600 ends at 601, where nothing starts any more.
+        const rows = mkRows([fix(600, NORTH), fix(602, NORTH), fix(603, NORTH, true)]);
+
+        expect(splitActivities(rows)).toEqual([[0, 1, 2]]);
     });
 });
 

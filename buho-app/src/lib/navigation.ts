@@ -88,9 +88,15 @@ const MODULE_PAGES: Record<ModuleId, NavPage[]> = {
             description: EXPLORE_DESCRIPTION,
         },
         {
-            label: 'Other',
+            label: 'Guide',
             href: 'positions/guide',
-            description: 'More maps and charts of where you went',
+            icon: 'book-open',
+            description: 'What a Timeline export holds, point by point, then day by day',
+        },
+        {
+            label: 'Others',
+            href: 'positions/others',
+            description: "The maps and charts that didn't earn a place in the guide",
         },
     ],
     messages: [

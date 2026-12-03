@@ -142,6 +142,13 @@ export default defineConfig({
     optimizeDeps: {
         exclude: ['@duckdb/duckdb-wasm'],
     },
+    ssr: {
+        // The guides are server-rendered and reach the GIF encoder through
+        // their charts' share menu. Left external, the dev server loads gifenc's
+        // CommonJS build, whose named exports Node cannot see; bundled, it takes
+        // the ES build, as the production build already does.
+        noExternal: ['gifenc'],
+    },
     test: {
         environment: 'jsdom',
         setupFiles: ['./vitest.setup.ts'],

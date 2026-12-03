@@ -77,6 +77,12 @@ export interface Knee {
     at: number;
 }
 
+/**
+ * What a position on the clock means: minutes since 04:00 on the day, or
+ * minutes since the trace itself started.
+ */
+export type TimeBase = 'time-of-day' | 'elapsed';
+
 export interface RelativeDataset {
     tracks: RelativeTrack[];
     /** 98th-percentile distance from the origin, in metres. The default fit. */
@@ -88,7 +94,7 @@ export interface RelativeDataset {
     /** Non-linear playhead, or null where the clock runs at one speed. */
     knee: Knee | null;
     /** What a position on the clock means, and so how it is written out. */
-    timeBase: 'time-of-day' | 'elapsed';
+    timeBase: TimeBase;
 }
 
 /**
@@ -229,13 +235,7 @@ export function buildDayTraces(rows: DayRaceSegmentRows, days: DayRecord[] = [])
  * One trace per recorded activity, from the sources that only record in bursts.
  *
  * t=0 is the moment the watch was started, which is what lets a run at 07:00 and
- * one at 19:00 be laid over each other. The clock runs as long as the longest
- * outing, with a knee at the 98th percentile so the tail is kept without every
- * ordinary activity finishing in the first tenth of the bar.
- *
- * Where one activity ends is not a guess: the parser writes `end == start` on
- * the last fix of a `.fit` file, so that is an exact boundary. The silence rule
- * is only a safety net for an export that did not come through that parser.
+ * one at 19:00 be laid over each other. The clock is {@link activityClock}'s.
  */
 export function buildActivityTraces(
     rows: DayRaceSegmentRows,
@@ -244,63 +244,143 @@ export function buildActivityTraces(
     const record = new Map<string, DayRecord>();
     for (const d of days) record.set(d.day, d);
 
-    const episodic: number[] = [];
-    for (let i = 0; i < rows.numRows; i++) {
-        if (Number(rows.isContinuous[i]) === 0) episodic.push(i);
-    }
-
     const tracks: RelativeTrack[] = [];
     const perDay = new Map<string, number>();
-    let current: number[] = [];
-
-    const flush = () => {
-        if (current.length < 2) {
-            current = [];
-            return;
-        }
-        const origin = current[0];
+    for (const idx of splitActivities(rows)) {
+        const origin = idx[0];
         const startMs = Number(rows.startMs[origin]);
         const day = logicalDay(startMs);
         const nth = (perDay.get(day) ?? 0) + 1;
         perDay.set(day, nth);
-        const track = buildFromRows(rows, current, `${day}#${nth}`, day, origin, startMs, record);
+        const track = buildFromRows(rows, idx, `${day}#${nth}`, day, origin, startMs, record);
         if (track) tracks.push(track);
-        current = [];
-    };
-
-    for (let j = 0; j < episodic.length; j++) {
-        const i = episodic[j];
-        current.push(i);
-        const startMs = Number(rows.startMs[i]);
-        const terminal = Number(rows.endMs[i]) <= startMs;
-        const next = episodic[j + 1];
-        const silence =
-            next !== undefined &&
-            (Number(rows.startMs[next]) - startMs) / 60000 > ACTIVITY_BREAK_MIN;
-        if (terminal || silence) flush();
     }
-    flush();
 
     tracks.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
     snapOrigins(tracks);
 
-    const durations = tracks
-        .map((t) => (t.times.length ? t.times[t.times.length - 1] : 0))
-        .sort((a, b) => a - b);
-    const span = Math.max(1, durations[durations.length - 1] ?? 1);
-    const p98 = durations.length
-        ? durations[Math.min(durations.length - 1, Math.floor(0.98 * (durations.length - 1)))]
-        : span;
-
+    const { span, knee } = activityClock(
+        tracks.map((t) => (t.times.length ? t.times[t.times.length - 1] : 0))
+    );
     return {
         tracks,
         reachM: computeReach(tracks),
         kindDays: countKinds(tracks),
         span,
+        knee,
+        timeBase: 'elapsed',
+    };
+}
+
+/**
+ * The episodic rows, cut into one list of row indices per recorded activity,
+ * each in the order it was recorded.
+ *
+ * An activity is followed fix to fix rather than read off the time-sorted rows.
+ * Every fix of a track ends where the next one starts (see `trackSegments`), so
+ * its successor is the fix starting at its end — which keeps two recordings
+ * apart when their hours overlap, as the same outing recorded by both a phone
+ * and a watch does. Read off the time order instead, two such runs fuse into
+ * one, its dot leaping from one street to the other every second.
+ *
+ * Two tracks sampled on the same seconds both have a fix starting at that
+ * instant; the nearer one is the same track. Where no fix starts at the end at
+ * all — its successor was superseded by a better recording of that minute, or
+ * deduplicated against an identical one — the next fix of the same recorder
+ * within {@link ACTIVITY_BREAK_MIN} takes over, as the time order would have.
+ *
+ * Where one activity ends is not a guess: the parser writes `end == start` on
+ * the last fix of a track, so that is an exact boundary. An activity of a
+ * single fix is dropped: it has neither a shape nor a duration.
+ */
+export function splitActivities(rows: DayRaceSegmentRows): number[][] {
+    const episodic: number[] = [];
+    const startingAt = new Map<number, number[]>();
+    for (let i = 0; i < rows.numRows; i++) {
+        if (Number(rows.isContinuous[i]) !== 0) continue;
+        episodic.push(i);
+        const ms = Number(rows.startMs[i]);
+        const same = startingAt.get(ms);
+        if (same) same.push(i);
+        else startingAt.set(ms, [i]);
+    }
+    const order = new Map<number, number>();
+    episodic.forEach((row, j) => order.set(row, j));
+
+    const claimed = new Uint8Array(rows.numRows);
+    const sameRecorder = (a: number, b: number) =>
+        Number(rows.isGarmin[a]) === Number(rows.isGarmin[b]);
+
+    /** The unclaimed fix of the same recorder starting at `ms`, nearest first. */
+    const linked = (from: number, ms: number): number => {
+        const lat = Number(rows.lat[from]);
+        const lon = Number(rows.lon[from]);
+        const cosLat = Math.cos((lat * Math.PI) / 180);
+        let best = -1;
+        let bestD = Infinity;
+        for (const c of startingAt.get(ms) ?? []) {
+            if (claimed[c] || !sameRecorder(from, c)) continue;
+            const dy = Number(rows.lat[c]) - lat;
+            const dx = (Number(rows.lon[c]) - lon) * cosLat;
+            const d = dx * dx + dy * dy;
+            if (d < bestD) {
+                bestD = d;
+                best = c;
+            }
+        }
+        return best;
+    };
+
+    /** The next unclaimed fix of the same recorder, short of a silence. */
+    const following = (from: number): number => {
+        const fromMs = Number(rows.startMs[from]);
+        for (let j = order.get(from)! + 1; j < episodic.length; j++) {
+            const c = episodic[j];
+            if ((Number(rows.startMs[c]) - fromMs) / 60000 > ACTIVITY_BREAK_MIN) return -1;
+            if (!claimed[c] && sameRecorder(from, c)) return c;
+        }
+        return -1;
+    };
+
+    const activities: number[][] = [];
+    for (const first of episodic) {
+        if (claimed[first]) continue;
+        claimed[first] = 1;
+        const activity = [first];
+        let at = first;
+        for (;;) {
+            const endMs = Number(rows.endMs[at]);
+            if (endMs <= Number(rows.startMs[at])) break;
+            let next = linked(at, endMs);
+            if (next < 0) next = following(at);
+            if (next < 0) break;
+            claimed[next] = 1;
+            activity.push(next);
+            at = next;
+        }
+        if (activity.length >= 2) activities.push(activity);
+    }
+    return activities;
+}
+
+/**
+ * The clock a set of activities plays on, from how long each one lasted.
+ *
+ * It runs as long as the longest outing, with a knee at the 98th percentile so
+ * the tail is kept without every ordinary activity finishing in the first tenth
+ * of the bar.
+ */
+export function activityClock(durations: number[]): { span: number; knee: Knee | null } {
+    const sorted = [...durations].sort((a, b) => a - b);
+    const span = Math.max(1, sorted[sorted.length - 1] ?? 1);
+    const p98 = sorted.length
+        ? sorted[Math.min(sorted.length - 1, Math.floor(0.98 * (sorted.length - 1)))]
+        : span;
+    return {
+        span,
         // No knee where the tail is not actually long: a straight clock is
         // easier to read, and two gears for nothing is just a confusing bar.
         knee: p98 > 0 && p98 < span * 0.75 ? { min: p98, at: KNEE_AT } : null,
-        timeBase: 'elapsed',
     };
 }
 

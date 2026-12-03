@@ -1,0 +1,122 @@
+<script lang="ts">
+    import type { RecordLine } from '#lib/visualizations/jsonListing.ts';
+
+    /**
+     * Part of an export as the file spells it, one line per row, with a few
+     * words beside each line saying what it holds.
+     *
+     * Code and notes sit in two columns of one grid, so every note stays level
+     * with its line however long the line is. Read down the left column alone
+     * and it is valid JSON, brackets and commas included, to hold up against
+     * the file on the reader's disk.
+     */
+    interface Props {
+        lines: RecordLine[];
+        /** The listing's accessible name. */
+        label: string;
+    }
+
+    let { lines, label }: Props = $props();
+
+    /** Two spaces a level. */
+    const indentOf = (line: RecordLine) => '  '.repeat(line.indent ?? 0);
+</script>
+
+<div class="listing" role="group" aria-label={label}>
+    {#each lines as line, index (index)}
+        <!-- The separator is an expression, not text: Svelte trims the
+             whitespace at the edges of a block, and the space would go. -->
+        <code class="code" class:muted={line.muted}>
+            {indentOf(line)}{#if line.key !== undefined}<span class="key">
+                    "{line.key}"
+                </span>{/if}{line.key !== undefined ? ': ' : ''}<span
+                class="value {line.tone ?? 'bracket'}"
+            >
+                {line.value}
+            </span>{line.comma ? ',' : ''}
+        </code>
+        <span class="note" class:muted={line.muted}>{line.note ?? ''}</span>
+    {/each}
+</div>
+
+<style>
+    .listing {
+        display: grid;
+        grid-template-columns: max-content minmax(14rem, 1fr);
+        column-gap: 2rem;
+        padding: 1rem 1.25rem;
+        overflow-x: auto;
+        border: 1px solid hsl(var(--border));
+        border-radius: var(--radius-lg);
+        background: hsl(var(--card));
+        font-size: var(--text-small);
+        line-height: 1.7;
+    }
+
+    .listing .code {
+        padding: 0;
+        background: none;
+        font-family: var(--font-mono);
+        font-size: inherit;
+        white-space: pre;
+        color: hsl(var(--foreground));
+    }
+
+    .note {
+        min-width: 0;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        color: hsl(var(--muted-foreground));
+    }
+
+    .key {
+        color: hsl(var(--foreground));
+    }
+
+    .value.string {
+        color: var(--module-accent);
+    }
+
+    .value.number {
+        font-weight: 600;
+    }
+
+    .value.plain {
+        color: hsl(var(--foreground));
+    }
+
+    .value.boolean,
+    .value.null,
+    .value.bracket {
+        color: hsl(var(--muted-foreground));
+    }
+
+    .listing .code.muted {
+        opacity: 0.45;
+    }
+
+    .note.muted {
+        font-style: italic;
+    }
+
+    /* On a phone the note goes under its line rather than beside it. */
+    @media (max-width: 640px) {
+        .listing {
+            grid-template-columns: minmax(0, 1fr);
+            padding: 0.85rem 1rem;
+        }
+
+        .note {
+            padding-left: 2ch;
+            margin-bottom: 0.2rem;
+            white-space: normal;
+            font-size: var(--text-label);
+            line-height: 1.4;
+        }
+
+        .note:empty {
+            display: none;
+        }
+    }
+</style>

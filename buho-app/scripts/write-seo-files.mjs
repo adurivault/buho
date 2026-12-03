@@ -126,7 +126,7 @@ writeFileSync(
 
 Drop an archive on the page and it is parsed, loaded into an in-browser database and charted there. There is no account, no server to send anything to, and nothing is written to disk or to browser storage: closing the tab is how you delete your data. That constraint is the product, not an implementation detail.
 
-Each dataset has two views: a guided read-through and an explorer with cross-filtering. Those live behind the import and hold nothing until you have given them a file, so the pages worth reading are these:
+Each dataset has two views: a guided read-through and an explorer with cross-filtering. The explorers hold nothing until you have given them a file. The guides that are listed below explain the export in words before any file is loaded, and draw it once one is:
 
 ## Pages
 

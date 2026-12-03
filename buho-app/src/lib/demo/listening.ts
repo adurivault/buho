@@ -339,6 +339,9 @@ export function generateListening(options: ListeningOptions = {}): RawSpotifyEnt
                       );
             remaining -= length;
 
+            // Now and then a private session: rare, and whole, never one stray track.
+            const privateSession = random.bool(0.015);
+
             const hour = random.weightedIndex(hourWeights);
             let cursor =
                 dayStart + ((hour + hourShift + 24) % 24) * 3_600_000 + random.int(0, 59) * 60_000;
@@ -361,8 +364,9 @@ export function generateListening(options: ListeningOptions = {}): RawSpotifyEnt
 
                 const roll = random.float();
                 if (roll < 0.13) {
-                    // Skipped after a few seconds.
-                    msPlayed = random.int(1_500, 28_000);
+                    // Skipped after a few seconds. Most skips come in the first ones, so the
+                    // short plays thin out on the way to thirty seconds instead of lying flat.
+                    msPlayed = 1_500 + Math.round(random.float() ** 2 * 26_500);
                     skipped = true;
                     reasonEnd = 'fwdbtn';
                 } else if (roll < 0.21) {
@@ -389,7 +393,7 @@ export function generateListening(options: ListeningOptions = {}): RawSpotifyEnt
                     skipped,
                     offline: random.bool(0.04),
                     offline_timestamp: null,
-                    incognito_mode: false,
+                    incognito_mode: privateSession,
                 });
 
                 cursor += msPlayed + random.int(0, 2_500);

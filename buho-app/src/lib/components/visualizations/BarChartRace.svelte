@@ -36,6 +36,9 @@
         onVisible?: () => void;
         // Analytics id for this race (a literal, never derived from data).
         trackId?: string;
+        // Leave the heading out, for a page that already titles the race (a
+        // guide step). The title still names the chart for analytics.
+        showTitle?: boolean;
     };
 
     let {
@@ -51,6 +54,7 @@
         minWidth = 920,
         onVisible,
         trackId,
+        showTitle = true,
     }: Props = $props();
 
     // Falls back to a slug of the (literal) title so every race is
@@ -709,11 +713,13 @@
 </script>
 
 <section bind:this={element} class="guide-section py-8">
-    <div class="text-content mb-6">
-        <h2 class="text-2xl font-bold mb-2">
-            {title}{#if hint}<InfoHint text={hint} />{/if}
-        </h2>
-    </div>
+    {#if showTitle}
+        <div class="text-content mb-6">
+            <h2 class="text-2xl font-bold mb-2">
+                {title}{#if hint}<InfoHint text={hint} />{/if}
+            </h2>
+        </div>
+    {/if}
 
     <div
         bind:this={chartContainer}

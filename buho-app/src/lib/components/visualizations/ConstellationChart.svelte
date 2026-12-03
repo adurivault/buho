@@ -80,6 +80,9 @@
         // ⌘/Ctrl+click handler. Receives the clicked point's metadata; returns
         // true if it handled the click (the chart then prevents default).
         onPointClick?: (metadata: Record<string, unknown>, event: MouseEvent) => boolean;
+        // A plain click on a point, without the modifier: the guide uses it to
+        // open the clicked play's day. Left out, a plain click does nothing.
+        onPointPick?: (metadata: Record<string, unknown>) => void;
         // A key laid over the plot's top-left corner — the search's terms. Part
         // of the exported plate, so it goes out with a shared image; mark its
         // controls `data-export-hide`.
@@ -103,6 +106,7 @@
         tooltipPreview,
         onHover,
         onPointClick,
+        onPointPick,
         legend,
     }: Props = $props();
 
@@ -826,13 +830,22 @@
         hoverAt = { x: hit.x, y: hit.y };
     }
 
-    /** ⌘/Ctrl+click on a point: delegated to the caller (e.g. open on Spotify). */
+    /**
+     * ⌘/Ctrl+click on a point: delegated to the caller (e.g. open on Spotify).
+     * A plain click goes to `onPointPick`, when there is one.
+     */
     function onClick(event: MouseEvent) {
-        if (!hasOpenModifier(event) || !mainCanvas || !onPointClick) return;
+        if (!mainCanvas) return;
+        const modified = hasOpenModifier(event);
+        if (modified ? !onPointClick : !onPointPick) return;
         const [mx, my] = d3.pointer(event, mainCanvas);
         const hit = findMatchedPoint(mx, my);
         if (!hit) return;
-        if (onPointClick(hit.original.metadata, event)) {
+        if (!modified) {
+            onPointPick?.(hit.original.metadata);
+            return;
+        }
+        if (onPointClick?.(hit.original.metadata, event)) {
             event.preventDefault();
             event.stopPropagation();
         }

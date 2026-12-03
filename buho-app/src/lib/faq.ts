@@ -220,11 +220,11 @@ export const FAQ_GROUPS: FaqGroup[] = [
                 question: 'Which charts are the coolest?',
                 answer: ['My favorites:'],
                 bullets: [
-                    '"Every day at once" in the Positions guide. Or anything with Google Timeline, really. You\'ll need Timeline turned on in Google Maps, though.',
+                    '"Every day at once", under Positions → Others. Or anything with Google Timeline, really. You\'ll need Timeline turned on in Google Maps, though.',
                     'The calendar, with several exports loaded. Your music, places, messages and steps, day by day, on the same page.',
                 ],
                 links: [
-                    { href: 'positions/guide', label: 'Positions guide' },
+                    { href: 'positions/others', label: 'Positions: Others' },
                     { href: 'calendar', label: 'Calendar' },
                 ],
             },

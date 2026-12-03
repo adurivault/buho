@@ -8,14 +8,6 @@ export interface MonthlyCohortPoint {
     plays: number;
 }
 
-export interface ArtistDiscoveryRecencyData {
-    artist: string;
-    firstDate: string; // YYYY-MM-DD
-    lastDate: string; // YYYY-MM-DD
-    plays: number;
-    minutes: number;
-}
-
 /**
  * Monthly listening volume, split by the *discovery cohort* of each played track — the month
  * the track was first ever heard. Unlike recency, a track's cohort never changes, so a song
@@ -46,51 +38,15 @@ export async function getMonthlyDiscoveryCohorts(
         ORDER BY month ASC, cohort ASC
     `;
 
-    const result = await query<{ month: SqlText; cohort: SqlText; plays: SqlNumber }>(sql);
-    return result.map((row) => ({
-        month: row.month || '',
-        cohort: row.cohort || '',
-        plays: Number(row.plays) || 0,
-    }));
-}
-
-/**
- * Per-artist discovery date vs. last-listen date, for the "kept vs. abandoned" scatter.
- */
-export async function getArtistDiscoveryRecency(
-    minPlays = 20,
-    limit = 400,
-    dateRange?: DateRange
-): Promise<ArtistDiscoveryRecencyData[]> {
-    const safeMinPlays = Math.max(1, Math.floor(minPlays));
-    const safeLimit = Math.max(1, Math.floor(limit));
-    const sql = `
-        SELECT
-            artist_name as artist,
-            CAST(MIN(date) AS VARCHAR) as firstDate,
-            CAST(MAX(date) AS VARCHAR) as lastDate,
-            CAST(COUNT(*) AS INTEGER) as plays,
-            CAST(SUM(ms_played) / 60000.0 AS DOUBLE) as minutes
-        FROM plays
-        ${whereClause(['artist_name IS NOT NULL', 'date IS NOT NULL'], 'date', dateRange)}
-        GROUP BY artist_name
-        HAVING COUNT(*) >= ${safeMinPlays}
-        ORDER BY plays DESC
-        LIMIT ${safeLimit}
-    `;
-
-    const result = await query<{
-        artist: SqlText;
-        firstDate: SqlText;
-        lastDate: SqlText;
-        plays: SqlNumber;
-        minutes: SqlNumber;
-    }>(sql);
-    return result.map((row) => ({
-        artist: row.artist || 'Unknown',
-        firstDate: row.firstDate || '',
-        lastDate: row.lastDate || '',
-        plays: Number(row.plays) || 0,
-        minutes: Number(row.minutes) || 0,
-    }));
+    try {
+        const result = await query<{ month: SqlText; cohort: SqlText; plays: SqlNumber }>(sql);
+        return result.map((row) => ({
+            month: row.month || '',
+            cohort: row.cohort || '',
+            plays: Number(row.plays) || 0,
+        }));
+    } catch (error) {
+        console.error('Error fetching discovery cohorts:', error);
+        return [];
+    }
 }

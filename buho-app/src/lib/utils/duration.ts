@@ -60,17 +60,3 @@ export function formatDurationLong(minutes: number): string {
 
     return secondary[0] > 0 ? `${unit(primary)} ${unit(secondary)}` : unit(primary);
 }
-
-/**
- * How long a single play lasted: "3 min 24 s", or seconds alone under a minute.
- * `formatDuration` rounds to whole minutes, which erases the difference between
- * a skip and a full listen.
- */
-export function formatPlayLength(ms: number): string {
-    if (!Number.isFinite(ms) || ms < 0) return '—';
-    const totalSeconds = Math.round(ms / 1000);
-    const minutes = Math.floor(totalSeconds / 60);
-    const seconds = totalSeconds % 60;
-    if (minutes === 0) return `${seconds} s`;
-    return seconds === 0 ? `${minutes} min` : `${minutes} min ${seconds} s`;
-}
