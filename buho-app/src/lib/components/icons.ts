@@ -21,4 +21,8 @@ export type IconName =
     | 'garmin'
     | 'apple-health'
     | 'strava'
-    | 'calendar';
+    | 'calendar'
+    | 'circle-play'
+    | 'circles-overlap'
+    | 'layout-dashboard'
+    | 'book-open';

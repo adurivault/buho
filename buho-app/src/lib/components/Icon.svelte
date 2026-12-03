@@ -1,8 +1,11 @@
 <script lang="ts">
     import Activity from '@lucide/svelte/icons/activity';
+    import BookOpen from '@lucide/svelte/icons/book-open';
     import Calendar from '@lucide/svelte/icons/calendar';
+    import CirclePlay from '@lucide/svelte/icons/circle-play';
     import Footprints from '@lucide/svelte/icons/footprints';
     import Heart from '@lucide/svelte/icons/heart';
+    import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard';
     import ListMusic from '@lucide/svelte/icons/list-music';
     import Music from '@lucide/svelte/icons/music';
     import Triangle from '@lucide/svelte/icons/triangle';
@@ -46,6 +49,15 @@
     <Activity {size} />
 {:else if name === 'calendar'}
     <Calendar {size} />
+{:else if name === 'circle-play'}
+    <!-- The replay: the days played back. -->
+    <CirclePlay {size} />
+{:else if name === 'layout-dashboard'}
+    <!-- An Explorer: its panels side by side. -->
+    <LayoutDashboard {size} />
+{:else if name === 'book-open'}
+    <!-- A guide: read from top to bottom. -->
+    <BookOpen {size} />
 {:else if name === 'garmin'}
     <!-- Garmin's mark is a triangle; the footprints are the step data, which is
          only one of the two things its export carries. -->
@@ -92,6 +104,10 @@
             <circle cx="12" cy="9" r="2.5" />
         {:else if name === 'message'}
             <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+        {:else if name === 'circles-overlap'}
+            <!-- Two sets overlapping: the pages where the modules meet. -->
+            <circle cx="9" cy="12" r="6" />
+            <circle cx="15" cy="12" r="6" />
         {:else}
             <circle cx="12" cy="12" r="3" />
             <path d="M12 2v4M12 18v4M2 12h4M18 12h4" />

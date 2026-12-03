@@ -5,7 +5,7 @@ import { logicalDay, anchorMs } from '#lib/data/geo/daysDataset.ts';
 /**
  * "Day race" map data: every logical day (04:00 → 04:00) becomes one track that
  * plays against a shared 24-hour clock. Pure functions (no DB, no DOM) so the
- * bucketing/sampling can be unit-tested directly; `DayRaceMap.svelte` drives the
+ * bucketing/sampling can be unit-tested directly; `ReplayMap.svelte` drives the
  * per-frame samplers into preallocated deck.gl buffers.
  */
 
@@ -236,8 +236,8 @@ function intervalIndex(times: Float32Array, t: number): number {
     return res;
 }
 
-/** Position at clock-minute t: hold before first / after last / across a gap; lerp otherwise. */
-function samplePos(tr: DayTrack, t: number, out: [number, number]): void {
+/** Position at clock-minute t, written into `out` as [lon, lat]: hold before first / after last / across a gap; lerp otherwise. */
+export function samplePos(tr: DayTrack, t: number, out: [number, number]): void {
     const { times, lats, lons, gapAfter } = tr;
     const n = times.length;
     if (n === 0) {

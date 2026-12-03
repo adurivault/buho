@@ -1,12 +1,11 @@
 <script lang="ts">
     // Every module on the same days: the years in the header, the open year
     // below, then the open day. Not a module — it holds no data of its own.
-    import Icon from '#lib/components/Icon.svelte';
     import OwlLogo from '#lib/components/OwlLogo.svelte';
     import ImportDialog from '#lib/components/ImportDialog.svelte';
     import ImportStatus from '#lib/components/ImportStatus.svelte';
+    import CalendarHeader from '#lib/components/calendar/CalendarHeader.svelte';
     import YearPicker from '#lib/components/calendar/YearPicker.svelte';
-    import CalendarPill from '#lib/components/calendar/CalendarPill.svelte';
     import CalendarEmpty from '#lib/components/calendar/CalendarEmpty.svelte';
     import { DATA_MODULES, type ModuleId } from '#lib/data/modules.ts';
     import { dataStore } from '#lib/stores/dataStore.svelte.ts';
@@ -259,29 +258,17 @@
 <ImportDialog bind:open={dialogOpen} onClose={() => (dialogOpen = false)} focus={dialogFocus} />
 
 <div class="calendar-page">
-    <header class="calendar-header">
-        <span class="title"><Icon name="calendar" size={18} />Calendar</span>
-
-        {#if anyLoaded && rows.length > 0}
-            <div class="controls">
-                <YearPicker
-                    {rows}
-                    selected={calendarStore.year}
-                    {loaded}
-                    {measure}
-                    onPick={pickYear}
-                />
-            </div>
+    <CalendarHeader
+        title="Calendar"
+        icon="calendar"
+        {anyLoaded}
+        importing={!!dataStore.loading}
+        onAdd={() => openImport()}
+    >
+        {#if rows.length > 0}
+            <YearPicker {rows} selected={calendarStore.year} {loaded} {measure} onPick={pickYear} />
         {/if}
-
-        <!-- Nothing to report before anything is loaded: the page's drop zone
-             is the way in. -->
-        {#if anyLoaded || dataStore.loading}
-            <div class="header-end">
-                <CalendarPill onAdd={() => openImport()} />
-            </div>
-        {/if}
-    </header>
+    </CalendarHeader>
 
     <ImportStatus />
 
@@ -433,41 +420,6 @@
         background: hsl(var(--background));
     }
 
-    .calendar-header {
-        position: sticky;
-        top: 0;
-        z-index: 30;
-        display: grid;
-        grid-template-columns: auto minmax(0, 1fr) auto;
-        align-items: center;
-        gap: 0.5rem 1.25rem;
-        min-height: 52px;
-        padding: 0.375rem 1rem;
-        border-bottom: 1px solid hsl(var(--border));
-        background: hsl(var(--background) / 0.9);
-        backdrop-filter: blur(8px);
-    }
-
-    .title {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.5rem;
-        font-family: var(--font-display);
-        font-size: var(--text-subheading);
-        font-weight: 600;
-        letter-spacing: -0.01em;
-        color: hsl(var(--heading));
-        white-space: nowrap;
-    }
-
-    /* One line, always: the year strip gives way and scrolls. */
-    .controls {
-        display: flex;
-        align-items: center;
-        gap: 14px;
-        min-width: 0;
-    }
-
     .day-arrows {
         display: flex;
         align-items: center;
@@ -495,10 +447,6 @@
     .arrow:disabled {
         cursor: default;
         opacity: 0.35;
-    }
-
-    .header-end {
-        justify-self: end;
     }
 
     .calendar-main {

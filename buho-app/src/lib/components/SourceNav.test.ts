@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/svelte';
 import '@testing-library/jest-dom/vitest';
 import { describe, expect, test, vi } from 'vitest';
 import SourceNav from './SourceNav.svelte';
+import { moduleGroup } from '#lib/navigation.ts';
 
 // Mock $app/state — pathname is on the Explore view
 vi.mock('$app/state', () => ({
@@ -16,27 +17,32 @@ vi.mock('$app/state', () => ({
     },
 }));
 
-const tabs = [
-    { label: 'Explore', href: '/listening/explore' },
-    { label: 'Other', href: '/listening/guide' },
-];
+const group = moduleGroup('listening');
 
 describe('SourceNav', () => {
-    test('renders every tab with its route', () => {
-        render(SourceNav, { tabs, ariaLabel: 'Spotify views' });
+    test("renders every one of the group's pages with its route", () => {
+        render(SourceNav, { group });
 
-        const exploreLink = screen.getByRole('link', { name: 'Explore' });
-        const otherLink = screen.getByRole('link', { name: 'Other' });
-
-        expect(exploreLink).toHaveAttribute('href', '/listening/explore');
-        expect(otherLink).toHaveAttribute('href', '/listening/guide');
+        expect(screen.getByRole('navigation', { name: 'Listening pages' })).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Explore' })).toHaveAttribute(
+            'href',
+            '/listening/explore'
+        );
+        expect(screen.getByRole('link', { name: 'Guide' })).toHaveAttribute(
+            'href',
+            '/listening/guide'
+        );
+        expect(screen.getByRole('link', { name: 'Others' })).toHaveAttribute(
+            'href',
+            '/listening/others'
+        );
     });
 
     test('marks the current view as active', () => {
-        render(SourceNav, { tabs, ariaLabel: 'Spotify views' });
+        render(SourceNav, { group });
 
         const exploreLink = screen.getByRole('link', { name: 'Explore' });
-        const otherLink = screen.getByRole('link', { name: 'Other' });
+        const otherLink = screen.getByRole('link', { name: 'Guide' });
 
         expect(exploreLink).toHaveClass('active');
         expect(exploreLink).toHaveAttribute('aria-current', 'page');

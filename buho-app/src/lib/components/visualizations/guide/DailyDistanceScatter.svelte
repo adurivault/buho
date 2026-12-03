@@ -134,7 +134,7 @@
     // Weekends in the module's peak, weekdays in the neutral they stand out from.
     const WEEKDAY_COLOR = 'var(--chart-axis)';
     const WEEKEND_COLOR = 'var(--module-peak)';
-    // Day of year reuses the DayRaceMap colour scale (d3 Turbo): the season is a
+    // Day of year reuses the replay map's colour scale (d3 Turbo): the season is a
     // cycle, and the maps already teach it.
     const seqInterp = d3.interpolateTurbo;
     // The date is a plain ordered value: the positions ramp, tint to accent.

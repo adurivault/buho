@@ -1,8 +1,8 @@
 <script lang="ts">
     import { moduleById } from '#lib/data/modules.ts';
     import Icon from '#lib/components/Icon.svelte';
-    import { resolve } from '$app/paths';
     import SourceNav from '#lib/components/SourceNav.svelte';
+    import { moduleGroup } from '#lib/navigation.ts';
     import ImportStatus from '#lib/components/ImportStatus.svelte';
     import ImportPill from '#lib/components/ImportPill.svelte';
     import HandheldGate from '#lib/components/handheld/HandheldGate.svelte';
@@ -15,10 +15,7 @@
 
     let { children } = $props();
 
-    const tabs = [
-        { label: 'Explore', href: resolve('positions/explore') },
-        { label: 'Other', href: resolve('positions/guide') },
-    ];
+    const group = moduleGroup(module.id);
 </script>
 
 <div class="positions-shell" data-module={module.id}>
@@ -33,7 +30,7 @@
              each of them shows the same welcome. -->
         <div class="header-center">
             {#if dataStore.loaded[module.id]}
-                <SourceNav {tabs} ariaLabel="Google Maps views" />
+                <SourceNav {group} />
             {/if}
         </div>
 

@@ -1,8 +1,8 @@
 <script lang="ts">
     import { moduleById } from '#lib/data/modules.ts';
     import Icon from '#lib/components/Icon.svelte';
-    import { resolve } from '$app/paths';
     import SourceNav from '#lib/components/SourceNav.svelte';
+    import { moduleGroup } from '#lib/navigation.ts';
     import ImportStatus from '#lib/components/ImportStatus.svelte';
     import ImportPill from '#lib/components/ImportPill.svelte';
     import HandheldGate from '#lib/components/handheld/HandheldGate.svelte';
@@ -15,11 +15,7 @@
 
     let { children } = $props();
 
-    const tabs = [
-        { label: 'Explore', href: resolve('listening/explore') },
-        { label: 'Guide', href: resolve('listening/guide') },
-        { label: 'Others', href: resolve('listening/others') },
-    ];
+    const group = moduleGroup(module.id);
 
     /*
      * Nothing is loaded here.
@@ -46,7 +42,7 @@
              each of them shows the same welcome. -->
         <div class="header-center">
             {#if dataStore.loaded[module.id]}
-                <SourceNav {tabs} ariaLabel="{title} views" />
+                <SourceNav {group} />
             {/if}
         </div>
         <div class="header-right">

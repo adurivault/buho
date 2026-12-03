@@ -121,7 +121,7 @@
     });
 
     // Constructors captured from the lazy import; typed loosely to keep deck.gl's
-    // types out of the bundle graph (cf. LocationMap / DayRaceMap).
+    // types out of the bundle graph (cf. LocationMap / ReplayMap).
     let GeoJsonLayerCtor: (new (props: unknown) => unknown) | null = null;
     let PathLayerCtor: (new (props: unknown) => unknown) | null = null;
     let TextLayerCtor: (new (props: unknown) => unknown) | null = null;

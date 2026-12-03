@@ -17,7 +17,10 @@
     import SpeedDistributionChart from '#lib/components/visualizations/guide/SpeedDistributionChart.svelte';
     import DistanceCalendar from '#lib/components/visualizations/guide/DistanceCalendar.svelte';
     import DailyDistanceScatter from '#lib/components/visualizations/guide/DailyDistanceScatter.svelte';
-    import DayRaceMap from '#lib/components/visualizations/guide/DayRaceMap.svelte';
+    import ReplayMap from '#lib/components/calendar/ReplayMap.svelte';
+    import { buildDayRaceDataset } from '#lib/visualizations/dayRaceData.ts';
+    import { buildReplay } from '#lib/calendar/replay.ts';
+    import { resolve } from '$app/paths';
     import RelativeTraceRace from '#lib/components/visualizations/guide/RelativeTraceRace.svelte';
     import { hasContinuousRows, hasEpisodicRows } from '#lib/visualizations/relativeTraces.ts';
     import BarChartRace, { type RaceRow } from '#lib/components/visualizations/BarChartRace.svelte';
@@ -34,6 +37,15 @@
     let countryRows = $state<RaceRow[]>([]);
     let regionRows = $state<RaceRow[]>([]);
     let zoneRows = $state.raw<ZoneRollupRow[]>([]);
+
+    // Every day at once: the replay's map with the days alone. The replay
+    // itself plays the messages, music and searches over them.
+    const raceDays = $derived(
+        days.length && raceSegments?.numRows ? buildDayRaceDataset(raceSegments, days) : null
+    );
+    const noEvents = $derived(
+        raceDays ? buildReplay(raceDays.tracks, { numRows: 0, ms: [], kind: [] }) : null
+    );
 
     const toRaceRows = (rows: MonthlyDurationData[]): RaceRow[] =>
         rows.map((r) => ({ month: r.month, name: r.name, value: r.hours }));
@@ -120,8 +132,17 @@
             title="Every day at once"
             hint="Every day you were tracked, replayed together on a single 24-hour clock. Each dot is one day of your life moving through the map: still at home in the morning, spreading out across the city, drifting back home at night."
         >
-            {#if days.length && raceSegments?.numRows}
-                <DayRaceMap {days} segments={raceSegments} />
+            {#if raceDays && noEvents}
+                <ReplayMap
+                    days={raceDays}
+                    replay={noEvents}
+                    layers={[]}
+                    viz="day-race-map"
+                    title="Every day at once"
+                />
+                <p class="replay-link">
+                    <a href={resolve('replay')}>With your messages, music and searches → Replay</a>
+                </p>
             {:else if geoPending}
                 {@render geoPendingNote()}
             {:else}
@@ -251,5 +272,14 @@
     .pending-detail {
         opacity: 0.7;
         font-variant-numeric: tabular-nums;
+    }
+
+    .replay-link {
+        margin: 0.75rem 0 0;
+        font-size: var(--text-small);
+    }
+
+    .replay-link a {
+        color: hsl(var(--foreground));
     }
 </style>

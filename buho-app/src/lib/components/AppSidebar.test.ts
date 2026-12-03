@@ -1,48 +1,50 @@
-import { render, screen } from '@testing-library/svelte';
+import { render, screen, within } from '@testing-library/svelte';
 import '@testing-library/jest-dom/vitest';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import AppSidebar from './AppSidebar.svelte';
 import { dataStore } from '#lib/stores/dataStore.svelte.ts';
 
-// Mock $app/state
-vi.mock('$app/state', () => ({
-    page: {
-        url: new URL('http://localhost/listening/guide'),
-        params: {},
-        route: { id: '/listening/guide' },
-        status: 200,
-        error: null,
-        data: {},
-        form: null,
-    },
+// A page the tests move between routes.
+const page = vi.hoisted(() => ({
+    url: new URL('http://localhost/listening/guide'),
+    params: {},
+    route: { id: '/listening/guide' as string },
+    status: 200,
+    error: null,
+    data: {},
+    form: null,
 }));
+vi.mock('$app/state', () => ({ page }));
+
+function goTo(path: string) {
+    page.url = new URL(`http://localhost${path}`);
+    page.route = { id: path };
+}
+
+const link = (name: string) => screen.getByRole('link', { name });
+const home = () => screen.getByText('Home').closest('a');
+
+/** The tooltip line a link is described by. */
+function tooltip(element: HTMLElement): string {
+    const id = element.getAttribute('aria-describedby');
+    return (id && document.getElementById(id)?.textContent) || '';
+}
 
 describe('AppSidebar', () => {
+    beforeEach(() => goTo('/listening/guide'));
+
     afterEach(() => {
         dataStore.reset();
     });
 
-    test('renders home logo and all three data sources', () => {
+    test('renders the home logo, the pages across modules and every module', () => {
         render(AppSidebar);
 
-        expect(screen.getByText('Home')).toBeInTheDocument();
-        expect(screen.getByText('Listening')).toBeInTheDocument();
-        expect(screen.getByText('Positions')).toBeInTheDocument();
-        expect(screen.getByText('Messages')).toBeInTheDocument();
-    });
-
-    test('every source links to its explorer', () => {
-        render(AppSidebar);
-
-        const homeLink = screen.getByText('Home').closest('a');
-        const spotifyLink = screen.getByText('Listening').closest('a');
-        const mapsLink = screen.getByText('Positions').closest('a');
-        const messagesLink = screen.getByText('Messages').closest('a');
-
-        expect(homeLink).toHaveAttribute('href', '/');
-        expect(spotifyLink).toHaveAttribute('href', '/listening/explore');
-        expect(mapsLink).toHaveAttribute('href', '/positions/explore');
-        expect(messagesLink).toHaveAttribute('href', '/messages/explore');
+        expect(home()).toHaveAttribute('href', '/');
+        expect(link('Across modules')).toHaveAttribute('href', '/calendar');
+        expect(link('Listening')).toHaveAttribute('href', '/listening/explore');
+        expect(link('Positions')).toHaveAttribute('href', '/positions/explore');
+        expect(link('Messages')).toHaveAttribute('href', '/messages/explore');
     });
 
     test('has a theme toggle button and no collapse toggle', () => {
@@ -55,132 +57,168 @@ describe('AppSidebar', () => {
         expect(screen.queryByLabelText(/collapse/i)).not.toBeInTheDocument();
     });
 
-    test('highlights active link based on current pathname', () => {
-        // The mock sets pathname to /listening/guide
+    test('highlights the group of the current route', () => {
         render(AppSidebar);
 
-        const spotifyLink = screen.getByText('Listening').closest('a');
-        expect(spotifyLink).toHaveClass('active');
-
-        const homeLink = screen.getByText('Home').closest('a');
-        expect(homeLink).not.toHaveClass('active');
+        expect(link('Listening')).toHaveClass('active');
+        expect(home()).not.toHaveClass('active');
+        expect(link('Across modules')).not.toHaveClass('active');
     });
 
-    test('sidebar element exists with correct structure', () => {
+    test('lists the groups in order, each saying what feeds it', () => {
         const { container } = render(AppSidebar);
 
-        const sidebar = container.querySelector('aside.sidebar');
-        expect(sidebar).toBeTruthy();
-
-        const nav = container.querySelector('nav');
-        expect(nav).toBeTruthy();
-
-        // Logo link is separate from the data sources list
-        const logoLink = container.querySelector('a.logo');
-        expect(logoLink).toBeTruthy();
-
-        // One entry per module, in the order they appear in the sidebar, each
-        // named after its dataset and pointing at whatever fills it. Positions
-        // names two exports because a Garmin archive carries GPS tracks as well
-        // as step counters — which is the whole reason no module is called
-        // "Garmin" any more.
-        const sources = [...container.querySelectorAll('li a')].map((a) => a.getAttribute('title'));
-        expect(sources).toEqual([
-            'Listening — from Last.fm, Spotify or Deezer',
-            'Positions — from Google Timeline, Strava or Garmin Connect',
-            'Messages — from WhatsApp, Messenger or Instagram',
-            'Google activity — from Google Takeout',
-            'Steps — from Apple Health or Garmin Connect',
-            'Health — from Garmin Connect',
+        // Named after the dataset and pointing at whatever fills it. Positions
+        // names three exports because a Garmin archive carries GPS tracks as
+        // well as step counters — the reason no module is called "Garmin".
+        const groups = [...container.querySelectorAll<HTMLElement>('nav a.nav-link')];
+        expect(groups.map(tooltip)).toEqual([
+            'Every module side by side',
+            'From Last.fm, Spotify or Deezer',
+            'From Google Timeline, Strava or Garmin Connect',
+            'From WhatsApp, Messenger or Instagram',
+            'From Google Takeout',
+            'From Apple Health or Garmin Connect',
+            'From Garmin Connect',
         ]);
     });
 
-    test('the Garmin entry carries the footprints, not the maker mark', () => {
+    test('the Steps entry carries the footprints, not the maker mark', () => {
         // Sidebar glyphs stand for the data, not whoever recorded it. Garmin's
         // own triangle marks the export, which only /sources talks about.
         const { container } = render(AppSidebar);
 
-        const garmin = screen.getByText('Steps').closest('a');
-        expect(garmin?.querySelector('.lucide-footprints')).toBeTruthy();
+        expect(link('Steps').querySelector('.lucide-footprints')).toBeTruthy();
         expect(container.querySelector('.lucide-triangle')).toBeNull();
     });
 
-    test('links to the sources reference page', () => {
+    test('links to the sources reference page and the FAQ', () => {
         render(AppSidebar);
 
-        const reference = screen.getByText('Sources').closest('a');
-        expect(reference).toHaveAttribute('href', '/sources');
-    });
-
-    test('links to the FAQ', () => {
-        render(AppSidebar);
-
+        expect(screen.getByText('Sources').closest('a')).toHaveAttribute('href', '/sources');
         expect(screen.getByText('FAQ').closest('a')).toHaveAttribute('href', '/faq');
     });
 
-    test('puts the calendar above the modules, outside their list', () => {
-        const { container } = render(AppSidebar);
+    test('links to the source code in a new tab', () => {
+        render(AppSidebar);
 
-        const calendar = screen.getByText('Calendar').closest('a');
-        expect(calendar).toHaveAttribute('href', '/calendar');
-        // Not a module: no entry of its own in the list the modules render from.
-        expect(calendar?.closest('nav')).toBeNull();
-        const nav = container.querySelector('nav');
-        expect(
-            calendar!.compareDocumentPosition(nav!) & Node.DOCUMENT_POSITION_FOLLOWING
-        ).toBeTruthy();
-        expect(calendar).not.toHaveClass('active');
+        const source = screen.getByText('Source code on GitHub').closest('a');
+        expect(source).toHaveAttribute('href', 'https://github.com/adurivault/buho');
+        expect(source).toHaveAttribute('target', '_blank');
+        expect(source).toHaveAttribute('rel', expect.stringContaining('noopener'));
     });
 
-    describe('loaded state', () => {
-        test('a source with no data is neither loaded nor active', () => {
-            render(AppSidebar);
-
-            const garmin = screen.getByText('Steps').closest('a');
-            expect(garmin).not.toHaveClass('loaded');
-            expect(garmin).not.toHaveClass('active');
-        });
-
-        test('importing lights up that source, and only that one', () => {
-            dataStore.loadUserData('steps');
-            render(AppSidebar);
-
-            expect(screen.getByText('Steps').closest('a')).toHaveClass('loaded');
-            expect(screen.getByText('Messages').closest('a')).not.toHaveClass('loaded');
-        });
-
-        test('the title says so, so the colour alone never has to carry it', () => {
-            dataStore.loadUserData('steps');
-            render(AppSidebar);
-
-            expect(screen.getByText('Steps').closest('a')).toHaveAttribute(
-                'title',
-                'Steps — from Apple Health or Garmin Connect · data loaded'
-            );
-            expect(screen.getByText('Messages').closest('a')).toHaveAttribute(
-                'title',
-                'Messages — from WhatsApp, Messenger or Instagram'
-            );
-        });
-
-        test('links to the source code in a new tab', () => {
-            render(AppSidebar);
-
-            const source = screen.getByText('Source code on GitHub').closest('a');
-            expect(source).toHaveAttribute('href', 'https://github.com/adurivault/buho');
-            expect(source).toHaveAttribute('target', '_blank');
-            expect(source).toHaveAttribute('rel', expect.stringContaining('noopener'));
-        });
-
-        test('the active source is also marked loaded once it holds data', () => {
-            // The mock pathname is /listening/guide, so Music is the active one:
-            // the two states are independent, and the CSS decides which wins.
+    describe('second level', () => {
+        test('the module you are in opens onto its pages once it holds data', () => {
             dataStore.loadUserData('listening');
             render(AppSidebar);
 
-            const spotify = screen.getByText('Listening').closest('a');
-            expect(spotify).toHaveClass('loaded');
-            expect(spotify).toHaveClass('active');
+            const pages = screen.getByRole('list', { name: 'Listening pages' });
+            const links = within(pages).getAllByRole('link');
+            expect(links.map((a) => a.getAttribute('href'))).toEqual([
+                '/listening/explore',
+                '/listening/guide',
+                '/listening/others',
+            ]);
+            expect(within(pages).getByRole('link', { name: 'Guide' })).toHaveAttribute(
+                'aria-current',
+                'page'
+            );
+            expect(within(pages).getByRole('link', { name: 'Explore' })).not.toHaveAttribute(
+                'aria-current'
+            );
+        });
+
+        test('a page has its glyph, or else its place in the group', () => {
+            dataStore.loadUserData('listening');
+            render(AppSidebar);
+
+            const pages = screen.getByRole('list', { name: 'Listening pages' });
+            const explore = within(pages).getByRole('link', { name: 'Explore' });
+            const guide = within(pages).getByRole('link', { name: 'Guide' });
+            const others = within(pages).getByRole('link', { name: 'Others' });
+            expect(explore.querySelector('.lucide-layout-dashboard')).toBeTruthy();
+            expect(guide.querySelector('.lucide-book-open')).toBeTruthy();
+            expect(others.querySelector('.number')).toHaveTextContent('3');
+            expect(tooltip(guide)).toBe('Your listening, told section by section');
+        });
+
+        test('a module with nothing in it stays closed: its pages all show the welcome', () => {
+            render(AppSidebar);
+
+            expect(screen.queryByRole('list', { name: 'Listening pages' })).toBeNull();
+        });
+
+        test('only the group you are in opens', () => {
+            dataStore.loadUserData('listening');
+            dataStore.loadUserData('messages');
+            render(AppSidebar);
+
+            expect(screen.getByRole('list', { name: 'Listening pages' })).toBeInTheDocument();
+            expect(screen.queryByRole('list', { name: 'Messages pages' })).toBeNull();
+            expect(screen.queryByRole('list', { name: 'Across modules pages' })).toBeNull();
+        });
+
+        test('the pages across modules open with nothing loaded: they bring their own welcome', () => {
+            goTo('/replay');
+            render(AppSidebar);
+
+            expect(link('Across modules')).toHaveClass('active');
+            const pages = screen.getByRole('list', { name: 'Across modules pages' });
+            expect(within(pages).getByRole('link', { name: 'Calendar' })).toHaveAttribute(
+                'href',
+                '/calendar'
+            );
+            const replay = within(pages).getByRole('link', { name: 'Replay' });
+            expect(replay).toHaveAttribute('href', '/replay');
+            expect(replay).toHaveAttribute('aria-current', 'page');
+            expect(replay.querySelector('.lucide-circle-play')).toBeTruthy();
+        });
+
+        test('a module with a single page has nothing to open', () => {
+            dataStore.loadUserData('steps');
+            goTo('/steps/explore');
+            render(AppSidebar);
+
+            expect(link('Steps')).toHaveClass('active');
+            expect(screen.queryByRole('list', { name: 'Steps pages' })).toBeNull();
+        });
+    });
+
+    describe('loaded state', () => {
+        test('a module with no data is neither loaded nor active', () => {
+            render(AppSidebar);
+
+            expect(link('Steps')).not.toHaveClass('loaded');
+            expect(link('Steps')).not.toHaveClass('active');
+        });
+
+        test('importing lights up that module, and only that one', () => {
+            dataStore.loadUserData('steps');
+            render(AppSidebar);
+
+            expect(link('Steps')).toHaveClass('loaded');
+            expect(link('Messages')).not.toHaveClass('loaded');
+        });
+
+        test('the tooltip says so, so the colour alone never has to carry it', () => {
+            dataStore.loadUserData('steps');
+            render(AppSidebar);
+
+            expect(tooltip(link('Steps'))).toBe(
+                'From Apple Health or Garmin Connect · data loaded'
+            );
+            expect(tooltip(link('Messages'))).toBe('From WhatsApp, Messenger or Instagram');
+        });
+
+        test('the active module is also marked loaded once it holds data', () => {
+            // On /listening/guide Listening is the active one: the two states
+            // are independent, and the CSS decides which wins.
+            dataStore.loadUserData('listening');
+            render(AppSidebar);
+
+            expect(link('Listening')).toHaveClass('loaded');
+            expect(link('Listening')).toHaveClass('active');
         });
     });
 });

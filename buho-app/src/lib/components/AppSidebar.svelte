@@ -8,17 +8,21 @@
     import { DATA_MODULES, type ModuleId } from '#lib/data/modules.ts';
     import { sourcesFilling } from '#lib/data/sources/catalog.ts';
     import { SOURCE_HREF } from '#lib/repo.ts';
+    import {
+        ACROSS_MODULES,
+        inGroup,
+        moduleGroup,
+        type NavGroup,
+        type NavPage,
+    } from '#lib/navigation.ts';
 
     /**
-     * "Steps — from Garmin Connect", "Positions — from Google Timeline or Garmin
-     * Connect".
+     * "from Google Timeline, Strava or Garmin Connect".
      *
-     * The rail is icons, so this tooltip and the screen-reader name are the only
-     * words a module gets here. They used to come from a hand-written `navLabel`
-     * that named the *service* for some modules and the dataset for others; the
-     * dataset is now the name everywhere — matching the header and the /sources
-     * column — and the services are read off the catalogue, which already knows
-     * that one Garmin export fills three of these.
+     * The rail is icons, so the tooltip and the screen-reader name are the only
+     * words a module gets here. The dataset is the name — matching the header
+     * and the /sources column — and the services are read off the catalogue,
+     * which already knows that one Garmin export fills three of these.
      */
     function feeders(id: ModuleId): string {
         const labels = sourcesFilling(id).map((source) => source.label);
@@ -26,6 +30,20 @@
         const last = labels.pop() as string;
         return labels.length ? `${labels.join(', ')} or ${last}` : last;
     }
+
+    /** The rail's groups: the pages across modules, then each module. */
+    const entries: { group: NavGroup; module: ModuleId | null }[] = [
+        { group: ACROSS_MODULES, module: null },
+        ...DATA_MODULES.map((m) => ({ group: moduleGroup(m.id), module: m.id })),
+    ];
+
+    /** The tooltip's second line for a group. */
+    function note(module: ModuleId | null, loaded: boolean): string {
+        if (!module) return 'Every module side by side';
+        return `From ${feeders(module)}${loaded ? ' · data loaded' : ''}`;
+    }
+
+    const isCurrent = (navPage: NavPage) => page.url.pathname.startsWith(resolve(navPage.href));
 </script>
 
 <aside class="sidebar">
@@ -39,41 +57,72 @@
         <span class="sr-only">Home</span>
     </a>
 
-    <!-- Above the modules and apart from them: the calendar holds no data of its
-         own, it lays every module on the same days. -->
-    <a
-        href={resolve('calendar')}
-        class="calendar"
-        title="Calendar — every module, day by day"
-        class:active={page.url.pathname.startsWith(resolve('calendar'))}
-    >
-        <Icon name="calendar" />
-        <span class="sr-only">Calendar</span>
-    </a>
-    <span class="divider" aria-hidden="true"></span>
-
-    <nav>
+    <!-- One group per line: the pages across modules, then each module. The
+         group you are in opens to show its pages, a glyph each (or its place
+         in the group when it has none); the tooltip says what each one is.
+         A module opens only once it holds data: until then every one of its
+         pages shows the same welcome. -->
+    <nav aria-label="Main">
         <ul>
-            {#each DATA_MODULES as module (module.id)}
-                {@const loaded = dataStore.loaded[module.id]}
-                {@const from = feeders(module.id)}
-                <li>
-                    <!-- Three states, in rising intensity: grey (nothing imported), the
-               module's colour (it holds data), then the colour on its tinted
-               pill (you're looking at it). -->
+            {#each entries as { group, module }, index (group.id)}
+                {@const active = inGroup(group, page.route.id)}
+                {@const loaded = module ? dataStore.loaded[module] : false}
+                {@const open = active && group.pages.length > 1 && (!module || loaded)}
+                {#if index === 1}
+                    <li class="divider" aria-hidden="true"></li>
+                {/if}
+                <li
+                    class="group"
+                    class:open
+                    class:across={!module}
+                    data-module={module ?? undefined}
+                >
+                    <!-- Three states, in rising intensity: grey (nothing imported),
+                         the module's colour (it holds data), then the colour on
+                         its tinted pill (you're in it). -->
                     <a
-                        href={resolve(module.href)}
+                        href={resolve(group.pages[0].href)}
                         class="nav-link"
-                        data-module={module.id}
-                        title={loaded
-                            ? `${module.label} — from ${from} · data loaded`
-                            : `${module.label} — from ${from}`}
                         class:loaded
-                        class:active={page.route.id?.startsWith(module.section)}
+                        class:active
+                        aria-describedby="tip-{group.id}"
                     >
-                        <Icon name={module.icon} />
-                        <span class="sr-only">{module.label}</span>
+                        <Icon name={group.icon} />
+                        <span class="sr-only">{group.label}</span>
+                        <span class="tip" aria-hidden="true">
+                            <strong>{group.label}</strong>
+                            <span id="tip-{group.id}">{note(module, loaded)}</span>
+                        </span>
                     </a>
+                    {#if open}
+                        <ul class="pages" aria-label="{group.label} pages">
+                            {#each group.pages as navPage, i (navPage.href)}
+                                {@const current = isCurrent(navPage)}
+                                <li>
+                                    <a
+                                        href={resolve(navPage.href)}
+                                        class="page"
+                                        class:active={current}
+                                        aria-current={current ? 'page' : undefined}
+                                        aria-describedby="tip-{group.id}-{i}"
+                                    >
+                                        {#if navPage.icon}
+                                            <Icon name={navPage.icon} size={16} />
+                                        {:else}
+                                            <span class="number" aria-hidden="true">{i + 1}</span>
+                                        {/if}
+                                        <span class="sr-only">{navPage.label}</span>
+                                        <span class="tip" aria-hidden="true">
+                                            <strong>{navPage.label}</strong>
+                                            <span id="tip-{group.id}-{i}">
+                                                {navPage.description}
+                                            </span>
+                                        </span>
+                                    </a>
+                                </li>
+                            {/each}
+                        </ul>
+                    {/if}
                 </li>
             {/each}
         </ul>
@@ -247,6 +296,7 @@
     }
 
     .nav-link {
+        position: relative;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -293,11 +343,128 @@
     .divider {
         width: 24px;
         height: 1px;
-        margin: 2px 0;
+        margin: 2px auto;
         background: hsl(var(--border));
     }
 
-    .calendar,
+    /* The pages across modules belong to no module: neutral, as the rest of
+       the app's chrome. */
+    .across {
+        --module-accent: hsl(var(--foreground));
+        --module-soft: hsl(var(--accent));
+    }
+
+    /* The group you are in, and its pages, on one tinted pill. */
+    .group {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+        border-radius: calc(var(--radius-md) + 2px);
+        transition: background-color 0.15s;
+    }
+
+    .group.open {
+        padding-bottom: 4px;
+        background-color: var(--module-soft);
+    }
+
+    .group.open > .nav-link.active {
+        background-color: transparent;
+        box-shadow: none;
+    }
+
+    .pages {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+
+    .page {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 32px;
+        height: 28px;
+        border-radius: var(--radius-sm);
+        color: hsl(var(--muted-foreground));
+        text-decoration: none;
+        transition:
+            color 0.15s,
+            background-color 0.15s;
+    }
+
+    .page:hover {
+        color: hsl(var(--foreground));
+        background-color: hsl(var(--background) / 0.5);
+    }
+
+    .page.active {
+        color: var(--module-accent);
+        background-color: hsl(var(--background));
+        box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--module-accent) 45%, transparent);
+    }
+
+    .number {
+        font-family: var(--font-mono);
+        font-size: var(--text-small);
+        font-variant-numeric: tabular-nums;
+    }
+
+    /* What a glyph stands for, beside it on hover or focus: the rail has no
+       room for words. The same look as the charts' tooltips. */
+    .tip {
+        position: absolute;
+        left: calc(100% + 10px);
+        top: 50%;
+        z-index: 200;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        width: max-content;
+        max-width: 15rem;
+        padding: 0.4rem 0.6rem;
+        border: 1px solid hsl(var(--border));
+        border-radius: var(--radius-sm);
+        background: hsl(var(--popover));
+        color: hsl(var(--muted-foreground));
+        box-shadow: 0 4px 14px rgb(0 0 0 / 0.18);
+        font-family: var(--font-sans);
+        font-size: var(--text-label);
+        line-height: 1.35;
+        text-align: left;
+        transform: translateY(-50%);
+        pointer-events: none;
+        opacity: 0;
+        visibility: hidden;
+        transition:
+            opacity 0.15s,
+            visibility 0.15s;
+    }
+
+    .tip strong {
+        font-weight: 600;
+        color: hsl(var(--foreground));
+    }
+
+    .nav-link:hover .tip,
+    .nav-link:focus-visible .tip,
+    .page:hover .tip,
+    .page:focus-visible .tip {
+        opacity: 1;
+        visibility: visible;
+    }
+
+    @media (hover: none) {
+        .tip {
+            display: none;
+        }
+    }
+
     .reference,
     .faq,
     .source,
@@ -324,8 +491,6 @@
         margin-top: auto;
     }
 
-    .calendar:hover,
-    .calendar.active,
     .reference:hover,
     .reference.active,
     .faq:hover,
@@ -356,11 +521,25 @@
         .sidebar nav {
             display: contents;
         }
-        .sidebar nav ul {
+        .sidebar nav > ul {
             display: contents;
         }
         .divider {
             display: none;
+        }
+        /* No room for a second level in a bottom bar: the page header carries
+           the group's pages as tabs instead (SourceNav). */
+        .sidebar .pages,
+        .sidebar .tip {
+            display: none;
+        }
+        .group.open {
+            padding-bottom: 0;
+            background-color: transparent;
+        }
+        .group.open > .nav-link.active {
+            background-color: var(--module-soft);
+            box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--module-accent) 35%, transparent);
         }
         .reference,
         .faq,

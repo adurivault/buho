@@ -1,19 +1,25 @@
 <script lang="ts">
     import { page } from '$app/state';
+    import { resolve } from '$app/paths';
+    import type { NavGroup } from '#lib/navigation.ts';
 
-    interface Tab {
-        label: string;
-        href: string;
-    }
+    /**
+     * A group's pages as tabs, for phones only: there the rail is a bottom bar
+     * with no room for a second level. On a wider screen the rail opens the
+     * group to list the same pages (AppSidebar), so these tabs step aside.
+     */
+    let { group }: { group: NavGroup } = $props();
 
-    let { tabs, ariaLabel }: { tabs: Tab[]; ariaLabel: string } = $props();
+    const tabs = $derived(
+        group.pages.map((navPage) => ({ label: navPage.label, href: resolve(navPage.href) }))
+    );
 
     function isActive(href: string): boolean {
         return page.url.pathname.startsWith(href);
     }
 </script>
 
-<nav class="mode-switcher" aria-label={ariaLabel}>
+<nav class="mode-switcher" aria-label="{group.label} pages">
     {#each tabs as tab (tab.href)}
         <a
             href={tab.href}
@@ -27,8 +33,15 @@
 </nav>
 
 <style>
-    /* Segmented pill toggle, shared by every source's header. The active-tab
-       colour is the module's own (`--module-accent`, from the page's scope). */
+    @media (min-width: 768px) {
+        .mode-switcher {
+            display: none !important;
+        }
+    }
+
+    /* Segmented pill toggle, shared by every group's header on a phone. The
+       active-tab colour is the module's own (`--module-accent`, from the
+       page's scope). */
     .mode-switcher {
         display: inline-flex;
         align-items: center;
