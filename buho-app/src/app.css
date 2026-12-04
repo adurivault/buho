@@ -187,6 +187,11 @@
         --chart-muted: hsl(var(--muted-foreground));
         --chart-grid: hsl(var(--border));
         --chart-axis: hsl(var(--border-strong));
+
+        /* The water on a basemap quiet enough to carry data (the music map):
+       one clear blue for the sea, the rivers and the canals, a pale step on
+       paper and a deep one on ink, so the dots drawn over it keep the eye. */
+        --map-water: 207 62% 78%;
     }
 
     .dark {
@@ -251,6 +256,8 @@
         --peak-activity: var(--accent-activity);
         --peak-steps: var(--accent-steps);
         --peak-health: var(--accent-health);
+
+        --map-water: 211 40% 23%;
     }
 
     /* A module's palette under role names. An element marked

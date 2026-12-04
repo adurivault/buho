@@ -12,6 +12,7 @@
     import type { Map as MaplibreMap, IControl } from 'maplibre-gl';
     import type { MapboxOverlay } from '@deck.gl/mapbox';
     import { loadMaplibre } from '#lib/visualizations/maplibre.ts';
+    import { BASEMAP_URL, quietTransform } from '#lib/visualizations/quietBasemap.ts';
     import { interpolateTurbo, rgb } from 'd3';
     import {
         DAY_MINUTES,
@@ -103,12 +104,6 @@
         const icon = KIND_ICON[kind];
         return icon ? iconDef(icon) : null;
     });
-
-    // The classic (full) OpenFreeMap basemap per theme, as in the day race.
-    const STYLE_URL: Record<Theme, string> = {
-        dark: 'https://tiles.openfreemap.org/styles/dark',
-        light: 'https://tiles.openfreemap.org/styles/positron',
-    };
 
     const reducedMotion =
         typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -629,7 +624,8 @@
             appliedTheme = theme;
             map = new maplibre.Map({
                 container,
-                style: STYLE_URL[theme],
+                style: BASEMAP_URL[theme],
+                transformStyle: quietTransform,
                 // Kept for the share button, as in the day race: without it the
                 // basemap's pixels are gone by the time an export reads them.
                 canvasContextAttributes: {
@@ -688,7 +684,7 @@
         const theme = themeStore.theme;
         if (!ready || !map || theme === appliedTheme) return;
         appliedTheme = theme;
-        map.setStyle(STYLE_URL[theme]);
+        map.setStyle(BASEMAP_URL[theme], { transformStyle: quietTransform });
     });
 
     /* ---------------------------------------------------------------- export */

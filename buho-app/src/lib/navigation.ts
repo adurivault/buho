@@ -34,7 +34,7 @@ export const ACROSS_MODULES: NavGroup = {
     id: 'across',
     label: 'Across modules',
     icon: 'circles-overlap',
-    sections: ['/calendar', '/replay'],
+    sections: ['/calendar', '/replay', '/mapped'],
     pages: [
         {
             label: 'Calendar',
@@ -47,6 +47,12 @@ export const ACROSS_MODULES: NavGroup = {
             href: 'replay',
             icon: 'circle-play',
             description: 'Every day at once, with your messages, music and searches',
+        },
+        {
+            label: 'Spotify Mapped',
+            href: 'mapped',
+            icon: 'folded-map',
+            description: 'Every track you played, where you were, by artist',
         },
     ],
 };

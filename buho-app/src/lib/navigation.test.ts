@@ -22,10 +22,15 @@ describe('navigation', () => {
         }
     });
 
-    test('the calendar and the replay sit together, across modules', () => {
-        expect(ACROSS_MODULES.pages.map((page) => page.label)).toEqual(['Calendar', 'Replay']);
+    test('the calendar, the replay and Spotify Mapped sit together, across modules', () => {
+        expect(ACROSS_MODULES.pages.map((page) => page.label)).toEqual([
+            'Calendar',
+            'Replay',
+            'Spotify Mapped',
+        ]);
         expect(inGroup(ACROSS_MODULES, '/calendar')).toBe(true);
         expect(inGroup(ACROSS_MODULES, '/replay')).toBe(true);
+        expect(inGroup(ACROSS_MODULES, '/mapped')).toBe(true);
         expect(inGroup(ACROSS_MODULES, '/listening/guide')).toBe(false);
     });
 

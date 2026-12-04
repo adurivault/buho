@@ -87,18 +87,46 @@ export interface ReplayDataset {
 const isKind = (kind: number): kind is ReplayKind =>
     Number.isInteger(kind) && kind >= 0 && kind < KIND_LAYER.length;
 
+/** Which day's track an instant falls on, and when on its clock. */
+export interface TrackSpot {
+    /** Index into the tracks. */
+    track: number;
+    /** Clock minutes since the day's 04:00. */
+    minute: number;
+}
+
 /**
- * Place every event on its day's track.
- *
- * @param tracks the days the replay plays, as `buildDayRaceDataset` builds them.
+ * The rule every event placed on the days follows (the replay's marks, the
+ * music map's dots): an instant belongs to the track of its 04:00-to-04:00 day,
+ * at its minute on that day's clock. The returned function writes the spot into
+ * `at` and says whether there is one: an instant on a day with no track has none.
  */
-export function buildReplay(tracks: DayTrack[], rows: ReplayEventRows): ReplayDataset {
+export function trackLocator(tracks: DayTrack[]): (ms: number, at: TrackSpot) => boolean {
     const trackOf = new Map<string, number>();
     const anchors = new Float64Array(tracks.length);
     tracks.forEach((track, i) => {
         trackOf.set(track.day, i);
         anchors[i] = anchorMs(track.day);
     });
+    return (ms, at) => {
+        const track = trackOf.get(logicalDay(ms));
+        if (track === undefined) return false;
+        const minute = (ms - anchors[track]) / 60000;
+        if (!(minute >= 0 && minute < DAY_MINUTES)) return false;
+        at.track = track;
+        at.minute = minute;
+        return true;
+    };
+}
+
+/**
+ * Place every event on its day's track.
+ *
+ * @param tracks the days the replay plays, as `buildDayRaceDataset` builds them.
+ */
+export function buildReplay(tracks: DayTrack[], rows: ReplayEventRows): ReplayDataset {
+    const locate = trackLocator(tracks);
+    const spot: TrackSpot = { track: 0, minute: 0 };
 
     const n = rows.numRows;
     const minuteOf = new Float32Array(n);
@@ -108,14 +136,10 @@ export function buildReplay(tracks: DayTrack[], rows: ReplayEventRows): ReplayDa
     for (let i = 0; i < n; i++) {
         const kind = Number(rows.kind[i]);
         if (!isKind(kind)) continue;
-        const ms = Number(rows.ms[i]);
-        const track = trackOf.get(logicalDay(ms));
-        if (track === undefined) continue;
-        const minute = (ms - anchors[track]) / 60000;
-        if (!(minute >= 0 && minute < DAY_MINUTES)) continue;
+        if (!locate(Number(rows.ms[i]), spot)) continue;
 
-        minuteOf[i] = minute;
-        trackIndex[i] = track;
+        minuteOf[i] = spot.minute;
+        trackIndex[i] = spot.track;
         kept.push(i);
     }
 

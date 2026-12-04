@@ -16,7 +16,7 @@
         type MapBounds,
         type Representatives,
     } from '#lib/visualizations/locationMapData.ts';
-    import { toMinimalStyle } from '#lib/visualizations/minimalMapStyle.ts';
+    import { BASEMAP_URL, quietTransform } from '#lib/visualizations/quietBasemap.ts';
     import { otherColor } from '#lib/utils/dimensionColors.ts';
     import { themeStore, type Theme } from '#lib/stores/themeStore.svelte.ts';
     import { hexToRgb, peakColor } from '#lib/visualizations/themeColors.ts';
@@ -48,10 +48,6 @@
         hourWindow?: [number, number] | null;
         // Emits the committed viewport box on pan/zoom end (map → constellation).
         onViewportChange?: (bounds: MapBounds) => void;
-        // Opt in to the minimalised basemap (no labels/buildings, simplified
-        // streets). Off by default: the theme's basemap in full. Either way it
-        // follows the light/dark theme.
-        minimalStyle?: boolean;
         formatTooltip?: (metadata: Record<string, unknown>) => TooltipInfo;
         // Coloring by dimension, aligned with the constellation: `colorField` is a
         // raw field carried by each point (e.g. "fSegmentType"), `colorCategories`
@@ -69,36 +65,10 @@
         timeWindow = null,
         hourWindow = null,
         onViewportChange,
-        minimalStyle = false,
         formatTooltip,
         colorField = null,
         colorCategories = [],
     }: Props = $props();
-
-    // Base tiles per theme. With `minimalStyle`, the fetched style is stripped
-    // to a minimal variant (no labels, no buildings, simplified high-contrast
-    // streets).
-    const BASE: Record<Theme, { url: string; road: string }> = {
-        dark: {
-            url: 'https://tiles.openfreemap.org/styles/dark',
-            road: '#8b95a9',
-        },
-        light: {
-            url: 'https://tiles.openfreemap.org/styles/positron',
-            road: '#4d5666',
-        },
-    };
-
-    async function loadStyle(theme: Theme): Promise<string | object> {
-        const b = BASE[theme];
-        if (!minimalStyle) return b.url;
-        try {
-            const raw = await (await fetch(b.url)).json();
-            return toMinimalStyle(raw, { roadColor: b.road });
-        } catch {
-            return b.url;
-        }
-    }
 
     // Aligned with the constellation: matched = the positions peak, read off
     // the theme at each rebuild (deck.gl takes numbers, not var()); non-matched =
@@ -148,9 +118,8 @@
     let container: HTMLDivElement | null = null;
     let map: MaplibreMap | null = null;
     let overlay: MapboxOverlay | null = null;
-    // Theme currently applied to the basemap + guard against stale async reloads.
+    // Theme currently applied to the basemap.
     let appliedTheme: Theme | null = null;
-    let styleSeq = 0;
     // Constructors captured from the lazy import; typed loosely to avoid pulling
     // deck.gl generics into the component.
     let ScatterplotLayerCtor: (new (props: unknown) => unknown) | null = null;
@@ -423,11 +392,13 @@
             prevData = data;
 
             const theme = themeStore.theme;
-            const style = await loadStyle(theme);
             appliedTheme = theme;
-            if (destroyed || !container) return;
-
-            map = new maplibre.Map({ container, style: style as never });
+            // The app's one basemap (`quietBasemap`).
+            map = new maplibre.Map({
+                container,
+                style: BASEMAP_URL[theme],
+                transformStyle: quietTransform,
+            });
             overlay = new deckMapbox.MapboxOverlay({
                 interleaved: false,
                 layers: layers() as never,
@@ -497,12 +468,7 @@
         const theme = themeStore.theme;
         if (!ready || theme === appliedTheme) return;
         appliedTheme = theme;
-        const seq = ++styleSeq;
-        void (async () => {
-            const style = await loadStyle(theme);
-            if (destroyed || seq !== styleSeq || !map) return;
-            map.setStyle(style as never);
-        })();
+        map?.setStyle(BASEMAP_URL[theme], { transformStyle: quietTransform });
     });
 </script>
 

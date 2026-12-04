@@ -3,6 +3,7 @@
 // The registry is shared across components and scoped by dimension (filterKey), so
 // the "platform" pie, the constellation points, and the stacked barcharts match to
 // the pixel.
+import { color, interpolateLab } from 'd3';
 import { themeStore } from '#lib/stores/themeStore.svelte.ts';
 import { peakColor, themeHex } from '#lib/visualizations/themeColors.ts';
 
@@ -56,6 +57,37 @@ export function categoricalColor(slot: number): string {
 
 export function otherColor(): string {
     return isDark() ? OTHER_DARK : OTHER_LIGHT;
+}
+
+/**
+ * A remainder that still has to be seen, where the neutral would vanish: the
+ * many artists after the coloured ones on the music map, which are most of its
+ * dots. A muted sand, warm enough to read as data on the basemap's greys, far
+ * from every categorical hue in saturation.
+ */
+const REMAINDER_LIGHT = '#a48d6e';
+const REMAINDER_DARK = '#bfa98a';
+
+export function remainderColor(): string {
+    return isDark() ? REMAINDER_DARK : REMAINDER_LIGHT;
+}
+
+/**
+ * The categorical palette stretched to fifteen, for a chart that colours more
+ * values than the eight hues: the eight, then seven of them again, mixed
+ * towards the ink — lighter on the dark surface, darker on the light one. Green
+ * gets no second step: lightened it lands on the aqua.
+ */
+export const WIDE_PALETTE_SIZE = 15;
+const SECOND_STEP_OF = [0, 1, 3, 4, 6, 7, 2];
+
+export function wideCategoricalColor(slot: number): string {
+    const s = ((slot % WIDE_PALETTE_SIZE) + WIDE_PALETTE_SIZE) % WIDE_PALETTE_SIZE;
+    const count = CATEGORICAL_LIGHT.length;
+    if (s < count) return categoricalColor(s);
+    const base = categoricalColor(SECOND_STEP_OF[s - count]);
+    const ink = themeHex('--foreground', isDark() ? '#ebe6dc' : '#242424');
+    return color(interpolateLab(base, ink)(isDark() ? 0.42 : 0.38))!.formatHex();
 }
 
 /**

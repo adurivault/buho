@@ -3,6 +3,7 @@
     import BookOpen from '@lucide/svelte/icons/book-open';
     import Calendar from '@lucide/svelte/icons/calendar';
     import CirclePlay from '@lucide/svelte/icons/circle-play';
+    import FoldedMap from '@lucide/svelte/icons/map';
     import Footprints from '@lucide/svelte/icons/footprints';
     import Heart from '@lucide/svelte/icons/heart';
     import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard';
@@ -52,6 +53,9 @@
 {:else if name === 'circle-play'}
     <!-- The replay: the days played back. -->
     <CirclePlay {size} />
+{:else if name === 'folded-map'}
+    <!-- Spotify Mapped: the plays laid out on the map. -->
+    <FoldedMap {size} />
 {:else if name === 'layout-dashboard'}
     <!-- An Explorer: its panels side by side. -->
     <LayoutDashboard {size} />

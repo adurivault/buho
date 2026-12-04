@@ -1,12 +1,16 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { hsl } from 'd3';
 import { setTheme } from '#lib/stores/themeStore.svelte.ts';
 import {
     CATEGORICAL_DARK,
     CATEGORICAL_LIGHT,
     participantColor,
     receivedColor,
+    remainderColor,
     stickyColor,
     termColor,
+    wideCategoricalColor,
+    WIDE_PALETTE_SIZE,
 } from './dimensionColors';
 
 afterEach(() => setTheme('light'));
@@ -56,6 +60,38 @@ describe('participantColor', () => {
         const blue = CATEGORICAL_LIGHT[0];
         for (let i = 0; i < 20; i++) {
             expect(participantColor(`person-${i}`)).not.toBe(blue);
+        }
+    });
+});
+
+describe('wideCategoricalColor', () => {
+    it('opens on the eight hues, then fifteen colours in all, none twice', () => {
+        for (const theme of ['light', 'dark'] as const) {
+            setTheme(theme);
+            const palette = theme === 'dark' ? CATEGORICAL_DARK : CATEGORICAL_LIGHT;
+            const wide = Array.from({ length: WIDE_PALETTE_SIZE }, (_, s) =>
+                wideCategoricalColor(s)
+            );
+            expect(wide.slice(0, palette.length)).toEqual(palette);
+            expect(new Set(wide).size).toBe(WIDE_PALETTE_SIZE);
+        }
+    });
+
+    it('steps the second round lighter on the dark surface and darker on the light one', () => {
+        const lightness = (hex: string) => hsl(hex).l;
+        setTheme('dark');
+        expect(lightness(wideCategoricalColor(8))).toBeGreaterThan(lightness(CATEGORICAL_DARK[0]));
+        setTheme('light');
+        expect(lightness(wideCategoricalColor(8))).toBeLessThan(lightness(CATEGORICAL_LIGHT[0]));
+    });
+
+    it('keeps the remainder out of the palette', () => {
+        for (const theme of ['light', 'dark'] as const) {
+            setTheme(theme);
+            const wide = Array.from({ length: WIDE_PALETTE_SIZE }, (_, s) =>
+                wideCategoricalColor(s)
+            );
+            expect(wide).not.toContain(remainderColor());
         }
     });
 });
