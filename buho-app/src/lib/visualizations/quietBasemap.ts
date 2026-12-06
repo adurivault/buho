@@ -2,8 +2,8 @@
  * The basemap every map in the app draws on: OpenFreeMap's style quietened so
  * the data reads first — every label gone (place names, street names, road
  * shields, water names), no tint for towns, parks or woods, no border but
- * countries', roads drawn without their edges, no footways, cycleways, service
- * roads or streams, and the
+ * countries', roads drawn without their edges, railways as thin lines, nothing
+ * underground, no footways, cycleways, service roads or streams, and the
  * water in one blue (`--map-water`). Buildings and streets stay, down to the
  * smallest, and so do the trails, so a city keeps its grain and the country
  * its paths. Each level of detail comes half a zoom step later than OpenFreeMap
@@ -71,6 +71,15 @@ const RIVERS: ExpressionSpecification = [
 const NO_TOWN_CLUTTER: ExpressionSpecification = [
     'all',
     ['!=', ['get', 'class'], 'service'],
+    // Railways underground (the metro, the RER under Paris): nothing of them shows.
+    [
+        '!',
+        [
+            'all',
+            ['match', ['get', 'class'], ['rail', 'transit'], true, false],
+            ['==', ['get', 'brunnel'], 'tunnel'],
+        ],
+    ],
     [
         '!',
         [
@@ -114,6 +123,18 @@ function narrowLines(layer: LayerSpecification): LayerSpecification {
         default:
             return layer;
     }
+}
+
+/** A railway's ties: the dashes drawn over its line, which go. */
+const isRailTies = (layer: LayerSpecification) =>
+    layer.type === 'line' &&
+    sourceLayer(layer) === 'transportation' &&
+    layer.id.includes('dashline');
+
+/** A railway as a thin plain line, quieter than the roads. */
+function plainRail(layer: LayerSpecification): LayerSpecification {
+    if (layer.type !== 'line' || !layer.id.includes('railway')) return layer;
+    return { ...layer, paint: { ...layer.paint, 'line-width': 1 } };
 }
 
 const isRoadEdge = (layer: LayerSpecification): layer is LineLayerSpecification =>
@@ -204,11 +225,13 @@ export function quietBasemap(
 ): StyleSpecification {
     // Every label is a symbol layer, and every symbol layer is a label (or a
     // shield, or a one-way arrow).
-    const drawn = style.layers.filter((layer) => layer.type !== 'symbol' && !isLandTint(layer));
+    const drawn = style.layers.filter(
+        (layer) => layer.type !== 'symbol' && !isLandTint(layer) && !isRailTies(layer)
+    );
     return {
         ...style,
         layers: withoutRoadEdges(drawn).map((layer) =>
-            later(narrowLines(paintWater(layer, colors.water)))
+            later(plainRail(narrowLines(paintWater(layer, colors.water))))
         ),
     };
 }

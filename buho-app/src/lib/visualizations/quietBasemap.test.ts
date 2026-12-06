@@ -68,6 +68,23 @@ const STYLE: StyleSpecification = {
             paint: { 'line-color': '#181818' },
         },
         {
+            id: 'railway',
+            type: 'line',
+            source: 'openmaptiles',
+            'source-layer': 'transportation',
+            paint: {
+                'line-color': '#232323',
+                'line-width': ['interpolate', ['exponential', 1.3], ['zoom'], 16, 3, 20, 7],
+            },
+        },
+        {
+            id: 'railway_dashline',
+            type: 'line',
+            source: 'openmaptiles',
+            'source-layer': 'transportation',
+            paint: { 'line-color': '#0c0c0c', 'line-dasharray': [0.3, 3] },
+        },
+        {
             id: 'highway_major_subtle',
             type: 'line',
             source: 'openmaptiles',
@@ -194,6 +211,14 @@ describe('quietBasemap', () => {
                 '!',
                 [
                     'all',
+                    ['match', ['get', 'class'], ['rail', 'transit'], true, false],
+                    ['==', ['get', 'brunnel'], 'tunnel'],
+                ],
+            ],
+            [
+                '!',
+                [
+                    'all',
                     ['==', ['get', 'class'], 'path'],
                     [
                         'match',
@@ -211,6 +236,11 @@ describe('quietBasemap', () => {
             noTownClutter,
         ]);
         expect(filterOf('highway_minor')).toEqual(noTownClutter);
+    });
+
+    test('draws railways as a thin plain line, without their ties', () => {
+        expect(ids).not.toContain('railway_dashline');
+        expect(layerOf('railway')?.paint).toEqual({ 'line-color': '#232323', 'line-width': 1 });
     });
 
     test('keeps the rivers and canals, not the streams', () => {
@@ -256,7 +286,7 @@ describe('quietBasemap', () => {
     });
 
     test('leaves the style it was given alone', () => {
-        expect(STYLE.layers).toHaveLength(17);
+        expect(STYLE.layers).toHaveLength(19);
         expect(STYLE.layers.find((layer) => layer.id === 'highway_minor')?.minzoom).toBe(8);
         expect(STYLE.layers.find((layer) => layer.id === 'highway_major_inner')?.paint).toEqual({
             'line-color': '#121212',
