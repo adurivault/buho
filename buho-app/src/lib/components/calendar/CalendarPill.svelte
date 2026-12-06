@@ -165,6 +165,25 @@
         opacity: 0.9;
     }
 
+    /* As the module pill on a phone (ImportPill): the state dot, the demo
+       warning, the count and the buttons, without the sentences. The running
+       import's message is said again below the header, by ImportStatus. */
+    @media (max-width: 767px) {
+        .pill {
+            gap: 0.35rem;
+            padding: 0.25rem 0.3rem 0.25rem 0.5rem;
+        }
+
+        .muted,
+        .long {
+            display: none;
+        }
+
+        .btn {
+            padding: 0.2rem 0.55rem;
+        }
+    }
+
     @keyframes pulse {
         0%,
         100% {

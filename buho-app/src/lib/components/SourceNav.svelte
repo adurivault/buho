@@ -17,9 +17,33 @@
     function isActive(href: string): boolean {
         return page.url.pathname.startsWith(href);
     }
+
+    let nav = $state<HTMLElement | null>(null);
+    let navWidth = $state(0);
+
+    // On a phone the tabs can run past their room and scroll: keep the one
+    // you are on in sight, on arrival and whenever the room changes (the
+    // header's pill appears once something is loaded).
+    $effect(() => {
+        void page.url.pathname;
+        void navWidth;
+        const active = nav?.querySelector<HTMLElement>('.tab.active');
+        if (!nav || !active) return;
+        const box = nav.getBoundingClientRect();
+        const tab = active.getBoundingClientRect();
+        // The switcher's own padding, so the tab does not sit flush on its edge.
+        const inset = 3;
+        if (tab.right > box.right - inset) nav.scrollLeft += tab.right - box.right + inset;
+        else if (tab.left < box.left + inset) nav.scrollLeft -= box.left - tab.left + inset;
+    });
 </script>
 
-<nav class="mode-switcher" aria-label="{group.label} pages">
+<nav
+    class="mode-switcher"
+    aria-label="{group.label} pages"
+    bind:this={nav}
+    bind:clientWidth={navWidth}
+>
     {#each tabs as tab (tab.href)}
         <a
             href={tab.href}

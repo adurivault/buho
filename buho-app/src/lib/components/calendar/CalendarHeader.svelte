@@ -1,8 +1,8 @@
 <script lang="ts">
     /**
-     * The header of the pages across modules (the calendar and the replay):
-     * the page's title, the group's pages as tabs on a phone, the page's own
-     * controls (the calendar's year picker), and what is loaded.
+     * The header of the pages across modules (the calendar, the replay and
+     * Spotify Mapped): the page's title, the group's pages as tabs on a phone,
+     * the page's own controls (the calendar's year picker), and what is loaded.
      */
     import type { Snippet } from 'svelte';
     import Icon from '#lib/components/Icon.svelte';
@@ -37,7 +37,7 @@
             {@render children()}
         </div>
     {:else}
-        <span></span>
+        <span class="spacer"></span>
     {/if}
 
     <!-- Nothing to report before anything is loaded: the page's drop zone
@@ -93,5 +93,36 @@
 
     .header-end {
         justify-self: end;
+    }
+
+    /* A phone's width holds the tabs and the pill, as the module headers do:
+       the tabs name the page, so the title gives them its room, and they
+       scroll rather than push the pill off the row. The page's controls take
+       a row of their own under them. */
+    @media (max-width: 767px) {
+        .calendar-header {
+            grid-template-columns: minmax(0, 1fr) auto;
+            grid-template-areas: 'start end' 'controls controls';
+            gap: 0.5rem;
+            padding-inline: 0.6rem;
+        }
+
+        .start {
+            grid-area: start;
+            min-width: 0;
+        }
+
+        .title,
+        .spacer {
+            display: none;
+        }
+
+        .controls {
+            grid-area: controls;
+        }
+
+        .header-end {
+            grid-area: end;
+        }
     }
 </style>
