@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { dataStore } from './dataStore.svelte';
 import * as db from '#lib/data/db/index.ts';
+import { listeningExplorerFilters } from './listeningExplorerFilters.svelte';
+import { messagesExplorerFilters } from './messagesExplorerFilters.svelte';
 import {
     getInventory as getInventoryRows,
     removeSource as removeSourceRows,
@@ -246,6 +248,48 @@ describe('dataStore', () => {
 
         expect(db.dropTable).toHaveBeenCalledWith('plays');
         expect(dataStore.isDemo).toBe(false);
+    });
+
+    /**
+     * Filters picked on the sample name invented artists and places. Left
+     * standing, they would filter the user's own rows down to nothing.
+     */
+    it('forgets the filters picked on a sample once real rows replace it', async () => {
+        dataStore.loadDemoData('listening');
+        listeningExplorerFilters.setFilter('artist', ['An invented band']);
+
+        await dataStore.handleFilesUpload(
+            asFileList([jsonFile('Streaming_History_Audio_2023_0.json', [SPOTIFY_ENTRY])])
+        );
+        await settle();
+
+        expect(listeningExplorerFilters.hasActiveFilters).toBe(false);
+    });
+
+    it('keeps the filters on a real history an import adds to', async () => {
+        dataStore.loadUserData('listening');
+        listeningExplorerFilters.setFilter('artist', ['A real band']);
+
+        await dataStore.handleFilesUpload(
+            asFileList([jsonFile('Streaming_History_Audio_2023_0.json', [SPOTIFY_ENTRY])])
+        );
+        await settle();
+
+        expect(listeningExplorerFilters.activeFilters).toEqual({ artist: ['A real band'] });
+        listeningExplorerFilters.reset();
+    });
+
+    it('forgets the filters picked on a sample when it is cleared, and only its own', async () => {
+        dataStore.loadDemoData('listening');
+        dataStore.loadDemoData('messages');
+        listeningExplorerFilters.setFilter('artist', ['An invented band']);
+        messagesExplorerFilters.setFilter('person', ['An invented friend']);
+
+        await dataStore.clearDemo('messages');
+
+        expect(messagesExplorerFilters.hasActiveFilters).toBe(false);
+        expect(listeningExplorerFilters.hasActiveFilters).toBe(true);
+        listeningExplorerFilters.reset();
     });
 
     /**

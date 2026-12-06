@@ -1,5 +1,5 @@
 import * as db from '#lib/data/db/index.ts';
-import type { ModuleId } from '#lib/data/modules.ts';
+import { moduleById, type ModuleId } from '#lib/data/modules.ts';
 import { readDrop } from '#lib/data/sources/registry.ts';
 import type { ImportEntry } from '#lib/data/sources/types.ts';
 import { bucket, durationBucket, fileBucket } from '#lib/analytics.ts';
@@ -94,6 +94,24 @@ function dominant(totals: Map<string, number>): string {
 }
 
 /**
+ * Make room for real rows in a module that is showing the sample.
+ *
+ * Called by every module, just before its first real rows are written: the
+ * sample sits in the module's own table, and since imports accumulate, leaving
+ * it there would blend invented days into the user's own with no way to tell
+ * them apart again. Only the module being filled is cleared — a drop of music
+ * must not claim the sample conversations are now yours.
+ *
+ * The whole table goes, which is safe because the sample never shares one with
+ * real rows: this is the only way real rows reach a module holding it.
+ */
+async function replaceSample(module: ModuleId, hooks: ImportHooks): Promise<void> {
+    if (!hooks.isSample(module)) return;
+    await db.dropTable(moduleById(module).table);
+    hooks.sampleReplaced(module);
+}
+
+/**
  * Read → parse → store one drop, whatever it turns out to hold.
  *
  * There is one importer because there is one router: `readDrop` sniffs every
@@ -104,9 +122,7 @@ function dominant(totals: Map<string, number>): string {
  *
  * Imports **accumulate**, always: re-importing the same file is a no-op thanks
  * to the dedupe in each `db.insert*`. Sample data is the one exception and is
- * dropped on the way in: it sits in the same tables as real rows, and
- * accumulating onto it would blend someone else's history into the user's own
- * with no way to tell them apart.
+ * dropped on the way in, module by module — see {@link replaceSample}.
  *
  * @throws {ImportError} When the drop holds nothing Buho can store.
  */
@@ -179,12 +195,8 @@ export async function runImport(
             message: `Importing ${plays.length.toLocaleString()} plays...`,
             progress: 0.4,
         });
-        // The sample rows go, and only they — see above. Only the music sample
-        // is cleared here: a drop that also carried conversations must not claim
-        // the sample ones are now yours.
-        if (hooks.isSample('listening')) await db.dropTable('plays');
+        await replaceSample('listening', hooks);
         await db.insertPlays(plays);
-        hooks.sampleReplaced('listening');
         report.modules.push({
             module: 'listening',
             rows: plays.length,
@@ -207,15 +219,8 @@ export async function runImport(
                 message: `Importing ${rows.length.toLocaleString()} messages...`,
                 progress: 0.55,
             });
-            /*
-             * The sample goes, and this matters more here than it does for
-             * plays: message imports append so that WhatsApp does not erase
-             * Messenger. Left alone, invented conversations would be merged into
-             * real ones with no way to tell them apart again.
-             */
-            if (hooks.isSample('messages')) await db.dropTable('messages');
+            await replaceSample('messages', hooks);
             await db.insertMessages(rows);
-            hooks.sampleReplaced('messages');
             report.modules.push({
                 module: 'messages',
                 rows: rows.length,
@@ -233,6 +238,7 @@ export async function runImport(
             message: `Importing ${activity.length.toLocaleString()} entries...`,
             progress: 0.65,
         });
+        await replaceSample('activity', hooks);
         await db.insertGoogleActivity(activity);
         report.modules.push({
             module: 'activity',
@@ -252,6 +258,7 @@ export async function runImport(
         // Rebuilt from the full table by the geo enrichment, so it is always
         // stale once new points land.
         await db.dropTable('position_days');
+        await replaceSample('positions', hooks);
         await db.insertLocationSegments(positions);
         report.modules.push({
             module: 'positions',
@@ -267,6 +274,7 @@ export async function runImport(
             message: `Importing ${steps.length.toLocaleString()} step packets...`,
             progress: 0.85,
         });
+        await replaceSample('steps', hooks);
         await db.insertStepPackets(steps);
         report.modules.push({
             module: 'steps',
@@ -286,6 +294,7 @@ export async function runImport(
             message: `Importing ${health.length.toLocaleString()} health readings...`,
             progress: 0.92,
         });
+        await replaceSample('health', hooks);
         await db.insertHealthReadings(health);
         report.modules.push({ module: 'health', rows: health.length, services: ['garmin'] });
         tally(rowsByService, 'garmin', health.length);

@@ -59,6 +59,16 @@ export class ExplorerFiltersStore {
     }
 
     /**
+     * Forget every filter without reporting it as a clear: nobody pressed
+     * anything. For when the rows the filters were picked on are gone — a
+     * sample replaced or cleared, whose artists and places mean nothing in the
+     * user's own data.
+     */
+    reset() {
+        this.filters = {};
+    }
+
+    /**
      * The set of dimensions currently active, e.g. "artist+year" — which filters
      * get used *together*. Throttled because a sunburst click rewrites several
      * keys in a row and only the resulting combination is interesting.

@@ -20,6 +20,12 @@ import { attributeZones } from '#lib/data/geo/attributeZones.ts';
 import { buildDays } from '#lib/data/geo/buildDays.ts';
 import { listeningFilterStore } from '#lib/stores/listeningFilterStore.svelte.ts';
 import { listeningMeasure } from '#lib/stores/listeningMeasure.svelte.ts';
+import type { ExplorerFiltersStore } from '#lib/stores/explorerFilters.svelte.ts';
+import { listeningExplorerFilters } from '#lib/stores/listeningExplorerFilters.svelte.ts';
+import { messagesExplorerFilters } from '#lib/stores/messagesExplorerFilters.svelte.ts';
+import { positionsExplorerFilters } from '#lib/stores/positionsExplorerFilters.svelte.ts';
+import { activityExplorerFilters } from '#lib/stores/activityExplorerFilters.svelte.ts';
+import { stepsExplorerFilters } from '#lib/stores/stepsExplorerFilters.svelte.ts';
 import { trackEvent, fileBucket, durationBucket, failureReason } from '#lib/analytics.ts';
 import type { ImportStage } from '#lib/data/import/errors.ts';
 
@@ -53,6 +59,15 @@ const noModules = (): Record<ModuleId, boolean> =>
         ModuleId,
         boolean
     >;
+
+/** Each module's Explorer filters, for the modules whose Explorer has any. */
+const EXPLORER_FILTERS: Partial<Record<ModuleId, ExplorerFiltersStore>> = {
+    listening: listeningExplorerFilters,
+    messages: messagesExplorerFilters,
+    positions: positionsExplorerFilters,
+    activity: activityExplorerFilters,
+    steps: stepsExplorerFilters,
+};
 
 export interface LoadingState {
     status: string;
@@ -186,6 +201,18 @@ class DataStore {
         this.markLoaded(module);
     }
 
+    /**
+     * The sample in this module is gone — replaced by an import or cleared.
+     *
+     * Filters picked while exploring it go with it: an invented artist or a
+     * made-up café left selected would filter the user's own rows down to
+     * nothing, with no sign of why.
+     */
+    private forgetSample(module: ModuleId) {
+        this.demoModules[module] = false;
+        EXPLORER_FILTERS[module]?.reset();
+    }
+
     private markLoaded(module: ModuleId | null) {
         if (module) this.loaded[module] = true;
         this.lastModule = module;
@@ -279,7 +306,7 @@ class DataStore {
                 parserFailed: (parser) =>
                     trackEvent('parse-error', { parser, files: fileBucket(entries.length) }),
                 isSample: (module) => this.demoModules[module],
-                sampleReplaced: (module) => (this.demoModules[module] = false),
+                sampleReplaced: (module) => this.forgetSample(module),
                 positionsIncoming: () => {
                     generation = ++this.importGeneration;
                     positionsImported = true;
@@ -372,7 +399,7 @@ class DataStore {
                 this.geo = null;
                 this.daysVersion += 1;
             }
-            this.demoModules[id] = false;
+            this.forgetSample(id);
 
             await this.refreshLoaded();
             await this.refreshSummaries();

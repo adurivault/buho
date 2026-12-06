@@ -138,6 +138,62 @@ describe('runImport', () => {
         expect(calls.replaced).toEqual(['listening']);
     });
 
+    /**
+     * A Garmin export fills three modules at once, and each of them may be
+     * showing the sample: every one has to be cleared, or the user's days land
+     * on top of invented ones.
+     */
+    it('drops the sample of every module the drop fills', async () => {
+        drop.result.activity = [{}];
+        drop.result.positions = [segment('garmin')];
+        drop.result.steps = [{ source: 'garmin' }];
+        drop.result.health = [{}];
+
+        const { h, calls } = hooks([
+            'listening',
+            'messages',
+            'positions',
+            'activity',
+            'steps',
+            'health',
+        ]);
+        await runImport([entry('a')], h);
+
+        for (const table of [
+            'google_activity',
+            'location_segments',
+            'step_packets',
+            'health_readings',
+        ]) {
+            expect(db.dropTable).toHaveBeenCalledWith(table);
+        }
+        expect(db.dropTable).not.toHaveBeenCalledWith('plays');
+        expect(db.dropTable).not.toHaveBeenCalledWith('messages');
+        expect(calls.replaced).toEqual(['activity', 'positions', 'steps', 'health']);
+    });
+
+    it('drops a sample before its real rows are written, never after', async () => {
+        drop.result.steps = [{ source: 'garmin' }];
+        const order: string[] = [];
+        vi.mocked(db.dropTable).mockImplementation(async (name) => void order.push(`drop ${name}`));
+        vi.mocked(db.insertStepPackets).mockImplementation(async () => void order.push('insert'));
+
+        const { h } = hooks(['steps']);
+        await runImport([entry('a')], h);
+
+        expect(order).toEqual(['drop step_packets', 'insert']);
+    });
+
+    it('leaves a table of real rows alone', async () => {
+        drop.result.positions = [segment('google-timeline')];
+
+        const { h, calls } = hooks(['listening']);
+        await runImport([entry('a')], h);
+
+        expect(db.dropTable).not.toHaveBeenCalledWith('location_segments');
+        expect(calls.replaced).toEqual([]);
+    });
+
     it('announces incoming positions and invalidates the daily table', async () => {
         drop.result.positions = [segment('google-timeline')];
 
