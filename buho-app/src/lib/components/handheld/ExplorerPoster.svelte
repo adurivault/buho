@@ -1,7 +1,9 @@
 <script lang="ts">
     import { resolve } from '$app/paths';
     import { trackEvent } from '#lib/analytics.ts';
+    import Shot from '#lib/components/Shot.svelte';
     import type { DataModule } from '#lib/data/modules.ts';
+    import { MODULE_SHOTS } from '#lib/shots.ts';
     import { exploreAnyway } from '#lib/stores/deviceStore.svelte.ts';
     import BigScreenNote from './BigScreenNote.svelte';
 
@@ -10,9 +12,10 @@
      *
      * The Explorers are linked charts read with a pointer — hover readouts,
      * brushes, slices to click — and at phone width they are cramped at best.
-     * This says what the Explorer is and offers the two ways on: the link to open it on a computer, and the module's
-     * guide, which is read by scrolling and works here. The Explorer itself stays
-     * one tap away for whoever wants it anyway.
+     * This says what the Explorer is, shows it whole as the demo draws it on a
+     * computer, and offers the two ways on: the link to open it on a computer,
+     * and the module's guide, which is read by scrolling and works here. The
+     * Explorer itself stays one tap away for whoever wants it anyway.
      */
     interface Props {
         module: DataModule;
@@ -35,6 +38,14 @@
             screen.
         </p>
     </section>
+
+    <!-- The page as captured, uncropped, as the home's tile shows it. -->
+    <figure class="picture">
+        <Shot
+            shot={MODULE_SHOTS[module.id].page}
+            alt="The {module.label.toLowerCase()} explorer on a computer, drawn from demo data"
+        />
+    </figure>
 
     <BigScreenNote title="This one needs a bigger screen" surface="explorer-poster">
         Send yourself the link and open it on a computer.
@@ -77,6 +88,16 @@
         font-size: var(--text-body);
         line-height: 1.6;
         color: hsl(var(--muted-foreground));
+    }
+
+    /* An explorer is captured as wide as the window it was captured in,
+       1224 by 800. */
+    .picture {
+        margin: 0;
+        aspect-ratio: 1224 / 800;
+        overflow: hidden;
+        border: 1px solid hsl(var(--border));
+        border-radius: var(--radius-lg);
     }
 
     .ways {

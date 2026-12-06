@@ -12,7 +12,9 @@
      *
      * Two columns in the middle of whatever height the page leaves them, short
      * enough to fit a 720px-tall window without a scrollbar. On a short window
-     * the preview is what gives way; on a narrow one it goes.
+     * the preview is what gives way. On a narrow one the columns stack and the
+     * preview comes right under the summary, the picture of what it says,
+     * ahead of the questions and the drop zone.
      */
     interface Props {
         /** The heading names the data: `subject` in the page's colour, then `rest`. */
@@ -190,15 +192,37 @@
         color: var(--module-accent);
     }
 
-    /* Too narrow for the two side by side: the text alone. */
+    /* Too narrow for the two side by side: one column, the column's own
+       children laid out in it so the preview can slip in after the summary. */
     @media (max-width: 959px) {
         .welcome {
-            grid-template-columns: minmax(0, 34rem);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: stretch;
+            gap: 0;
+            box-sizing: border-box;
+            width: 100%;
+            max-width: calc(34rem + 3rem);
+            margin-inline: auto;
             padding-inline: 1.5rem;
         }
 
+        .column {
+            display: contents;
+        }
+
         .aside {
-            display: none;
+            order: 1;
+            margin-top: 1.5rem;
+        }
+
+        .questions,
+        .zone,
+        .safe,
+        .feeds,
+        .demo {
+            order: 2;
         }
     }
 </style>

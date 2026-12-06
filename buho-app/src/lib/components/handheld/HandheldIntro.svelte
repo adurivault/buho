@@ -2,7 +2,9 @@
     import { resolve } from '$app/paths';
     import ChevronRight from '@lucide/svelte/icons/chevron-right';
     import Icon from '#lib/components/Icon.svelte';
+    import Shot from '#lib/components/Shot.svelte';
     import { DATA_MODULES } from '#lib/data/modules.ts';
+    import { MODULE_SHOTS } from '#lib/shots.ts';
     import type { CatalogSource } from '#lib/data/sources/catalog.ts';
     import { sourcesForPhone } from '#lib/onboarding/funnel.ts';
     import BigScreenNote from './BigScreenNote.svelte';
@@ -16,6 +18,10 @@
      * one is something a phone does perfectly well), and hand the visit over to
      * a computer. The guides stay open here: they are read by scrolling, and
      * their animated views play on their own.
+     *
+     * What it draws comes first, as on the desktop door: the six explorer
+     * pages, drawn from the demo, in a row swiped sideways rather than a
+     * screen and a half of tiles. Each opens its module's poster.
      */
     interface Props {
         /** Opens that export's how-to, the funnel's second step. */
@@ -57,6 +63,22 @@
             browser.
         </p>
     </section>
+
+    <ul class="tiles" aria-label="The explorers">
+        {#each DATA_MODULES as module (module.id)}
+            <li>
+                <a class="tile" data-module={module.id} href={resolve(module.href)}>
+                    <span class="picture">
+                        <Shot shot={MODULE_SHOTS[module.id].page} />
+                    </span>
+                    <span class="name">
+                        <Icon name={module.icon} size={15} />
+                        {module.label}
+                    </span>
+                </a>
+            </li>
+        {/each}
+    </ul>
 
     <BigScreenNote title="Made for a big screen" surface="intro">
         Look around here. To explore your own data, with search, filters and every chart side by
@@ -171,6 +193,59 @@
         height: 8px;
         border-radius: 50%;
         background: currentColor;
+    }
+
+    /* Out to the screen's edges, past the page's 1.5rem of padding, so a tile
+       is cut by the screen rather than by the column; the next one peeking in
+       says the row goes on. */
+    .tiles {
+        display: flex;
+        gap: 0.75rem;
+        margin: 0 -1.5rem;
+        padding: 0 1.5rem;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        scroll-snap-type: x mandatory;
+        scroll-padding-inline: 1.5rem;
+        scrollbar-width: none;
+        list-style: none;
+    }
+
+    .tiles li {
+        flex: 0 0 min(75%, 18rem);
+        scroll-snap-align: start;
+    }
+
+    .tile {
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        border: 1px solid hsl(var(--border));
+        border-radius: var(--radius-lg);
+        background: hsl(var(--card));
+        color: inherit;
+        text-decoration: none;
+    }
+
+    /* The page as captured, uncropped: 1224 by 800. */
+    .picture {
+        display: block;
+        aspect-ratio: 1224 / 800;
+        border-bottom: 1px solid hsl(var(--border));
+    }
+
+    .tile .name {
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+        min-height: 2.5rem;
+        padding: 0 0.9rem;
+        font-size: var(--text-body);
+        color: hsl(var(--heading));
+    }
+
+    .tile .name :global(svg) {
+        color: var(--module-accent);
     }
 
     .start,
