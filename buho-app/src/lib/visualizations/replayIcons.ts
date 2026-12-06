@@ -1,7 +1,7 @@
 /**
  * The replay's pictograms — a message's bubble each way, a track's note, and
- * a search, a YouTube video and a Maps look-up — drawn once into a small atlas for
- * deck.gl's IconLayer. They are masks: only their shape is drawn here, and the
+ * a search, a YouTube video and a Maps look-up — and the soft halo a moving dot
+ * carries, drawn once into a small atlas for deck.gl's IconLayer. They are masks: only their shape is drawn here, and the
  * layer paints each one in its module's colour.
  *
  * The layout is pure, so the layer's binary icon attribute can be written
@@ -15,6 +15,7 @@ export const REPLAY_ICONS = [
     'search',
     'youtube',
     'maps',
+    'halo',
 ] as const;
 export type ReplayIcon = (typeof REPLAY_ICONS)[number];
 
@@ -149,5 +150,15 @@ const draw: Record<ReplayIcon, (ctx: CanvasRenderingContext2D, width: number) =>
         ctx.moveTo(29.5, 18);
         ctx.arc(24, 18, 5.5, 0, 2 * Math.PI, true);
         ctx.fill('evenodd');
+    },
+    // Opaque at the centre, gone at the edge, falling off fast: a glow, not a disc.
+    halo: (ctx, width) => {
+        const r = width / 2;
+        const glow = ctx.createRadialGradient(r, r, 0, r, r, r);
+        glow.addColorStop(0, '#fff');
+        glow.addColorStop(0.25, 'rgba(255, 255, 255, 0.45)');
+        glow.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, width, width);
     },
 };

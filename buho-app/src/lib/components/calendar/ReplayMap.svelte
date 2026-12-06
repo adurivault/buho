@@ -63,6 +63,12 @@
         iconDef,
         type ReplayIcon,
     } from '#lib/visualizations/replayIcons.ts';
+    import {
+        ADDITIVE_BLEND,
+        paintHalos,
+        paintTrails,
+        type TrailBuffers,
+    } from '#lib/visualizations/replayTrails.ts';
 
     interface Props {
         /** The days, as tracks. */
@@ -85,9 +91,11 @@
     // Short of opaque, so the days that share a place pile up into a brighter spot.
     const DOT_ALPHA = 190;
     const DOT_RADIUS = 2.5;
+    // The halo a moving dot carries, on the dark theme.
+    const HALO_PX = 18;
+    const HALO_DEF = iconDef('halo');
     // Strokes: the sparks.
     const STROKE_WIDTH = 1;
-    const TRAIL_WIDTH = 1.2;
     // The most strokes one mark takes.
     const MARK_STROKES = SPARK_STROKES;
 
@@ -289,13 +297,18 @@
     // marks grow to the most a frame has needed so far and are reused after.
     let dotPositions = new Float32Array(0);
     let dotColors = new Uint8Array(0);
-    // The trail behind each dot, as the day race draws it, in the dot's colour.
+    // The trail behind each dot, in the dot's colour: the line, and the band
+    // under it, painted from each segment's age.
     let trackRgb = new Uint8Array(0);
     // Which recorder each dot is moving on, in source mode: it can change mid-day.
     let dotSources = new Uint8Array(0);
     let trailSrc = new Float32Array(0);
     let trailDst = new Float32Array(0);
-    let trailColors = new Uint8Array(0);
+    let trailAges = new Float32Array(0);
+    let trailCore: TrailBuffers = { colors: new Uint8Array(0), widths: new Float32Array(0) };
+    let trailGlow: TrailBuffers = { colors: new Uint8Array(0), widths: new Float32Array(0) };
+    let haloColors = new Uint8Array(0);
+    let haloDefs = new Float32Array(0);
     // The pictograms: bubbles, notes and Google services.
     let iconPositions = new Float32Array(0);
     let iconSizes = new Float32Array(0);
@@ -438,26 +451,35 @@
         }
     }
 
+    /** One of the trail's two layers: its line, or the band under it. */
+    function trailLayer(id: string, look: TrailBuffers, additive: boolean) {
+        return new LineLayerCtor!({
+            id,
+            data: {
+                length: days.tracks.length * TRAIL_MAX_SEG,
+                attributes: {
+                    getSourcePosition: { value: trailSrc, size: 2 },
+                    getTargetPosition: { value: trailDst, size: 2 },
+                    getColor: { value: look.colors, size: 4 },
+                    getWidth: { value: look.widths, size: 1 },
+                },
+            },
+            widthUnits: 'pixels',
+            parameters: additive ? ADDITIVE_BLEND : {},
+            pickable: false,
+        });
+    }
+
     function makeLayers(): unknown[] {
         if (!ScatterplotLayerCtor || !LineLayerCtor) return [];
+        const dark = themeStore.theme === 'dark';
         // A fresh `data` wrapper each frame makes deck.gl upload the mutated
-        // buffers again. The trails go first, then the marks, the dots on top.
+        // buffers again. The trails go first, then the marks, then the dots, and
+        // the halos over them light the moving ones up. On the dark theme the
+        // band and the halos add their light.
         return [
-            new LineLayerCtor({
-                id: 'replay-trails',
-                data: {
-                    length: days.tracks.length * TRAIL_MAX_SEG,
-                    attributes: {
-                        getSourcePosition: { value: trailSrc, size: 2 },
-                        getTargetPosition: { value: trailDst, size: 2 },
-                        getColor: { value: trailColors, size: 4 },
-                    },
-                },
-                getWidth: TRAIL_WIDTH,
-                widthUnits: 'pixels',
-                widthMinPixels: 1,
-                pickable: false,
-            }),
+            trailLayer('replay-trail-glow', trailGlow, dark),
+            trailLayer('replay-trails', trailCore, false),
             new LineLayerCtor({
                 id: 'replay-strokes',
                 data: {
@@ -509,6 +531,27 @@
                 radiusMinPixels: 1,
                 pickable: false,
             }),
+            iconAtlas &&
+                IconLayerCtor &&
+                dark &&
+                new IconLayerCtor({
+                    id: 'replay-halos',
+                    data: {
+                        length: days.tracks.length,
+                        attributes: {
+                            getPosition: { value: dotPositions, size: 2 },
+                            getColor: { value: haloColors, size: 4 },
+                            instanceIconDefs: { value: haloDefs, size: ICON_DEF_SIZE },
+                        },
+                    },
+                    iconAtlas,
+                    iconMapping: REPLAY_ICON_MAPPING,
+                    getSize: HALO_PX,
+                    sizeUnits: 'pixels',
+                    billboard: true,
+                    parameters: ADDITIVE_BLEND,
+                    pickable: false,
+                }),
         ];
     }
 
@@ -519,7 +562,12 @@
             sampleDots(days.tracks, t, dotPositions);
             // Before the trails, which take each dot's colour.
             paintDots(t);
-            sampleTrails(days.tracks, t, trailSrc, trailDst, trailColors, trackRgb);
+            const n = days.tracks.length;
+            const theme = themeStore.theme;
+            sampleTrails(days.tracks, t, trailSrc, trailDst, trailAges);
+            paintTrails(trailAges, trackRgb, n, theme, trailCore, trailGlow);
+            const perPixel = map ? degreesPerPixel(map.getZoom()) : 0;
+            paintHalos(trailSrc, trailDst, trailAges, trackRgb, n, perPixel, theme, haloColors);
             collectMarks(t);
         }
         overlay.setProps({ layers: makeLayers() as never });
@@ -545,9 +593,15 @@
         dotColors = new Uint8Array(n * 4);
         trackRgb = new Uint8Array(n * 3);
         dotSources = new Uint8Array(n);
-        trailSrc = new Float32Array(n * TRAIL_MAX_SEG * 2);
-        trailDst = new Float32Array(n * TRAIL_MAX_SEG * 2);
-        trailColors = new Uint8Array(n * TRAIL_MAX_SEG * 4);
+        const segments = n * TRAIL_MAX_SEG;
+        trailSrc = new Float32Array(segments * 2);
+        trailDst = new Float32Array(segments * 2);
+        trailAges = new Float32Array(segments);
+        trailCore = { colors: new Uint8Array(segments * 4), widths: new Float32Array(segments) };
+        trailGlow = { colors: new Uint8Array(segments * 4), widths: new Float32Array(segments) };
+        haloColors = new Uint8Array(n * 4);
+        haloDefs = new Float32Array(n * ICON_DEF_SIZE);
+        for (let i = 0; i < n; i++) haloDefs.set(HALO_DEF, i * ICON_DEF_SIZE);
         untrack(frameDays);
     });
 

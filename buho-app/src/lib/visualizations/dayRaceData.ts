@@ -31,10 +31,14 @@ export interface DayRaceDataset {
 export const DAY_MINUTES = 1440;
 export const GAP_MAX_MIN = 45; // Δt above this is a tracking gap: hold then jump.
 export const MAX_KEYFRAMES_PER_DAY = 360;
-export const TRAIL_WINDOW_MIN = 30; // clock-minutes the trail reaches back
-export const TRAIL_MAX_SEG = 24; // max segments per track (fixed buffer bound)
-const TRAIL_ALPHA_NEW = 165; // alpha at the dot (age 0)
-const TRAIL_ALPHA_OLD = 10; // alpha at the tail (age TRAIL_WINDOW_MIN)
+export const TRAIL_WINDOW_MIN = 22.5; // clock-minutes the trail reaches back
+/**
+ * The most clock one trail segment spans. Each segment is drawn in one width
+ * and one alpha: cut at least this often, a trail thins and fades smoothly even
+ * along a long straight leg.
+ */
+export const TRAIL_STEP_MIN = TRAIL_WINDOW_MIN / 12;
+export const TRAIL_MAX_SEG = 32; // max segments per track (fixed buffer bound)
 
 const clamp = (x: number, lo: number, hi: number) => (x < lo ? lo : x > hi ? hi : x);
 
@@ -307,7 +311,7 @@ export function sampleSources(tracks: DayTrack[], t: number, out: Uint8Array): v
 }
 
 /**
- * Write the fading comet trail behind each dot into fixed-size LineLayer buffers.
+ * Write the trail behind each dot into fixed-size LineLayer buffers.
  *
  * The trail is the *actual travelled path* over the last `TRAIL_WINDOW_MIN`
  * clock-minutes, built newest-first: the segment at the dot, then one segment per
@@ -317,17 +321,21 @@ export function sampleSources(tracks: DayTrack[], t: number, out: Uint8Array): v
  * segment* — the trail never pivots around a corner (no chord "jitter"). The walk
  * stops at the most recent gap so a teleport is never drawn.
  *
+ * Each stretch is also cut on the clock's `TRAIL_STEP_MIN` marks. The cuts lie
+ * on the straight stretch, so they change nothing of the shape; being fixed on
+ * the clock, they do not slide along it either, and the width and alpha the
+ * caller derives from each segment's age change smoothly as the trail ages.
+ *
  * Buffers (length ≥ tracks.length * TRAIL_MAX_SEG * …): `src`/`dst` are 2-wide
- * endpoints, `colors` is 4-wide RGBA (`trackRgb` is a flat 3-per-track palette,
- * alpha fades with the segment's age). Unused slots collapse to a point.
+ * endpoints, `ages` one per segment — the age of its middle, 0 at the dot and
+ * 1 at the window's edge. Unused slots collapse to a point aged 1.
  */
 export function sampleTrails(
     tracks: DayTrack[],
     t: number,
     src: Float32Array,
     dst: Float32Array,
-    colors: Uint8Array,
-    trackRgb: ArrayLike<number>
+    ages: Float32Array
 ): void {
     const cur: [number, number] = [0, 0];
     const endp: [number, number] = [0, 0];
@@ -336,28 +344,51 @@ export function sampleTrails(
     for (let i = 0; i < tracks.length; i++) {
         const tr = tracks[i];
         const { times, lats, lons, gapAfter } = tr;
-        const r = trackRgb[i * 3];
-        const g = trackRgb[i * 3 + 1];
-        const b = trackRgb[i * 3 + 2];
 
         samplePos(tr, t, cur); // newest vertex = current dot position
+        let curTime = t;
         let seg = 0;
 
-        const writeSeg = (older: [number, number], olderTime: number) => {
+        // One segment from (lon, lat) at `time` up to the newest vertex, which
+        // it then becomes.
+        const push = (lon: number, lat: number, time: number) => {
             const base = (i * TRAIL_MAX_SEG + seg) * 2;
-            src[base] = older[0];
-            src[base + 1] = older[1];
+            src[base] = lon;
+            src[base + 1] = lat;
             dst[base] = cur[0];
             dst[base + 1] = cur[1];
-            const age = clamp((t - olderTime) / TRAIL_WINDOW_MIN, 0, 1);
-            const ci = (i * TRAIL_MAX_SEG + seg) * 4;
-            colors[ci] = r;
-            colors[ci + 1] = g;
-            colors[ci + 2] = b;
-            colors[ci + 3] = Math.round(
-                TRAIL_ALPHA_NEW - (TRAIL_ALPHA_NEW - TRAIL_ALPHA_OLD) * age
+            ages[i * TRAIL_MAX_SEG + seg] = clamp(
+                (t - (time + curTime) / 2) / TRAIL_WINDOW_MIN,
+                0,
+                1
             );
+            cur[0] = lon;
+            cur[1] = lat;
+            curTime = time;
             seg++;
+        };
+
+        // The straight stretch from `older` up to the newest vertex, cut on the
+        // clock's marks it crosses. A stretch where the dot stood still stays
+        // whole: there is nothing to thin.
+        const writeSeg = (older: [number, number], olderTime: number) => {
+            const fromLon = cur[0];
+            const fromLat = cur[1];
+            const fromTime = curTime;
+            const span = fromTime - olderTime;
+            if (span > 0 && (older[0] !== fromLon || older[1] !== fromLat)) {
+                let mark = (Math.ceil(fromTime / TRAIL_STEP_MIN) - 1) * TRAIL_STEP_MIN;
+                // One slot is kept for the stretch's last piece.
+                for (; mark > olderTime + 1e-6 && seg < TRAIL_MAX_SEG - 1; mark -= TRAIL_STEP_MIN) {
+                    const f = (fromTime - mark) / span;
+                    push(
+                        fromLon + (older[0] - fromLon) * f,
+                        fromLat + (older[1] - fromLat) * f,
+                        mark
+                    );
+                }
+            }
+            push(older[0], older[1], olderTime);
         };
 
         let j = intervalIndex(times, t); // last keyframe at/before t
@@ -374,8 +405,6 @@ export function sampleTrails(
             endp[0] = lons[j];
             endp[1] = lats[j];
             writeSeg(endp, times[j]);
-            cur[0] = endp[0];
-            cur[1] = endp[1];
             // A gap just behind keyframe j is a teleport — stop; the trail begins
             // where the dot landed (keyframe j).
             if (j - 1 >= 0 && gapAfter[j - 1] === 1) break;
@@ -389,8 +418,7 @@ export function sampleTrails(
             src[base + 1] = cur[1];
             dst[base] = cur[0];
             dst[base + 1] = cur[1];
-            const ci = (i * TRAIL_MAX_SEG + seg) * 4;
-            colors[ci + 3] = 0;
+            ages[i * TRAIL_MAX_SEG + seg] = 1;
         }
     }
 }

@@ -9,6 +9,7 @@ import {
     DAY_MINUTES,
     MAX_KEYFRAMES_PER_DAY,
     TRAIL_MAX_SEG,
+    TRAIL_STEP_MIN,
     TRAIL_WINDOW_MIN,
     type DayTrack,
 } from './dayRaceData';
@@ -295,7 +296,8 @@ describe('sampleDots', () => {
 
 describe('sampleTrails', () => {
     // Clean multi-keyframe path (Δ 20 min < window), plus the seed→first gap.
-    // times ≈ [0, 100, 120, 140], gapAfter ≈ [1, 0, 0].
+    // times ≈ [0, 100, 120, 140], gapAfter ≈ [1, 0, 0]. The dot moves 1/20 of a
+    // degree a minute on each axis.
     const ds = buildDayRaceDataset(
         mkRows([
             { tStart: 100, tEnd: 100, lat: 11, lon: 21 },
@@ -306,62 +308,109 @@ describe('sampleTrails', () => {
     );
     const seg = TRAIL_MAX_SEG;
     const buf = (n: number) => new Float32Array(n * seg * 2);
-    const cbuf = (n: number) => new Uint8Array(n * seg * 4);
-    const rgb = new Uint8Array([234, 67, 53]);
+    const abuf = (n: number) => new Float32Array(n * seg);
 
-    it('uses real keyframes as interior vertices, with the dot as the newest end', () => {
+    function sample(t: number) {
         const src = buf(1);
         const dst = buf(1);
-        sampleTrails(ds.tracks, 130, src, dst, cbuf(1), rgb);
-        // Window [100, 130]. seg0: kf@120 → dot@130 (mid of 120→140).
-        expect(dst[0]).toBeCloseTo(22.5, 5); // dot lon at t=130
+        const ages = abuf(1);
+        sampleTrails(ds.tracks, t, src, dst, ages);
+        // The slots in use: a collapsed one is aged 1.
+        let used = 0;
+        while (used < seg && ages[used] < 1) used++;
+        return { src, dst, ages, used };
+    }
+
+    it('draws one continuous path from the dot back, through the real keyframes', () => {
+        const { src, dst, used } = sample(130);
+        // The dot is halfway from the keyframe at 120 to 140; the window's edge
+        // falls on the 100 → 120 stretch.
+        expect(130 - TRAIL_WINDOW_MIN).toBeGreaterThanOrEqual(100);
+        expect(130 - TRAIL_WINDOW_MIN).toBeLessThan(120);
+        expect(dst[0]).toBeCloseTo(22.5, 5);
         expect(dst[1]).toBeCloseTo(12.5, 5);
-        expect(src[0]).toBeCloseTo(22, 5); // interior vertex = real keyframe @120
-        expect(src[1]).toBeCloseTo(12, 5);
-        // seg1: kf@100 → kf@120, sharing the vertex (continuous polyline).
-        expect(src[2]).toBeCloseTo(21, 5);
-        expect(src[3]).toBeCloseTo(11, 5);
-        expect(dst[2]).toBeCloseTo(22, 5);
-        expect(dst[3]).toBeCloseTo(12, 5);
+        for (let k = 1; k < used; k++) {
+            expect(dst[k * 2]).toBeCloseTo(src[(k - 1) * 2], 5);
+            expect(dst[k * 2 + 1]).toBeCloseTo(src[(k - 1) * 2 + 1], 5);
+        }
+        const vertices = Array.from({ length: used }, (_, k) => src[k * 2]);
+        expect(vertices.some((lon) => Math.abs(lon - 22) < 1e-5)).toBe(true); // kf@120
+        // The tail stops at the window's edge.
+        expect(src[(used - 1) * 2]).toBeCloseTo(21 + (130 - TRAIL_WINDOW_MIN - 100) / 20, 5);
+    });
+
+    it("cuts each stretch on the clock's marks, so no segment spans more than a step", () => {
+        const { src, dst, used } = sample(130);
+        // The first cut is the last mark before the dot, on the 120 → 140 stretch.
+        const mark = (Math.ceil(130 / TRAIL_STEP_MIN) - 1) * TRAIL_STEP_MIN;
+        expect(mark).toBeGreaterThan(120);
+        expect(src[0]).toBeCloseTo(22 + (mark - 120) / 20, 5);
+        // One segment per mark crossed, give or take the keyframe and the edge.
+        expect(used).toBeGreaterThanOrEqual(Math.floor(TRAIL_WINDOW_MIN / TRAIL_STEP_MIN));
+        expect(used).toBeLessThanOrEqual(Math.ceil(TRAIL_WINDOW_MIN / TRAIL_STEP_MIN) + 2);
+        for (let k = 0; k < used; k++) {
+            expect(Math.abs(dst[k * 2] - src[k * 2])).toBeLessThanOrEqual(
+                TRAIL_STEP_MIN / 20 + 1e-5
+            );
+        }
+    });
+
+    it('keeps its cuts in place as the clock moves on', () => {
+        // Two moments between the same two marks, past the keyframe at 120.
+        const mark = Math.ceil(125 / TRAIL_STEP_MIN) * TRAIL_STEP_MIN;
+        const before = sample(mark + 0.2 * TRAIL_STEP_MIN);
+        const after = sample(mark + 0.8 * TRAIL_STEP_MIN);
+        // The vertex on the mark holds still while the dot moves on.
+        expect(before.src[0]).toBeCloseTo(after.src[0], 5);
+        expect(before.src[1]).toBeCloseTo(after.src[1], 5);
+        expect(after.dst[0]).toBeGreaterThan(before.dst[0]);
     });
 
     it('stops at a gap instead of drawing the teleport back to the seed', () => {
-        const src = buf(1);
-        const dst = buf(1);
         // t=110 sits in the non-gap 100→120 interval; the 0→100 interval is a gap,
         // so the trail must begin where the dot landed (kf@100), never at the seed.
-        sampleTrails(ds.tracks, 110, src, dst, cbuf(1), rgb);
-        expect(src[0]).toBeCloseTo(21, 5); // kf@100
-        expect(src[1]).toBeCloseTo(11, 5);
+        const { src, used } = sample(110);
+        expect(src[(used - 1) * 2]).toBeCloseTo(21, 5); // kf@100
+        expect(src[(used - 1) * 2 + 1]).toBeCloseTo(11, 5);
         // No vertex is the seed home (20, 10).
         for (let k = 0; k < seg; k++) {
             expect(src[k * 2]).not.toBeCloseTo(20, 3);
         }
     });
 
-    it('fades alpha with age and zeroes unused slots', () => {
-        const colors = cbuf(1);
-        sampleTrails(ds.tracks, 130, buf(1), buf(1), colors, rgb);
-        expect(colors[0]).toBe(234); // track RGB carried through
-        expect(colors[3]).toBeGreaterThan(colors[1 * 4 + 3]); // seg0 fresher than seg1
-        expect(colors[(seg - 1) * 4 + 3]).toBe(0); // last unused slot fully transparent
+    it('ages each segment from the dot back and collapses the unused slots', () => {
+        const { src, dst, ages, used } = sample(130);
+        expect(ages[0]).toBeGreaterThan(0);
+        for (let k = 1; k < used; k++) expect(ages[k]).toBeGreaterThan(ages[k - 1]);
+        expect(ages[used - 1]).toBeLessThan(1);
+        expect(ages[seg - 1]).toBe(1);
+        expect(src[(seg - 1) * 2]).toBe(dst[(seg - 1) * 2]); // a point
+    });
+
+    it('leaves a stretch where the dot stood still uncut', () => {
+        const still = buildDayRaceDataset(
+            mkRows([
+                { tStart: 100, tEnd: 100, lat: 11, lon: 21 },
+                { tStart: 120, tEnd: 120, lat: 11, lon: 21 },
+            ]),
+            [mkDay(DAY, 10, 20)]
+        );
+        const ages = abuf(1);
+        sampleTrails(still.tracks, 115, buf(1), buf(1), ages);
+        // 115 → 100: two keyframes' worth, not one per mark.
+        expect(ages.filter((a) => a < 1).length).toBeLessThanOrEqual(2);
     });
 
     it('does not reach back past the trail window', () => {
-        const src = buf(1);
-        const dst = buf(1);
-        // Window ends at t - TRAIL_WINDOW_MIN; with a step of 20 min the kf at
+        // The window ends at t - TRAIL_WINDOW_MIN; with a step of 20 min the kf at
         // exactly the lower edge is the deepest real vertex reached.
-        sampleTrails(ds.tracks, 100 + TRAIL_WINDOW_MIN, src, dst, cbuf(1), rgb);
-        // Deepest src vertex should not predate the window (lon of kf@100 = 21).
-        expect(src[0]).toBeGreaterThanOrEqual(21 - 1e-6);
+        const { src } = sample(100 + TRAIL_WINDOW_MIN);
+        for (let k = 0; k < seg; k++) expect(src[k * 2]).toBeGreaterThanOrEqual(21 - 1e-6);
     });
 
     it('fills the whole buffer for every track without throwing', () => {
         const n = ds.tracks.length;
-        expect(() =>
-            sampleTrails(ds.tracks, 500, buf(n), buf(n), cbuf(n), new Uint8Array(n * 3))
-        ).not.toThrow();
+        expect(() => sampleTrails(ds.tracks, 500, buf(n), buf(n), abuf(n))).not.toThrow();
     });
 });
 
