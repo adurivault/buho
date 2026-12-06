@@ -31,10 +31,22 @@
         feeds: Snippet;
         /** The sample's button, where there is one. */
         demo?: { onLoad: () => void; building: boolean };
+        /** A word for whoever holds a phone, between the questions and the drop zone. */
+        note?: Snippet;
     }
 
-    let { subject, rest, summary, questions, preview, previewName, zone, feeds, demo }: Props =
-        $props();
+    let {
+        subject,
+        rest,
+        summary,
+        questions,
+        preview,
+        previewName,
+        zone,
+        feeds,
+        demo,
+        note,
+    }: Props = $props();
 </script>
 
 <div class="welcome">
@@ -50,6 +62,10 @@
                 <li>{question}</li>
             {/each}
         </ul>
+
+        {#if note}
+            <div class="note">{@render note()}</div>
+        {/if}
 
         <div class="zone">{@render zone()}</div>
 
@@ -138,6 +154,7 @@
         border-left: 2px solid var(--module-fill);
     }
 
+    .note,
     .zone {
         margin-top: 1.5rem;
     }
@@ -218,6 +235,7 @@
         }
 
         .questions,
+        .note,
         .zone,
         .safe,
         .feeds,

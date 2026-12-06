@@ -2,7 +2,9 @@
     import { resolve } from '$app/paths';
     import DropZone from '#lib/components/DropZone.svelte';
     import Welcome from '#lib/components/Welcome.svelte';
+    import BigScreenNote from '#lib/components/handheld/BigScreenNote.svelte';
     import { CALENDAR_SHOTS, MAPPED_SHOTS, REPLAY_SHOTS, type Preview } from '#lib/shots.ts';
+    import { deviceStore } from '#lib/stores/deviceStore.svelte.ts';
 
     /**
      * The welcome of a page that works across modules — the calendar, the
@@ -19,6 +21,10 @@
      * anything, and Spotify Mapped needs something to place on them as well
      * (listening, messages or Google activity), so their welcomes say so before
      * the visitor has gone to fetch the wrong export.
+     *
+     * None of them is kept from a phone, but each is drawn for a pointer on a
+     * wide screen, so on a phone the welcome also offers the link to open it on
+     * a computer, as an Explorer's poster does.
      */
     type AcrossPage = 'calendar' | 'replay' | 'mapped';
 
@@ -95,6 +101,12 @@
     const copy = $derived(COPY[page]);
 </script>
 
+{#snippet bigScreen()}
+    <BigScreenNote title="Best on a bigger screen" surface="{page}-welcome">
+        Send yourself the link and open it on a computer.
+    </BigScreenNote>
+{/snippet}
+
 <Welcome
     subject={copy.subject}
     rest={copy.rest}
@@ -103,6 +115,7 @@
     preview={copy.preview}
     previewName={copy.previewName}
     demo={{ onLoad: onDemo, building }}
+    note={deviceStore.showcase ? bigScreen : undefined}
 >
     {#snippet zone()}
         <DropZone surface="calendar" {...copy.drop} />
