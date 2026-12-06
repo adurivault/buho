@@ -423,14 +423,11 @@
         color: hsl(var(--muted-foreground));
     }
 
-    /* The one card in a stage: settings decide whether the export is usable
-       at all, so they are set apart from the steps around them. */
+    /* In the flow of the stage, not in a card: the small-caps title and the
+       label column set them apart from the steps well enough, and a box
+       around them was one more frame on a page that has plenty. */
     .settings {
         width: 100%;
-        padding: 0.75rem 0.9rem;
-        border: 1px solid hsl(var(--border));
-        border-radius: var(--radius-md);
-        background: hsl(var(--card));
     }
 
     .settings-title,
