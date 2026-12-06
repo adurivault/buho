@@ -65,6 +65,20 @@ const ALLOWED_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', 'tiles.openfre
 const DEMO_CITY = { center: [2.352, 48.849], zoom: 10.15 };
 
 /**
+ * The replay and Spotify Mapped are captured twice: as the app frames them,
+ * the whole history with its trips, then closer in on the city's centre for
+ * the square card.
+ */
+const DEMO_CENTRE = { center: [2.343, 48.861], zoom: 12.6 };
+
+/**
+ * The replay's still frame: the clock at six in the evening, when the demo's
+ * messages and plays are many.
+ * The scrubber counts minutes from 04:00.
+ */
+const REPLAY_MINUTE = 14 * 60;
+
+/**
  * Each page, and what is captured on it. `region` is the element captured;
  * `before` sets the view up first, `viewport` resizes the window for it, and
  * `maxWidth` caps the file's width. Each explorer gives the whole page, for
@@ -144,6 +158,32 @@ const PAGES = [
         shots: [
             { file: 'calendar-year', region: '.lanes' },
             { file: 'calendar-clock', region: 'figure.year-clock' },
+        ],
+    },
+    {
+        path: 'replay',
+        shots: [
+            {
+                file: 'replay-map',
+                region: '.replay .map-shell',
+                before: (tab) => replayAt(tab),
+            },
+            {
+                file: 'replay-close',
+                region: '.replay .map-shell',
+                before: (tab) => replayAt(tab, DEMO_CENTRE),
+            },
+        ],
+    },
+    {
+        path: 'spotify-mapped',
+        shots: [
+            { file: 'mapped-map', region: '.mapped .map-shell', before: hideMapControls },
+            {
+                file: 'mapped-close',
+                region: '.mapped .map-shell',
+                before: (tab) => frameMap(tab, DEMO_CENTRE),
+            },
         ],
     },
 ];
@@ -288,11 +328,39 @@ async function exposeMaps(context) {
  * prints the tiles' credit itself.
  */
 async function frameDemoCity(page) {
+    await frameMap(page, DEMO_CITY);
+}
+
+/** The map's own controls and credit: the page prints the credit itself. */
+async function hideMapControls(page) {
     await page.addStyleTag({
-        content: '.trail-toggle, .maplibregl-ctrl-attrib { visibility: hidden !important; }',
+        content:
+            '.trail-toggle, .maplibregl-ctrl-attrib, .maplibregl-ctrl-group { visibility: hidden !important; }',
     });
-    await page.waitForFunction(() => window.__shotMaps.length > 0, null, { timeout: 30_000 });
-    await page.evaluate((view) => window.__shotMaps.at(-1).jumpTo(view), DEMO_CITY);
+}
+
+/** Frame the page's map on `view`, its controls hidden. */
+async function frameMap(page, view) {
+    await hideMapControls(page);
+    // Once loaded: a map fits its data when its style loads, which would undo the frame.
+    await page.waitForFunction(() => window.__shotMaps.at(-1)?.loaded(), null, {
+        timeout: 30_000,
+    });
+    await page.evaluate((view) => window.__shotMaps.at(-1).jumpTo(view), view);
+}
+
+/**
+ * The replay, its clock stopped at {@link REPLAY_MINUTE}: framed on `view`,
+ * or as the app frames it without one.
+ */
+async function replayAt(page, view) {
+    if (view) await frameMap(page, view);
+    else await hideMapControls(page);
+    // Playwright does not fill a range input: set it as a drag would.
+    await page.getByRole('slider', { name: 'Time of day' }).evaluate((input, minute) => {
+        input.value = String(minute);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+    }, REPLAY_MINUTE);
 }
 
 async function toWebp(png, maxWidth) {

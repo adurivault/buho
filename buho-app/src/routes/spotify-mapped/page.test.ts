@@ -5,7 +5,7 @@ import MappedPage from './+page.svelte';
 import { dataStore } from '#lib/stores/dataStore.svelte.ts';
 
 vi.mock('$app/state', () => ({
-    page: { url: new URL('http://localhost/mapped'), route: { id: '/mapped' } },
+    page: { url: new URL('http://localhost/spotify-mapped'), route: { id: '/spotify-mapped' } },
 }));
 
 const getMappedPlays = vi.hoisted(() =>
@@ -28,7 +28,19 @@ describe('Spotify Mapped page', () => {
     test('welcomes with the demo when nothing is loaded', () => {
         render(MappedPage);
 
+        expect(screen.getByRole('heading', { name: 'Plays on the map' })).toBeInTheDocument();
+        expect(screen.getByText('Drop your exports here')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Load demo data' })).toBeInTheDocument();
+        expect(screen.getAllByAltText('Spotify Mapped, drawn from demo data')).toHaveLength(2);
+        // It needs both exports, and names them.
+        expect(screen.getByRole('link', { name: 'listening history' })).toHaveAttribute(
+            'href',
+            '/listening/explore'
+        );
+        expect(screen.getByRole('link', { name: 'location history' })).toHaveAttribute(
+            'href',
+            '/positions/explore'
+        );
         expect(screen.getByRole('link', { name: 'Spotify Mapped' })).toHaveAttribute(
             'aria-current',
             'page'

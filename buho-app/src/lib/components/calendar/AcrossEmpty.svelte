@@ -1,0 +1,147 @@
+<script lang="ts">
+    import { resolve } from '$app/paths';
+    import DropZone from '#lib/components/DropZone.svelte';
+    import Welcome from '#lib/components/Welcome.svelte';
+    import { CALENDAR_SHOTS, MAPPED_SHOTS, REPLAY_SHOTS, type Preview } from '#lib/shots.ts';
+
+    /**
+     * The welcome of a page that works across modules — the calendar, the
+     * replay, Spotify Mapped — while nothing is loaded: what the page draws,
+     * the questions it answers, the exports it needs, and the samples, which
+     * are one person and so line up from one module to the next.
+     *
+     * The layout is the module welcomes' ({@link Welcome}), and so is the
+     * register: the heading names what the page draws and the line under it
+     * says how. None of them takes a module's colour: they hold no data of
+     * their own.
+     *
+     * The calendar takes any export. The replay needs positions to place
+     * anything, and Spotify Mapped needs listening as well, so their welcomes
+     * say so before the visitor has gone to fetch the wrong export.
+     */
+    type AcrossPage = 'calendar' | 'replay' | 'mapped';
+
+    interface Props {
+        page: AcrossPage;
+        onDemo: () => void;
+        building: boolean;
+    }
+
+    let { page, onDemo, building }: Props = $props();
+
+    interface Copy {
+        subject: string;
+        rest?: string;
+        summary: string;
+        questions: string[];
+        preview: Preview;
+        previewName: string;
+        drop: { title: string; pickTitle: string; hint: string };
+    }
+
+    const ANY_EXPORT = {
+        title: 'Drop any export here',
+        pickTitle: 'Pick an export',
+        hint: 'A .zip, a folder or loose files, from any service Buho reads.',
+    };
+
+    const COPY: Record<AcrossPage, Copy> = {
+        calendar: {
+            subject: 'All modules',
+            rest: 'on one calendar',
+            summary:
+                'A lane per module for each year. Open a day to see it hour by hour, with its route on a map.',
+            questions: [
+                'What were you doing on a given day?',
+                'How does one year compare with the next?',
+            ],
+            preview: CALENDAR_SHOTS,
+            previewName: 'Calendar',
+            drop: ANY_EXPORT,
+        },
+        replay: {
+            subject: 'Routes',
+            rest: 'by time of day',
+            summary:
+                'All your days play at once on a 24-hour clock. Messages, tracks and searches appear where they happened.',
+            questions: [
+                'Where are you at a given hour, most days?',
+                'Where do you send your messages from?',
+            ],
+            preview: REPLAY_SHOTS,
+            previewName: 'Replay',
+            drop: ANY_EXPORT,
+        },
+        mapped: {
+            subject: 'Plays',
+            rest: 'on the map',
+            summary:
+                'Each track you played, placed where you were when it started, coloured by artist.',
+            questions: [
+                'Where do you listen to music the most?',
+                'Which artists do you play when you travel?',
+            ],
+            preview: MAPPED_SHOTS,
+            previewName: 'Spotify Mapped',
+            drop: {
+                title: 'Drop your exports here',
+                pickTitle: 'Pick your exports',
+                hint: 'Your listening history and your location history, as .zip files or folders.',
+            },
+        },
+    };
+
+    const copy = $derived(COPY[page]);
+</script>
+
+<Welcome
+    subject={copy.subject}
+    rest={copy.rest}
+    summary={copy.summary}
+    questions={copy.questions}
+    preview={copy.preview}
+    previewName={copy.previewName}
+    demo={{ onLoad: onDemo, building }}
+>
+    {#snippet zone()}
+        <DropZone surface="calendar" {...copy.drop} />
+    {/snippet}
+
+    {#snippet feeds()}
+        {#if page === 'calendar'}
+            <p>
+                Works with any export Buho reads.
+                <a href={resolve('sources')}>See which ones</a>
+            </p>
+        {:else if page === 'replay'}
+            <p>
+                Needs a <a href={resolve('positions/explore')}>location history</a>. Your
+                <a href={resolve('messages/explore')}>messages</a>,
+                <a href={resolve('listening/explore')}>listening</a> and
+                <a href={resolve('activity/explore')}>Google activity</a> show on the map once loaded.
+            </p>
+        {:else}
+            <p>
+                Needs your <a href={resolve('listening/explore')}>listening history</a> and your
+                <a href={resolve('positions/explore')}>location history</a>, over the same dates.
+            </p>
+        {/if}
+    {/snippet}
+</Welcome>
+
+<style>
+    p {
+        margin: 0;
+    }
+
+    a {
+        color: hsl(var(--foreground));
+        font-weight: 600;
+        text-decoration: underline;
+        text-underline-offset: 3px;
+    }
+
+    a:hover {
+        text-decoration-thickness: 2px;
+    }
+</style>

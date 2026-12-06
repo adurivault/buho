@@ -2,14 +2,20 @@ import { describe, it, expect } from 'vitest';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { DATA_MODULES } from '#lib/data/modules.ts';
-import { CALENDAR_SHOTS, MODULE_SHOTS, shotSrc, type Shot } from './shots';
+import {
+    CALENDAR_SHOTS,
+    MAPPED_SHOTS,
+    MODULE_SHOTS,
+    REPLAY_SHOTS,
+    shotSrc,
+    type Shot,
+} from './shots';
 
 const STATIC = join(__dirname, '../../static');
 
 const every: Shot[] = [
     ...Object.values(MODULE_SHOTS).flatMap(({ page, main, side }) => [page, main, side]),
-    CALENDAR_SHOTS.main,
-    CALENDAR_SHOTS.side,
+    ...[CALENDAR_SHOTS, REPLAY_SHOTS, MAPPED_SHOTS].flatMap(({ main, side }) => [main, side]),
 ];
 
 describe('the explorer captures', () => {

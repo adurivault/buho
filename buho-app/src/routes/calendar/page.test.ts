@@ -80,7 +80,7 @@ describe('calendar page', () => {
         render(CalendarPage);
 
         expect(
-            screen.getByRole('heading', { name: 'Every module, day by day' })
+            screen.getByRole('heading', { name: 'All modules on one calendar' })
         ).toBeInTheDocument();
         expect(screen.getByText('Drop any export here')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Load demo data' })).toBeInTheDocument();

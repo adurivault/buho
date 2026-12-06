@@ -30,7 +30,11 @@ export type ShotFile =
     | 'health-heart-rate'
     | 'health-stress'
     | 'calendar-year'
-    | 'calendar-clock';
+    | 'calendar-clock'
+    | 'replay-map'
+    | 'replay-close'
+    | 'mapped-map'
+    | 'mapped-close';
 
 export interface Shot {
     /** static/shots/<file>-<theme>.webp */
@@ -102,6 +106,22 @@ export const MODULE_SHOTS: Record<ModuleId, Preview & { page: Shot }> = {
 export const CALENDAR_SHOTS: Preview = {
     main: { file: 'calendar-year', focus: 'left top' },
     side: { file: 'calendar-clock', focus: 'center' },
+};
+
+/**
+ * The replay's pair, at six in the evening: the whole history as the page
+ * frames it, and the city's centre closer in. Both are maps, so both carry
+ * the tiles' credit.
+ */
+export const REPLAY_SHOTS: Preview = {
+    main: { file: 'replay-map', focus: 'center', credit: MAP_CREDIT },
+    side: { file: 'replay-close', focus: 'center', credit: MAP_CREDIT },
+};
+
+/** Spotify Mapped's pair: every play as the page frames them, and the city's centre closer in. */
+export const MAPPED_SHOTS: Preview = {
+    main: { file: 'mapped-map', focus: 'center', credit: MAP_CREDIT },
+    side: { file: 'mapped-close', focus: 'center', credit: MAP_CREDIT },
 };
 
 /** Where one theme's capture is served. */

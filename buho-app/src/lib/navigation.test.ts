@@ -30,7 +30,7 @@ describe('navigation', () => {
         ]);
         expect(inGroup(ACROSS_MODULES, '/calendar')).toBe(true);
         expect(inGroup(ACROSS_MODULES, '/replay')).toBe(true);
-        expect(inGroup(ACROSS_MODULES, '/mapped')).toBe(true);
+        expect(inGroup(ACROSS_MODULES, '/spotify-mapped')).toBe(true);
         expect(inGroup(ACROSS_MODULES, '/listening/guide')).toBe(false);
     });
 

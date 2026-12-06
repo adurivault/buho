@@ -6,7 +6,7 @@
     import ImportStatus from '#lib/components/ImportStatus.svelte';
     import CalendarHeader from '#lib/components/calendar/CalendarHeader.svelte';
     import YearPicker from '#lib/components/calendar/YearPicker.svelte';
-    import CalendarEmpty from '#lib/components/calendar/CalendarEmpty.svelte';
+    import AcrossEmpty from '#lib/components/calendar/AcrossEmpty.svelte';
     import { DATA_MODULES, type ModuleId } from '#lib/data/modules.ts';
     import { dataStore } from '#lib/stores/dataStore.svelte.ts';
     import { listeningMeasure } from '#lib/stores/listeningMeasure.svelte.ts';
@@ -273,7 +273,7 @@
     <ImportStatus />
 
     {#if !anyLoaded}
-        <CalendarEmpty onDemo={loadDemoData} {building} />
+        <AcrossEmpty page="calendar" onDemo={loadDemoData} {building} />
     {:else}
         <main class="calendar-main">
             <section id="year" class="year" aria-label="Year">

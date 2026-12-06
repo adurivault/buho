@@ -6,7 +6,7 @@
     import ImportDialog from '#lib/components/ImportDialog.svelte';
     import ImportStatus from '#lib/components/ImportStatus.svelte';
     import CalendarHeader from '#lib/components/calendar/CalendarHeader.svelte';
-    import CalendarEmpty from '#lib/components/calendar/CalendarEmpty.svelte';
+    import AcrossEmpty from '#lib/components/calendar/AcrossEmpty.svelte';
     import ListeningMap from '#lib/components/calendar/ListeningMap.svelte';
     import { DATA_MODULES, type ModuleId } from '#lib/data/modules.ts';
     import { dataStore } from '#lib/stores/dataStore.svelte.ts';
@@ -114,7 +114,7 @@
     <ImportStatus />
 
     {#if !anyLoaded}
-        <CalendarEmpty onDemo={loadDemoData} {building} />
+        <AcrossEmpty page="mapped" onDemo={loadDemoData} {building} />
     {:else}
         <main class="mapped-main">
             {#if missing.length}

@@ -26,7 +26,15 @@ describe('replay page', () => {
     test('welcomes with the drop zone and the demo when nothing is loaded', () => {
         render(ReplayPage);
 
+        expect(screen.getByRole('heading', { name: 'Routes by time of day' })).toBeInTheDocument();
+        expect(screen.getByText('Drop any export here')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Load demo data' })).toBeInTheDocument();
+        expect(screen.getAllByAltText('Replay, drawn from demo data')).toHaveLength(2);
+        // Positions are what it cannot do without: the welcome says so.
+        expect(screen.getByRole('link', { name: 'location history' })).toHaveAttribute(
+            'href',
+            '/positions/explore'
+        );
         // On a phone the header carries the group's pages as tabs.
         expect(screen.getByRole('link', { name: 'Replay' })).toHaveAttribute(
             'aria-current',
