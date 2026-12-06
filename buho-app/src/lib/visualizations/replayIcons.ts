@@ -1,8 +1,12 @@
 /**
  * The replay's pictograms — a message's bubble each way, a track's note, and
- * a search, a YouTube video and a Maps look-up — and the soft halo a moving dot
- * carries, drawn once into a small atlas for deck.gl's IconLayer. They are masks: only their shape is drawn here, and the
- * layer paints each one in its module's colour.
+ * a search, a YouTube video, a Maps look-up and a spark for any other Google
+ * service — and the soft halo a moving dot carries, drawn once into a small
+ * atlas for deck.gl's IconLayer. Spotify Mapped draws its marks from it too,
+ * a message as a smaller, lighter bubble (`chat-*`): its marks stay on the map,
+ * thousands of them, where the replay's come and go.
+ * They are masks: only their shape is drawn here, and the layer paints each one
+ * in its own colour.
  *
  * The layout is pure, so the layer's binary icon attribute can be written
  * without the canvas; only `drawReplayIconAtlas` needs a DOM.
@@ -15,6 +19,9 @@ export const REPLAY_ICONS = [
     'search',
     'youtube',
     'maps',
+    'spark',
+    'chat-sent',
+    'chat-received',
     'halo',
 ] as const;
 export type ReplayIcon = (typeof REPLAY_ICONS)[number];
@@ -102,6 +109,23 @@ function bubble(ctx: CanvasRenderingContext2D, width: number, tailLeft: boolean)
     ctx.fill();
 }
 
+/**
+ * A message on Spotify Mapped: a bubble no bigger than the other pictograms'
+ * ink, in a square cell like theirs, its tail on the side it is written from.
+ */
+function chat(ctx: CanvasRenderingContext2D, tailLeft: boolean) {
+    const side = (x: number) => (tailLeft ? x : GLYPH.width - x);
+    ctx.beginPath();
+    ctx.roundRect(8, 13, 32, 19, 7);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(side(12), 29);
+    ctx.lineTo(side(9), 37);
+    ctx.lineTo(side(21), 31);
+    ctx.closePath();
+    ctx.fill();
+}
+
 const draw: Record<ReplayIcon, (ctx: CanvasRenderingContext2D, width: number) => void> = {
     // Sent leaves to the right of the spot, so its tail points back left at it;
     // received lands to the left, its tail pointing right.
@@ -150,6 +174,24 @@ const draw: Record<ReplayIcon, (ctx: CanvasRenderingContext2D, width: number) =>
         ctx.moveTo(29.5, 18);
         ctx.arc(24, 18, 5.5, 0, 2 * Math.PI, true);
         ctx.fill('evenodd');
+    },
+    // A chat app's way round: yours on the right, its tail bottom right.
+    'chat-sent': (ctx) => chat(ctx, false),
+    'chat-received': (ctx) => chat(ctx, true),
+    // Four short strokes on the diagonals, round an empty centre.
+    spark: (ctx) => {
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        for (const [sx, sy] of [
+            [1, 1],
+            [-1, 1],
+            [-1, -1],
+            [1, -1],
+        ]) {
+            ctx.moveTo(24 + sx * 7, 24 + sy * 7);
+            ctx.lineTo(24 + sx * 17, 24 + sy * 17);
+        }
+        ctx.stroke();
     },
     // Opaque at the centre, gone at the edge, falling off fast: a glow, not a disc.
     halo: (ctx, width) => {

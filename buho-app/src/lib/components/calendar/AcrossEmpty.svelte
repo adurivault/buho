@@ -16,8 +16,9 @@
      * their own.
      *
      * The calendar takes any export. The replay needs positions to place
-     * anything, and Spotify Mapped needs listening as well, so their welcomes
-     * say so before the visitor has gone to fetch the wrong export.
+     * anything, and Spotify Mapped needs something to place on them as well
+     * (listening, messages or Google activity), so their welcomes say so before
+     * the visitor has gone to fetch the wrong export.
      */
     type AcrossPage = 'calendar' | 'replay' | 'mapped';
 
@@ -76,17 +77,17 @@
             subject: 'Plays',
             rest: 'on the map',
             summary:
-                'Each track you played, placed where you were when it started, coloured by artist.',
+                'Each track you played, message you sent or received and Google search, placed where you were when it happened.',
             questions: [
                 'Where do you listen to music the most?',
-                'Which artists do you play when you travel?',
+                'Where do you send your messages from?',
             ],
             preview: MAPPED_SHOTS,
             previewName: 'Spotify Mapped',
             drop: {
                 title: 'Drop your exports here',
                 pickTitle: 'Pick your exports',
-                hint: 'Your listening history and your location history, as .zip files or folders.',
+                hint: 'Your location history, with your listening, messages or Google activity, as .zip files or folders.',
             },
         },
     };
@@ -122,8 +123,10 @@
             </p>
         {:else}
             <p>
-                Needs your <a href={resolve('listening/explore')}>listening history</a> and your
-                <a href={resolve('positions/explore')}>location history</a>, over the same dates.
+                Needs your <a href={resolve('positions/explore')}>location history</a>, and your
+                <a href={resolve('listening/explore')}>listening</a>,
+                <a href={resolve('messages/explore')}>messages</a> or
+                <a href={resolve('activity/explore')}>Google activity</a> over the same dates.
             </p>
         {/if}
     {/snippet}

@@ -52,7 +52,7 @@ export const ACROSS_MODULES: NavGroup = {
             label: 'Spotify Mapped',
             href: 'spotify-mapped',
             icon: 'folded-map',
-            description: 'Your plays on the map, coloured by artist',
+            description: 'Your plays, messages and searches on the map',
         },
     ],
 };

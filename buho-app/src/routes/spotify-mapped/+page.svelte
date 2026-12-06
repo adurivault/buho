@@ -1,46 +1,62 @@
 <script lang="ts">
-    // Beside the replay, across modules: every track played, a dot where you
-    // were when it started, by artist. Like the replay, it holds no data of its
-    // own: the plays are placed on the days' tracks.
+    // Beside the replay, across modules: every track played, message sent or
+    // received and Google activity, a mark where you were when it happened.
+    // Like the replay, it holds no data of its own: everything is placed on
+    // the days' tracks.
     import OwlLogo from '#lib/components/OwlLogo.svelte';
     import ImportDialog from '#lib/components/ImportDialog.svelte';
     import ImportStatus from '#lib/components/ImportStatus.svelte';
     import CalendarHeader from '#lib/components/calendar/CalendarHeader.svelte';
     import AcrossEmpty from '#lib/components/calendar/AcrossEmpty.svelte';
-    import ListeningMap from '#lib/components/calendar/ListeningMap.svelte';
+    import MappedMap from '#lib/components/calendar/MappedMap.svelte';
     import { DATA_MODULES, type ModuleId } from '#lib/data/modules.ts';
     import { dataStore } from '#lib/stores/dataStore.svelte.ts';
     import { trackEvent } from '#lib/analytics.ts';
+    import type { LoadedModules } from '#lib/data/queries/calendarQueries.ts';
     import {
         getDayRaceSegments,
         getDays,
         type DayRaceSegmentRows,
         type DayRecord,
     } from '#lib/data/queries/positionsQueries.ts';
-    import { getMappedPlays } from '#lib/data/queries/mappedQueries.ts';
+    import { getMappedSources } from '#lib/data/queries/mappedQueries.ts';
     import { buildDayRaceDataset } from '#lib/visualizations/dayRaceData.ts';
-    import { buildMapped, type MappedDataset, type MappedPlayRows } from '#lib/calendar/mapped.ts';
+    import {
+        MAPPED_LAYERS,
+        placeAll,
+        type MappedSources,
+        type PlacedLayers,
+    } from '#lib/calendar/mapped.ts';
 
     let segments = $state.raw<DayRaceSegmentRows | null>(null);
     let days = $state.raw<DayRecord[] | null>(null);
-    let plays = $state.raw<MappedPlayRows | null>(null);
+    let sources = $state.raw<MappedSources | null>(null);
     /**
      * What the map draws, and the rows it was built from. It stays on the
      * previous ones until the next are read, so the map is not torn down in
      * between.
      */
-    let view = $state.raw<{ mapped: MappedDataset; plays: MappedPlayRows } | null>(null);
+    let view = $state.raw<{ placed: PlacedLayers; sources: MappedSources } | null>(null);
 
     let dialogOpen = $state(false);
     let dialogFocus = $state<ModuleId | undefined>(undefined);
     let building = $state(false);
 
-    const loaded = $derived({ ...dataStore.loaded });
+    const loaded = $derived<LoadedModules>({ ...dataStore.loaded });
     const anyLoaded = $derived(DATA_MODULES.some((module) => loaded[module.id]));
     const ready = $derived(anyLoaded && !dataStore.isLoading);
-    /** What is missing before anything can be placed, in the order it is asked for. */
-    const missing = $derived(
-        (['listening', 'positions'] as const).filter((module) => !loaded[module])
+    /** The modules with marks to place, loaded. */
+    const layers = $derived(MAPPED_LAYERS.filter((layer) => loaded[layer]));
+    /**
+     * What is missing before anything can be placed, in the order it is asked
+     * for: the positions, and something to place on them.
+     */
+    const missing = $derived<ModuleId[]>([
+        ...(loaded.positions ? [] : (['positions'] as const)),
+        ...(layers.length ? [] : MAPPED_LAYERS),
+    ]);
+    const placedCount = $derived(
+        view ? MAPPED_LAYERS.reduce((sum, layer) => sum + (view!.placed[layer]?.count ?? 0), 0) : 0
     );
 
     // The days' tracks, read again whenever the days are rebuilt.
@@ -57,22 +73,23 @@
         })();
     });
 
-    // The plays, read again whenever an export comes or goes.
-    let playsCount = 0;
+    // The marks, read again whenever an export comes or goes.
+    let sourcesCount = 0;
     $effect(() => {
-        if (!ready || !loaded.listening) return;
+        if (!ready || !layers.length) return;
+        const modules = loaded;
         void dataStore.inventory;
-        const run = ++playsCount;
+        const run = ++sourcesCount;
         void (async () => {
-            const next = await getMappedPlays();
-            if (run === playsCount) plays = next;
+            const next = await getMappedSources(modules);
+            if (run === sourcesCount) sources = next;
         })();
     });
 
     $effect(() => {
-        if (!segments || !days || !plays) return;
+        if (!segments || !days || !sources) return;
         const { tracks } = buildDayRaceDataset(segments, days);
-        view = { mapped: buildMapped(tracks, plays), plays };
+        view = { placed: placeAll(tracks, sources), sources };
     });
 
     function openImport(module?: ModuleId) {
@@ -94,9 +111,11 @@
         }
     }
 
-    const ADD_LABEL: Record<(typeof missing)[number], string> = {
-        listening: 'Add listening',
+    const ADD_LABEL: Partial<Record<ModuleId, string>> = {
         positions: 'Add positions',
+        listening: 'Add listening',
+        messages: 'Add messages',
+        activity: 'Add Google activity',
     };
 </script>
 
@@ -120,9 +139,9 @@
             {#if missing.length}
                 <div class="note">
                     <p>
-                        Spotify Mapped puts every track you played on the map, where you were when
-                        it started, coloured by artist. It needs your listening, and your positions
-                        to place it.
+                        Spotify Mapped puts every track you played, every message and every Google
+                        activity on the map, where you were when it happened. It needs your
+                        positions, and your listening, messages or Google activity to place on them.
                     </p>
                     <div class="adds">
                         {#each missing as module (module)}
@@ -132,15 +151,15 @@
                         {/each}
                     </div>
                 </div>
-            {:else if view && view.mapped.count > 0}
-                <ListeningMap mapped={view.mapped} plays={view.plays} />
+            {:else if view && placedCount > 0}
+                <MappedMap placed={view.placed} sources={view.sources} />
             {:else if view}
                 <p class="note">
-                    None of your plays falls on a day with positions, so there is nowhere to put
-                    them.
+                    None of your plays, messages or Google activity falls on a day with positions,
+                    so there is nowhere to put them.
                 </p>
             {:else}
-                <p class="note">Placing your plays…</p>
+                <p class="note">Placing your plays, messages and Google activity…</p>
             {/if}
 
             <footer class="calendar-foot">
