@@ -1,8 +1,10 @@
 <script lang="ts">
     import { resolve } from '$app/paths';
     import { trackEvent } from '#lib/analytics.ts';
+    import ModuleFeeds from '#lib/components/ModuleFeeds.svelte';
     import Shot from '#lib/components/Shot.svelte';
     import type { DataModule } from '#lib/data/modules.ts';
+    import { sourcesFilling } from '#lib/data/sources/catalog.ts';
     import { MODULE_SHOTS } from '#lib/shots.ts';
     import { exploreAnyway } from '#lib/stores/deviceStore.svelte.ts';
     import BigScreenNote from './BigScreenNote.svelte';
@@ -13,9 +15,11 @@
      * The Explorers are linked charts read with a pointer — hover readouts,
      * brushes, slices to click — and at phone width they are cramped at best.
      * This says what the Explorer is, shows it whole as the demo draws it on a
-     * computer, and offers the two ways on: the link to open it on a computer,
-     * and the module's guide, which is read by scrolling and works here. The
-     * Explorer itself stays one tap away for whoever wants it anyway.
+     * computer, names the exports that fill it (asking for one is something a
+     * phone does well, and most take days), and offers the two ways on: the
+     * link to open it on a computer, and the module's guide, which is read by
+     * scrolling and works here. The Explorer itself stays one tap away for
+     * whoever wants it anyway.
      */
     interface Props {
         module: DataModule;
@@ -46,6 +50,8 @@
             alt="The {module.label.toLowerCase()} explorer on a computer, drawn from demo data"
         />
     </figure>
+
+    <ModuleFeeds sources={sourcesFilling(module.id)} />
 
     <BigScreenNote title="This one needs a bigger screen" surface="explorer-poster">
         Send yourself the link and open it on a computer.

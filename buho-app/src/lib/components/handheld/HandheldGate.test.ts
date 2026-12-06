@@ -4,6 +4,7 @@ import { createRawSnippet } from 'svelte';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import HandheldGate from './HandheldGate.svelte';
 import { moduleById } from '#lib/data/modules.ts';
+import { sourcesFilling } from '#lib/data/sources/catalog.ts';
 
 const nav = vi.hoisted(() => ({ url: new URL('http://localhost/steps/explore') }));
 const device = vi.hoisted(() => ({ showcase: true, exploreAnyway: vi.fn() }));
@@ -39,6 +40,19 @@ describe('HandheldGate', () => {
 
         expect(screen.getByRole('heading', { name: /The steps explorer/i })).toBeInTheDocument();
         expect(screen.queryByText('The page itself')).not.toBeInTheDocument();
+    });
+
+    // Asking for an export is done as well from a phone: it is never left
+    // behind "explore anyway".
+    test('names the exports that fill the module, each linking to its how-to', () => {
+        nav.url = new URL('http://localhost/listening/explore');
+        render(HandheldGate, { props: { module: moduleById('listening'), children: page } });
+
+        expect(screen.getByText(/Request the export from/)).toBeInTheDocument();
+        const hrefs = screen.getAllByRole('link').map((link) => link.getAttribute('href'));
+        for (const source of sourcesFilling('listening')) {
+            expect(hrefs).toContain(`/sources/${source.id}`);
+        }
     });
 
     test('lets every other page of the module through', () => {

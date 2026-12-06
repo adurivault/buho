@@ -1,8 +1,6 @@
 <script lang="ts">
-    import { resolve } from '$app/paths';
-    import Icon from '#lib/components/Icon.svelte';
-    import NetworkIcon from '#lib/components/NetworkIcon.svelte';
     import DropZone from '#lib/components/DropZone.svelte';
+    import ModuleFeeds from '#lib/components/ModuleFeeds.svelte';
     import Welcome from '#lib/components/Welcome.svelte';
     import { sourcesFilling } from '#lib/data/sources/catalog.ts';
     import type { DataModule } from '#lib/data/modules.ts';
@@ -44,9 +42,8 @@
     /**
      * The one export to go and ask for, when there is only one.
      *
-     * With a single source the zone can name it and the line under it can say
-     * how long it takes. With several there is a choice to make, and the chips
-     * make it better than a sentence listing three services.
+     * With a single source the drop zone can name it, as {@link ModuleFeeds}
+     * under it does with how long it takes.
      */
     const only = $derived(sources.length === 1 ? sources[0] : null);
 
@@ -89,78 +86,6 @@
     {/snippet}
 
     {#snippet feeds()}
-        {#if only}
-            <p>
-                Request the export from
-                <a href={resolve('/sources/[source]', { source: only.id })}>{only.label}</a>. It
-                takes {only.delay.toLowerCase()}.
-            </p>
-        {:else}
-            <p>Request the export from:</p>
-            <ul>
-                {#each sources as source (source.id)}
-                    <li>
-                        <a href={resolve('/sources/[source]', { source: source.id })}>
-                            {#if source.network}
-                                <NetworkIcon network={source.network} size={14} />
-                            {:else}
-                                <Icon name={source.icon} size={14} />
-                            {/if}
-                            <span>{source.label}</span>
-                            <span class="wait">{source.delay.toLowerCase()}</span>
-                        </a>
-                    </li>
-                {/each}
-            </ul>
-        {/if}
+        <ModuleFeeds {sources} />
     {/snippet}
 </Welcome>
-
-<style>
-    p {
-        margin: 0;
-    }
-
-    p a {
-        color: hsl(var(--foreground));
-        font-weight: 600;
-        text-decoration: underline;
-        text-underline-offset: 3px;
-    }
-
-    p a:hover {
-        text-decoration-thickness: 2px;
-    }
-
-    ul {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.4rem;
-        margin: 0.5rem 0 0;
-        padding: 0;
-        list-style: none;
-    }
-
-    li a {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.4rem;
-        padding: 0.3rem 0.7rem;
-        border: 1px solid hsl(var(--border));
-        border-radius: var(--radius-pill);
-        background: hsl(var(--card));
-        font-size: var(--text-small);
-        color: hsl(var(--foreground));
-        text-decoration: none;
-        transition: border-color 0.15s;
-    }
-
-    li a:hover {
-        border-color: hsl(var(--foreground) / 0.45);
-    }
-
-    .wait {
-        color: hsl(var(--muted-foreground));
-        font-size: var(--text-label);
-    }
-</style>
