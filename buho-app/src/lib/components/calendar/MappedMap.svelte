@@ -18,7 +18,7 @@
     import type { Map as MaplibreMap, IControl } from 'maplibre-gl';
     import type { MapboxOverlay } from '@deck.gl/mapbox';
     import { loadMaplibre } from '#lib/visualizations/maplibre.ts';
-    import { BASEMAP_URL, quietTransform } from '#lib/visualizations/quietBasemap.ts';
+    import { basemapStyle } from '#lib/visualizations/basemap.ts';
     import {
         assignSlots,
         combineMapped,
@@ -599,8 +599,7 @@
             appliedTheme = theme;
             map = new maplibre.Map({
                 container,
-                style: BASEMAP_URL[theme],
-                transformStyle: quietTransform,
+                style: basemapStyle(),
                 maxZoom: MAPPED_MAX_ZOOM,
                 // Kept for the share button, as in the replay: without it the
                 // basemap's pixels are gone by the time an export reads them.
@@ -650,7 +649,7 @@
         const theme = themeStore.theme;
         if (!ready || !map || theme === appliedTheme) return;
         appliedTheme = theme;
-        map.setStyle(BASEMAP_URL[theme], { transformStyle: quietTransform });
+        map.setStyle(basemapStyle());
     });
 
     const shareSource = $derived<ShareSource>({

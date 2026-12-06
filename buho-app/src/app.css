@@ -188,9 +188,15 @@
         --chart-grid: hsl(var(--border));
         --chart-axis: hsl(var(--border-strong));
 
-        /* The water on a basemap quiet enough to carry data (the music map):
-       one clear blue for the sea, the rivers and the canals, a pale step on
-       paper and a deep one on ink, so the dots drawn over it keep the eye. */
+        /* The basemap under every map (`basemap.ts`), quiet enough to carry
+       data: a warm ground, buildings a step off it, the parks a green shade
+       apart, one clear blue for the sea, the rivers and the canals, and
+       `--map-road` the strongest road, every other a mix of it and the
+       ground, so the marks drawn over them keep the eye. */
+        --map-ground: 40 12% 95%;
+        --map-road: 35 6% 68%;
+        --map-building: 40 9% 90%;
+        --map-park: 90 18% 88%;
         --map-water: 207 62% 78%;
     }
 
@@ -257,6 +263,10 @@
         --peak-steps: var(--accent-steps);
         --peak-health: var(--accent-health);
 
+        --map-ground: 30 7% 7%;
+        --map-road: 35 6% 33%;
+        --map-building: 30 6% 11%;
+        --map-park: 95 10% 12%;
         --map-water: 211 40% 23%;
     }
 

@@ -12,7 +12,7 @@
     import type { Map as MaplibreMap, IControl } from 'maplibre-gl';
     import type { MapboxOverlay } from '@deck.gl/mapbox';
     import { loadMaplibre } from '#lib/visualizations/maplibre.ts';
-    import { BASEMAP_URL, quietTransform } from '#lib/visualizations/quietBasemap.ts';
+    import { basemapStyle } from '#lib/visualizations/basemap.ts';
     import { interpolateTurbo, rgb } from 'd3';
     import {
         DAY_MINUTES,
@@ -678,8 +678,7 @@
             appliedTheme = theme;
             map = new maplibre.Map({
                 container,
-                style: BASEMAP_URL[theme],
-                transformStyle: quietTransform,
+                style: basemapStyle(),
                 // Kept for the share button, as in the day race: without it the
                 // basemap's pixels are gone by the time an export reads them.
                 canvasContextAttributes: {
@@ -738,7 +737,7 @@
         const theme = themeStore.theme;
         if (!ready || !map || theme === appliedTheme) return;
         appliedTheme = theme;
-        map.setStyle(BASEMAP_URL[theme], { transformStyle: quietTransform });
+        map.setStyle(basemapStyle());
     });
 
     /* ---------------------------------------------------------------- export */

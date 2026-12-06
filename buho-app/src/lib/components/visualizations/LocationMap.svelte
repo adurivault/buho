@@ -16,7 +16,7 @@
         type MapBounds,
         type Representatives,
     } from '#lib/visualizations/locationMapData.ts';
-    import { BASEMAP_URL, quietTransform } from '#lib/visualizations/quietBasemap.ts';
+    import { basemapStyle } from '#lib/visualizations/basemap.ts';
     import { otherColor } from '#lib/utils/dimensionColors.ts';
     import { themeStore, type Theme } from '#lib/stores/themeStore.svelte.ts';
     import { hexToRgb, peakColor } from '#lib/visualizations/themeColors.ts';
@@ -393,11 +393,10 @@
 
             const theme = themeStore.theme;
             appliedTheme = theme;
-            // The app's one basemap (`quietBasemap`).
+            // The app's one basemap (`basemap.ts`).
             map = new maplibre.Map({
                 container,
-                style: BASEMAP_URL[theme],
-                transformStyle: quietTransform,
+                style: basemapStyle(),
             });
             overlay = new deckMapbox.MapboxOverlay({
                 interleaved: false,
@@ -468,7 +467,7 @@
         const theme = themeStore.theme;
         if (!ready || theme === appliedTheme) return;
         appliedTheme = theme;
-        map?.setStyle(BASEMAP_URL[theme], { transformStyle: quietTransform });
+        map?.setStyle(basemapStyle());
     });
 </script>
 
