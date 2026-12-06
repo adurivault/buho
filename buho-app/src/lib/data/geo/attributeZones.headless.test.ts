@@ -35,7 +35,11 @@ beforeAll(async () => {
       ('region','ESP','Spain','Madrid',NULL,NULL,
         ST_GeomFromText('POLYGON((-4 40, -3 40, -3 41, -4 41, -4 40))')),
       ('ocean','OCEAN','Test Sea',NULL,NULL,NULL,
-        ST_GeomFromText('POLYGON((-1 -1, 0 -1, 0 0, -1 0, -1 -1))'))`);
+        ST_GeomFromText('POLYGON((-1 -1, 0 -1, 0 0, -1 0, -1 -1))')),
+      ('country','WST','Westland',NULL,NULL,NULL,
+        ST_GeomFromText('POLYGON((19.9 9.9, 20.0002 9.9, 20.0002 10.1, 19.9 10.1, 19.9 9.9))')),
+      ('country','EST','Eastland',NULL,NULL,NULL,
+        ST_GeomFromText('POLYGON((20.0002 9.9, 20.1 9.9, 20.1 10.1, 20.0002 10.1, 20.0002 9.9))'))`);
 
     conn.query(
         `CREATE TABLE geo_cities (name VARCHAR, country_code VARCHAR, population INTEGER, geom GEOMETRY)`
@@ -43,7 +47,9 @@ beforeAll(async () => {
     conn.query(`INSERT INTO geo_cities VALUES
       ('Paris','FRA',2100000, ST_Point(2.3522,48.8566)),
       ('Lyon','FRA',500000,  ST_Point(4.8400,45.7600)),
-      ('Madrid','ESP',3200000, ST_Point(-3.7038,40.4168))`);
+      ('Madrid','ESP',3200000, ST_Point(-3.7038,40.4168)),
+      ('Westford','WST',50000, ST_Point(19.95,10.0)),
+      ('Eastby','EST',50000, ST_Point(20.05,10.0))`);
 
     conn.query(
         `CREATE TABLE location_segments (lat DOUBLE, lon DOUBLE, place_id VARCHAR, label VARCHAR)`
@@ -55,9 +61,11 @@ beforeAll(async () => {
       (40.5000,-2.9700, NULL, 'coastal'),
       (-0.5000,-0.5000, NULL, 'ocean'),
       (44.0000, 1.0000, NULL, 'rural'),
-      (60.0000,60.0000, NULL, 'nowhere')`);
+      (60.0000,60.0000, NULL, 'nowhere'),
+      (10.0000,20.0001, NULL, 'west-of-border'),
+      (10.0000,20.0004, NULL, 'east-of-border')`);
 
-    // Batch size 2 forces the 7 positions across multiple batches, so the test
+    // Batch size 2 forces the 9 positions across multiple batches, so the test
     // also proves the per-batch resolution unions back to the same result.
     for (const sql of buildSetupStatements(2)) conn.query(sql);
     const batchCount = Number(q('SELECT COALESCE(max(batch) + 1, 0) AS n FROM loc')[0].n);
@@ -124,6 +132,18 @@ describe('geo attribution (headless DuckDB spatial, leaf model)', () => {
         const r = row('nowhere');
         expect(r.country).toBeNull();
         expect(r.nearest_city).toBeNull();
+    });
+
+    it("resolves the city per grid cell, but within each position's own country", () => {
+        // ~30 m apart, so the same city-grid cell, either side of a border.
+        expect(row('west-of-border').country).toBe('Westland');
+        expect(row('west-of-border').nearest_city).toBe('Westford');
+        expect(row('east-of-border').country).toBe('Eastland');
+        expect(row('east-of-border').nearest_city).toBe('Eastby');
+    });
+
+    it('rebuilds the segments without adding or losing a row', () => {
+        expect(Number(q('SELECT count(*) AS n FROM location_segments')[0].n)).toBe(9);
     });
 
     it('keeps original lat/lon intact (rounding is only a join key)', () => {

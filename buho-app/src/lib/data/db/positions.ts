@@ -197,8 +197,8 @@ export async function insertLocationSegments(segments: LocationSegment[]): Promi
     // Stable per-row key, materialised once the dedupe has settled the row set.
     // Geo attribution runs in the background after the import unblocks, so its
     // results are matched back onto already-loaded points by `seg_id`; the
-    // `rowid` pseudo-column itself can't be used, as the finalize UPDATE
-    // rewrites rows.
+    // `rowid` pseudo-column itself can't be used, as attribution's finalize
+    // rebuilds the table.
     await connection.query(`UPDATE ${LOCATION_SEGMENTS_TABLE.table} SET seg_id = rowid`);
 
     // Resolve provider overlap once, here, rather than in every query that reads

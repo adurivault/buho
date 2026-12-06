@@ -23,13 +23,25 @@
  *              batch id; empty `location_zones` accumulator; segment columns.
  *   perBatch — for one batch: single leaf containment → hierarchy; coastal buffer
  *              fallback (a point just offshore still counts as on land, e.g. NYC);
- *              ocean fallback; nearest city (most populous in a small cluster);
- *              append the resolved rows to `location_zones`.
- *   finalize — copy the resolved columns onto every segment (join on position).
+ *              ocean fallback; nearest city (most populous in a small cluster),
+ *              once per ~110 m grid cell; append the resolved rows to
+ *              `location_zones`.
+ *   finalize — rebuild the segments with the resolved columns (join on position).
  */
 
 /** Rounding used to deduplicate positions (~11 m at 4 decimals). */
 export const DEDUP_DECIMALS = 4;
+
+/**
+ * Grid the nearest city is resolved on (~110 m at 3 decimals): one lookup per
+ * cell and country, measured from the cell's centre, shared by every position
+ * in it. The city lookup is the slow join — around Paris a point has some 200
+ * candidate cities within reach — and the ~11 m positions the zones need are
+ * far finer than "which town is this near". On the demo's 62k positions this
+ * cuts the lookups to 14k and the attribution from ~17 s to ~3 s; a position
+ * can only change city within ~70 m of where two cities' pulls are even.
+ */
+export const CITY_GRID_DECIMALS = 3;
 
 /** Max distance (km) to attach a "nearest city"; beyond this it's NULL (rural). */
 export const NEAREST_CITY_MAX_KM = 30;
@@ -61,6 +73,7 @@ export const COUNTRY_COAST_BUFFER_DEG = 0.05;
 export const DEFAULT_BATCH_SIZE = 20000;
 
 const R = DEDUP_DECIMALS;
+const C = CITY_GRID_DECIMALS;
 
 /**
  * One-time statements before the per-batch loop: dedup positions into `loc` with
@@ -75,9 +88,12 @@ export function buildSetupStatements(batchSize: number = DEFAULT_BATCH_SIZE): st
         `SET preserve_insertion_order = false`,
 
         // Distinct positions with a point geometry, tagged with a batch id.
+        // Numbered cell by cell, so a city-grid cell rarely straddles two
+        // batches and is looked up twice.
         `CREATE OR REPLACE TABLE loc AS
      SELECT lat_k, lon_k, ST_Point(lon_k, lat_k) AS pt,
-            CAST(floor((row_number() OVER () - 1) / ${size}) AS INTEGER) AS batch
+            CAST(floor((row_number() OVER (ORDER BY round(lat_k, ${C}), round(lon_k, ${C})) - 1)
+                       / ${size}) AS INTEGER) AS batch
      FROM (SELECT DISTINCT round(lat, ${R}) AS lat_k, round(lon, ${R}) AS lon_k
            FROM location_segments WHERE lat IS NOT NULL AND lon IS NOT NULL)`,
 
@@ -160,31 +176,60 @@ export function attributionBatchSql(id: number): string {
       LEFT JOIN j_ocean o USING (lat_k, lon_k)
     ),
 
-    -- nearest city: candidates within radius, keep ≤30 km, then most populous
-    -- within d_min + cluster (tie-break nearest).
+    -- nearest city, once per city-grid cell and country (a cell on a border
+    -- holds positions of both): candidates within radius of the cell centre,
+    -- keep ≤30 km, then most populous within d_min + cluster (tie-break nearest).
+    cell AS (
+      SELECT lat_c, lon_c, country_code, ST_Point(lon_c, lat_c) AS pt
+      FROM (SELECT DISTINCT round(lat_k, ${C}) AS lat_c, round(lon_k, ${C}) AS lon_c, country_code
+            FROM loc_zone WHERE country_code IS NOT NULL)
+    ),
     city_near AS (
-      SELECT lc.lat_k, lc.lon_k, g.name, g.population, ST_Distance_Sphere(g.geom, lc.pt) / 1000.0 AS km
-      FROM loc_zone lc JOIN geo_cities g
-        ON g.country_code = lc.country_code AND ST_DWithin(g.geom, lc.pt, ${CITY_CANDIDATE_DEG})
+      SELECT c.lat_c, c.lon_c, c.country_code, g.name, g.population,
+             ST_Distance_Sphere(g.geom, c.pt) / 1000.0 AS km
+      FROM cell c JOIN geo_cities g
+        ON g.country_code = c.country_code AND ST_DWithin(g.geom, c.pt, ${CITY_CANDIDATE_DEG})
     ),
     city_flt AS (SELECT * FROM city_near WHERE km <= ${NEAREST_CITY_MAX_KM}),
-    city_dm AS (SELECT *, MIN(km) OVER (PARTITION BY lat_k, lon_k) AS dmin FROM city_flt),
-    city_cl AS (
-      SELECT *, ROW_NUMBER() OVER (PARTITION BY lat_k, lon_k ORDER BY population DESC, km ASC) AS rn
-      FROM city_dm WHERE km <= dmin + ${CITY_CLUSTER_KM}
+    city_dm AS (
+      SELECT lat_c, lon_c, country_code, MIN(km) AS dmin FROM city_flt GROUP BY lat_c, lon_c, country_code
     ),
-    j_city AS (SELECT lat_k, lon_k, name AS nearest_city, km AS city_km FROM city_cl WHERE rn = 1)
+    city_cl AS (
+      SELECT f.lat_c, f.lon_c, f.country_code, f.name, f.km,
+        ROW_NUMBER() OVER (
+          PARTITION BY f.lat_c, f.lon_c, f.country_code ORDER BY f.population DESC, f.km ASC
+        ) AS rn
+      FROM city_flt f JOIN city_dm d USING (lat_c, lon_c, country_code)
+      WHERE f.km <= d.dmin + ${CITY_CLUSTER_KM}
+    ),
+    j_city AS (
+      SELECT lat_c, lon_c, country_code, name AS nearest_city, km AS city_km FROM city_cl WHERE rn = 1
+    )
 
     SELECT z.lat_k, z.lon_k, z.country, z.region, z.department, z.arrondissement,
       ci.nearest_city, ci.city_km
-    FROM loc_zone z LEFT JOIN j_city ci USING (lat_k, lon_k)`;
+    FROM loc_zone z LEFT JOIN j_city ci
+      ON ci.lat_c = round(z.lat_k, ${C}) AND ci.lon_c = round(z.lon_k, ${C})
+     AND ci.country_code = z.country_code`;
 }
 
-/** Copy the resolved attributes onto every segment (join on the rounded position). */
+/**
+ * Copy the resolved attributes onto every segment (join on the rounded position).
+ *
+ * The table is rebuilt rather than UPDATEd: DuckDB rewrites an updated row
+ * column by column, and six text columns over every segment took ~12 s on the
+ * demo's 170k rows, against ~0.2 s to write the table out again. `REPLACE`
+ * keeps every column in its schema position, so the `positions` view and every
+ * `INSERT … (columns)` see the same table as before, `seg_id` included.
+ */
 export const FINALIZE_STATEMENTS: string[] = [
-    `UPDATE location_segments s
-   SET country = lz.country, region = lz.region, department = lz.department,
-       nearest_city = lz.nearest_city, city_km = lz.city_km, arrondissement = lz.arrondissement
-   FROM location_zones lz
-   WHERE round(s.lat, ${R}) = lz.lat_k AND round(s.lon, ${R}) = lz.lon_k`,
+    `CREATE OR REPLACE TABLE location_segments AS
+   SELECT s.* REPLACE (
+       lz.country AS country, lz.region AS region, lz.department AS department,
+       lz.nearest_city AS nearest_city, lz.city_km AS city_km,
+       lz.arrondissement AS arrondissement
+   )
+   FROM location_segments s
+   LEFT JOIN location_zones lz
+     ON round(s.lat, ${R}) = lz.lat_k AND round(s.lon, ${R}) = lz.lon_k`,
 ];

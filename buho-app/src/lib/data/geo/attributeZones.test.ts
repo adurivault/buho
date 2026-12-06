@@ -51,10 +51,12 @@ describe('attributeZones', () => {
 
         expect(completed).toBe(false);
         expect(batchStatements()).toHaveLength(1);
-        // Crucially, it never reaches finalize: the UPDATE would otherwise write
-        // into a segments table the new import has already rebuilt.
+        // Crucially, it never reaches finalize: the rebuild would otherwise
+        // overwrite the segments table the new import has just written.
         expect(
-            query.mock.calls.some(([sql]) => String(sql).startsWith('UPDATE location_segments'))
+            query.mock.calls.some(([sql]) =>
+                String(sql).startsWith('CREATE OR REPLACE TABLE location_segments')
+            )
         ).toBe(false);
     });
 
