@@ -8,7 +8,8 @@
  */
 
 /** The kinds of shot Photos tells apart, from `ZKINDSUBTYPE`. */
-export type PhotoSubtype = 'panorama' | 'live' | 'screenshot' | 'slow-mo' | 'time-lapse';
+export type PhotoSubtype =
+    'panorama' | 'live' | 'screenshot' | 'slow-mo' | 'time-lapse' | 'screen-recording';
 
 /**
  * The scores Photos computes for every picture, in the order its columns are
@@ -17,7 +18,10 @@ export type PhotoSubtype = 'panorama' | 'live' | 'screenshot' | 'slow-mo' | 'tim
  * moved between versions.
  *
  * Apple documents none of them. The names are its own, as osxphotos reads
- * them; each is a number between 0 and 1 except where noted by the data.
+ * them. The four on the asset run from 0 to 1; most of the computed ones are
+ * signed, from -1 to 1, and some never rise above 0 (failure, noise,
+ * intrusive object) — a negative score is the usual case, not an error.
+ * A macOS 27 library no longer has the behavioural and interaction scores.
  */
 export const PHOTO_SCORES = [
     { id: 'overall', column: 'ZOVERALLAESTHETICSCORE', label: 'Overall' },
@@ -91,7 +95,7 @@ export interface PhotoRow {
     portrait: boolean;
     /** The kept frame of a burst. */
     burst: boolean;
-    /** Faces Photos detected, named or not. */
+    /** People's faces Photos detected, named or not — not pets'. */
     faces: number;
     /** The names given to those faces, without repeats. */
     people: string[];

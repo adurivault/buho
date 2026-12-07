@@ -3,6 +3,7 @@ import path from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 import type { Database } from 'sql.js';
 import { readDrop, routeEntries } from '../registry';
+import { PHOTO_SCORES } from '#lib/types/photos.ts';
 import type { ImportEntry } from '../types';
 import { readPhotosLibrary, UnsupportedLibraryError } from './library';
 import {
@@ -47,8 +48,23 @@ const ASSETS: InventedAsset[] = [
         filename: 'B-LATE.png',
     },
     { pk: 3, uuid: 'C-VIDEO', created: '2024-07-15T08:00:00Z', kind: 1, subtype: 101 },
-    { pk: 4, uuid: 'D-SELFIE', created: '2024-07-16T08:00:00Z', captureDevice: 1, depth: 2 },
-    { pk: 5, uuid: 'E-BURST-KEPT', created: '2024-07-17T08:00:00Z', burst: 'BURST-1' },
+    {
+        pk: 4,
+        uuid: 'D-SELFIE',
+        created: '2024-07-16T08:00:00Z',
+        captureDevice: 1,
+        depth: 2,
+        // Most computed scores are signed, and a 0 among them is a score.
+        scores: { ZNOISESCORE: -0.25, ZFAILURESCORE: 0 },
+    },
+    {
+        pk: 5,
+        uuid: 'E-BURST-KEPT',
+        created: '2024-07-17T08:00:00Z',
+        burst: 'BURST-1',
+        // 0 on the asset is Photos' "not scored".
+        scores: { ZOVERALLAESTHETICSCORE: 0, ZPLEASANTLIGHTINGSCORE: 0.1 },
+    },
     // Neither shows in the library: a burst frame not kept, and the trash.
     {
         pk: 6,
@@ -60,12 +76,30 @@ const ASSETS: InventedAsset[] = [
     { pk: 7, uuid: 'G-TRASHED', created: '2024-07-18T08:00:00Z', trashed: true },
     // No time zone recorded: read as UTC.
     { pk: 8, uuid: 'H-NO-ZONE', created: '2024-07-19T08:00:00Z', tzOffset: null },
+    // A copy in a shared album, which Photos keeps out of the library even
+    // where nothing else would.
+    { pk: 9, uuid: 'I-SHARED', created: '2024-07-20T08:00:00Z', sharedAlbum: true },
+    {
+        pk: 10,
+        uuid: 'J-SCREEN-RECORDING',
+        created: '2024-07-21T08:00:00Z',
+        kind: 1,
+        subtype: 103,
+        // Never scored: 0 on the asset, and a computed row left at 0 throughout.
+        scores: Object.fromEntries(PHOTO_SCORES.map(({ column }) => [column, 0])),
+    },
+    // A pet's face, and nobody else's.
+    { pk: 11, uuid: 'K-PET', created: '2024-07-22T08:00:00Z' },
+    // An offset off the quarter hour, as Photos records for some cameras
+    // whose clock drifted from the GPS time: kept as it is.
+    { pk: 12, uuid: 'L-DRIFT', created: '2024-07-23T08:00:00Z', tzOffset: 7260 },
 ];
 
 const PEOPLE = [
     { pk: 1, fullName: 'Alex Example' },
     { pk: 2, fullName: '', displayName: 'Sam' },
     { pk: 3, fullName: null, displayName: null },
+    { pk: 4, fullName: 'Biscuit' },
 ];
 
 const FACES = [
@@ -78,6 +112,7 @@ const FACES = [
     // Hidden by the user: not a face.
     { asset: 1, person: 2, hidden: true },
     { asset: 4, person: 1 },
+    { asset: 11, person: 4, detectionType: 4 },
 ];
 
 const libraryOf = (layout: LibraryLayout) =>
@@ -102,6 +137,9 @@ describe.each(['photos5', 'photos8'] as const)('readPhotosLibrary on a %s librar
             'D-SELFIE',
             'E-BURST-KEPT',
             'H-NO-ZONE',
+            'J-SCREEN-RECORDING',
+            'K-PET',
+            'L-DRIFT',
         ]);
     });
 
@@ -120,6 +158,10 @@ describe.each(['photos5', 'photos8'] as const)('readPhotosLibrary on a %s librar
         expect(rows.get('H-NO-ZONE')).toMatchObject({
             timestamp: '2024-07-19 08:00:00',
             utcOffsetMinutes: null,
+        });
+        expect(rows.get('L-DRIFT')).toMatchObject({
+            timestamp: '2024-07-23 10:01:00',
+            utcOffsetMinutes: 121,
         });
     });
 
@@ -141,6 +183,10 @@ describe.each(['photos5', 'photos8'] as const)('readPhotosLibrary on a %s librar
         expect(rows.get('C-VIDEO')).toMatchObject({ kind: 'video', subtype: 'slow-mo' });
         expect(rows.get('D-SELFIE')).toMatchObject({ selfie: true, portrait: true, burst: false });
         expect(rows.get('E-BURST-KEPT')).toMatchObject({ burst: true, selfie: false });
+        expect(rows.get('J-SCREEN-RECORDING')).toMatchObject({
+            kind: 'video',
+            subtype: 'screen-recording',
+        });
     });
 
     it('counts faces and names the people, once each', async () => {
@@ -150,11 +196,28 @@ describe.each(['photos5', 'photos8'] as const)('readPhotosLibrary on a %s librar
         expect(rows.get('C-VIDEO')).toMatchObject({ faces: 0, people: [] });
     });
 
+    it('leaves pets out of the faces and the people', async () => {
+        const pet = (await read()).get('K-PET');
+        if (layout === 'photos8') {
+            expect(pet).toMatchObject({ faces: 0, people: [] });
+        } else {
+            // Photos 5 told no pet from a person, and neither can we.
+            expect(pet).toMatchObject({ faces: 1, people: ['Biscuit'] });
+        }
+    });
+
     it('reads the scores this version computes, and only those', async () => {
         const scores = (await read()).get('A-NOON')!.scores;
         expect(scores).toMatchObject({ overall: 0.8, curation: 0.6, harmonious_color: 0.4 });
         expect(scores.well_timed_shot).toBe(layout === 'photos5' ? undefined : 0.3);
         expect(scores.noise).toBeUndefined();
+    });
+
+    it('keeps signed scores, and drops the ones Photos left unscored', async () => {
+        const rows = await read();
+        expect(rows.get('D-SELFIE')!.scores).toEqual({ noise: -0.25, failure: 0 });
+        expect(rows.get('E-BURST-KEPT')!.scores).toEqual({ pleasant_lighting: 0.1 });
+        expect(rows.get('J-SCREEN-RECORDING')!.scores).toEqual({});
     });
 });
 
@@ -205,7 +268,7 @@ describe('the apple-photos source', () => {
     it('turns a dropped database into photos', async () => {
         const drop = await readDrop([entry('Photos.sqlite', await bytesOf())]);
         expect(drop.failedParsers).toEqual([]);
-        expect(drop.photos).toHaveLength(6);
+        expect(drop.photos).toHaveLength(9);
         expect(drop.photos.every((row) => row.source === 'apple-photos')).toBe(true);
     });
 });

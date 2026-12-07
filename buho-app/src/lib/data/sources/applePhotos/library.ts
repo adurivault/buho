@@ -21,17 +21,45 @@ import { wallClock, wallClockDate } from '#lib/utils/wallClock.ts';
 /** Seconds from the Unix epoch to Core Data's, 2001-01-01T00:00:00Z. */
 const CORE_DATA_EPOCH = 978_307_200;
 
-/** What `ZKINDSUBTYPE` means, where it means something we show. */
+/**
+ * What `ZKINDSUBTYPE` means, where it means something we show. Each one is
+ * the media-type album Photos files the asset under: Live Photos takes every
+ * subtype 2 whatever `ZPLAYBACKSTYLE` says, and Screenshots leaves out the
+ * pictures Photos only thinks look like one (`ZISDETECTEDSCREENSHOT`).
+ */
 const SUBTYPES: Record<number, PhotoSubtype> = {
     1: 'panorama',
     2: 'live',
     10: 'screenshot',
     101: 'slow-mo',
     102: 'time-lapse',
+    103: 'screen-recording',
 };
 
 /** Photos marks "no location" with this value, not with NULL. */
 const NO_COORDINATE = -180;
+
+/**
+ * The scores Photos keeps on the asset itself, which it leaves at 0 rather
+ * than NULL when it has not scored a picture — most screenshots, and pictures
+ * its models have not reached yet. Among values that are otherwise continuous,
+ * an exact 0 is that marker, never a score; `ZPROMOTIONSCORE` can be 0 for a
+ * whole library.
+ */
+const UNSCORED_AT_ZERO = new Set([
+    'ZOVERALLAESTHETICSCORE',
+    'ZCURATIONSCORE',
+    'ZPROMOTIONSCORE',
+    'ZHIGHLIGHTVISIBILITYSCORE',
+]);
+/** The others, which come in a row of their own, `ZCOMPUTEDASSETATTRIBUTES`. */
+const COMPUTED_SCORES = PHOTO_SCORES.filter(({ column }) => !UNSCORED_AT_ZERO.has(column));
+
+/**
+ * `ZDETECTEDFACE.ZDETECTIONTYPE` of a cat's or a dog's face: Photos files the
+ * faces of pets with people's since Photos 9 (macOS 14), and 1 is a person's.
+ */
+const ANIMAL_FACES = [3, 4];
 
 /** The tables this reads, in every name they have gone by. */
 const ASSET_TABLES = ['ZASSET', 'ZGENERICASSET'];
@@ -129,11 +157,15 @@ function buildAssetQuery(schema: Schema): string {
         ...PHOTO_SCORES.map(({ id, column }) => `${anywhere(column)} AS score_${id}`),
     ];
 
-    // In the trash, or a frame of a burst that is not the one kept: Photos
-    // shows neither in the library.
+    // In the trash, a frame of a burst that is not the one kept, or a copy in
+    // a shared album — someone else's picture, or one of ours posted there:
+    // Photos shows none of them in the library. Shared-album copies are not
+    // visible either, but the publish date is what marks one (osxphotos goes
+    // by it too), so it is checked in its own right.
     const where = ['a.ZDATECREATED IS NOT NULL'];
     if (asset.has('ZTRASHEDSTATE')) where.push('a.ZTRASHEDSTATE = 0');
     if (asset.has('ZVISIBILITYSTATE')) where.push('a.ZVISIBILITYSTATE = 0');
+    if (asset.has('ZCLOUDBATCHPUBLISHDATE')) where.push('a.ZCLOUDBATCHPUBLISHDATE IS NULL');
 
     return `SELECT ${select.join(', ')} FROM ${assetTable} a ${joins.join(' ')} WHERE ${where.join(' AND ')}`;
 }
@@ -144,10 +176,12 @@ interface FaceTally {
 }
 
 /**
- * Faces per asset, and the names given to them.
+ * People's faces per asset, and the names given to them.
  *
  * A face points at its photo through `ZASSETFORFACE` since Photos 8 and
  * `ZASSET` before it, and at its person through `ZPERSONFORFACE` or `ZPERSON`.
+ * Faces Photos keeps only to train its model of a person point at no asset,
+ * and so count for none.
  */
 function readFaces(db: SqliteReader, schema: Schema): Map<number, FaceTally> {
     const tally = new Map<number, FaceTally>();
@@ -164,8 +198,13 @@ function readFaces(db: SqliteReader, schema: Schema): Map<number, FaceTally> {
         ? `COALESCE(${nameColumns.map((c) => `NULLIF(TRIM(p.${c}), '')`).join(', ')})`
         : 'NULL';
     const join = named ? `LEFT JOIN ${PERSON} p ON p.Z_PK = f.${toPerson}` : '';
-    // A face the user hid ("this is not a face") is not counted.
-    const where = face.has('ZHIDDEN') ? 'WHERE COALESCE(f.ZHIDDEN, 0) = 0' : '';
+    // A face the user hid ("this is not a face") is not counted, nor a pet's.
+    const conditions: string[] = [];
+    if (face.has('ZHIDDEN')) conditions.push('COALESCE(f.ZHIDDEN, 0) = 0');
+    if (face.has('ZDETECTIONTYPE')) {
+        conditions.push(`COALESCE(f.ZDETECTIONTYPE, 1) NOT IN (${ANIMAL_FACES.join(', ')})`);
+    }
+    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
 
     const rows = sqliteRows<{ asset: number | null; name: string | null }>(
         db,
@@ -213,9 +252,15 @@ export function readPhotosLibrary(db: SqliteReader, source = 'apple-photos'): Ph
             lat != null && lon != null && lat !== NO_COORDINATE && lon !== NO_COORDINATE;
 
         const scores: PhotoRow['scores'] = {};
-        for (const { id } of PHOTO_SCORES) {
+        for (const { id, column } of PHOTO_SCORES) {
             const value = numberOrNull(asset[`score_${id}`]);
-            if (value != null) scores[id] = value;
+            if (value == null || (value === 0 && UNSCORED_AT_ZERO.has(column))) continue;
+            scores[id] = value;
+        }
+        // A computed row Photos made but never filled holds 0 in every score.
+        const computed = COMPUTED_SCORES.filter(({ id }) => scores[id] != null);
+        if (computed.length > 0 && computed.every(({ id }) => scores[id] === 0)) {
+            for (const { id } of computed) delete scores[id];
         }
 
         const tally = faces.get(Number(asset.pk));

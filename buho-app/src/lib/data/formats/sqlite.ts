@@ -120,11 +120,12 @@ export function applyWal(main: Uint8Array, wal: Uint8Array): Uint8Array {
  * A file whose header says WAL makes SQLite look for the `-wal` and `-shm`
  * beside it, which an in-memory copy does not have. Once the log has been
  * folded in by {@link applyWal} there is nothing left for it to find, and the
- * flag only stands in the way. Patched on a copy, never on the caller's bytes.
+ * flag only stands in the way. Patched on a copy, never on the caller's bytes
+ * — unless `owned` says the image is already one of ours to change.
  */
-export function asRollbackJournal(image: Uint8Array): Uint8Array {
+export function asRollbackJournal(image: Uint8Array, owned = false): Uint8Array {
     if (image[18] === 1 && image[19] === 1) return image;
-    const copy = image.slice();
+    const copy = owned ? image : image.slice();
     copy[18] = 1;
     copy[19] = 1;
     return copy;
@@ -178,6 +179,9 @@ function loadEngine() {
 export async function openSqlite(main: Uint8Array, wal?: Uint8Array): Promise<Database> {
     if (!isSqlite(main)) throw new Error('Not a SQLite database file');
     const SQL = await loadEngine();
-    const image = asRollbackJournal(wal ? applyWal(main, wal) : main);
-    return new SQL.Database(image);
+    // A library's database runs to hundreds of megabytes: a log folded in is
+    // already a fresh copy, so it is marked where it lies rather than copied
+    // once more.
+    const folded = wal ? applyWal(main, wal) : main;
+    return new SQL.Database(asRollbackJournal(folded, folded !== main));
 }

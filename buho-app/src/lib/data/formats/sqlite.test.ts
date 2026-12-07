@@ -103,4 +103,12 @@ describe('asRollbackJournal', () => {
         expect([patched[18], patched[19]]).toEqual([1, 1]);
         expect([main[18], main[19]]).toEqual([2, 2]);
     });
+
+    it('patches an image it owns where it lies, sparing a copy of a large file', () => {
+        const { main, wal } = walDatabase(['CREATE TABLE in_log (n INTEGER)']);
+        const folded = applyWal(main, wal);
+        expect(folded).not.toBe(main);
+        expect(asRollbackJournal(folded, true)).toBe(folded);
+        expect([folded[18], folded[19]]).toEqual([1, 1]);
+    });
 });

@@ -8,7 +8,8 @@
  *   photos5  Photos 5 (macOS 10.15): `ZGENERICASSET`, faces through
  *            `ZASSET`/`ZPERSON`, and a computed score missing.
  *   photos8  Photos 8 and later (macOS 13+): `ZASSET`, faces through
- *            `ZASSETFORFACE`/`ZPERSONFORFACE`.
+ *            `ZASSETFORFACE`/`ZPERSONFORFACE`, each with the
+ *            `ZDETECTIONTYPE` that tells a pet's face from a person's.
  *
  * The names are those osxphotos reads; the values are made up. Test-only
  * (Node): nothing in the app imports this.
@@ -37,6 +38,8 @@ export interface InventedAsset {
     hidden?: boolean;
     trashed?: boolean;
     visibility?: number;
+    /** A copy in a shared album: it carries the album's publish date. */
+    sharedAlbum?: boolean;
     burst?: string | null;
     depth?: number;
     captureDevice?: number;
@@ -54,6 +57,8 @@ export interface InventedFace {
     asset: number;
     person?: number | null;
     hidden?: boolean;
+    /** 1 for a person, 3 or 4 for a pet; photos8 only. */
+    detectionType?: number;
 }
 
 /** Scores stored on the asset itself; the rest are computed attributes. */
@@ -90,6 +95,7 @@ export async function inventLibrary(
             ZHEIGHT INTEGER, ZLATITUDE FLOAT, ZLONGITUDE FLOAT, ZFAVORITE INTEGER,
             ZHIDDEN INTEGER, ZTRASHEDSTATE INTEGER, ZVISIBILITYSTATE INTEGER,
             ZAVALANCHEUUID VARCHAR, ZDEPTHTYPE INTEGER, ZADDITIONALATTRIBUTES INTEGER,
+            ZCLOUDBATCHPUBLISHDATE TIMESTAMP,
             ${assetScores.map((c) => `${c} FLOAT`).join(', ')}
         );
         CREATE TABLE ZADDITIONALASSETATTRIBUTES (
@@ -103,6 +109,7 @@ export async function inventLibrary(
         CREATE TABLE ZPERSON (Z_PK INTEGER PRIMARY KEY, ZFULLNAME VARCHAR, ZDISPLAYNAME VARCHAR);
         CREATE TABLE ZDETECTEDFACE (
             Z_PK INTEGER PRIMARY KEY, ${toAsset} INTEGER, ${toPerson} INTEGER, ZHIDDEN INTEGER
+            ${layout === 'photos8' ? ', ZDETECTIONTYPE INTEGER' : ''}
         );
         -- Present in every real library and read by nothing here.
         CREATE TABLE ZGENERICALBUM (Z_PK INTEGER PRIMARY KEY, ZTITLE VARCHAR);
@@ -113,9 +120,9 @@ export async function inventLibrary(
         db.run(
             `INSERT INTO ${assetTable} (Z_PK, Z_ENT, ZUUID, ZDATECREATED, ZKIND, ZKINDSUBTYPE,
                 ZFILENAME, ZWIDTH, ZHEIGHT, ZLATITUDE, ZLONGITUDE, ZFAVORITE, ZHIDDEN,
-                ZTRASHEDSTATE, ZVISIBILITYSTATE, ZAVALANCHEUUID, ZDEPTHTYPE, ZADDITIONALATTRIBUTES
-                ${assetScores.map((c) => `, ${c}`).join('')})
-             VALUES (${new Array(18 + assetScores.length).fill('?').join(', ')})`,
+                ZTRASHEDSTATE, ZVISIBILITYSTATE, ZAVALANCHEUUID, ZDEPTHTYPE, ZADDITIONALATTRIBUTES,
+                ZCLOUDBATCHPUBLISHDATE ${assetScores.map((c) => `, ${c}`).join('')})
+             VALUES (${new Array(19 + assetScores.length).fill('?').join(', ')})`,
             [
                 a.pk,
                 3,
@@ -135,6 +142,8 @@ export async function inventLibrary(
                 a.burst ?? null,
                 a.depth ?? 0,
                 a.pk,
+                // Published a minute after it was taken.
+                a.sharedAlbum ? Date.parse(a.created) / 1000 - CORE_DATA_EPOCH + 60 : null,
                 ...assetScores.map((c) => scores[c] ?? null),
             ]
         );
@@ -160,12 +169,9 @@ export async function inventLibrary(
         ]);
     }
     (contents.faces ?? []).forEach((f, i) => {
-        db.run(`INSERT INTO ZDETECTEDFACE VALUES (?, ?, ?, ?)`, [
-            i + 1,
-            f.asset,
-            f.person ?? null,
-            f.hidden ? 1 : 0,
-        ]);
+        const values = [i + 1, f.asset, f.person ?? null, f.hidden ? 1 : 0];
+        if (layout === 'photos8') values.push(f.detectionType ?? 1);
+        db.run(`INSERT INTO ZDETECTEDFACE VALUES (${values.map(() => '?').join(', ')})`, values);
     });
     return db;
 }
