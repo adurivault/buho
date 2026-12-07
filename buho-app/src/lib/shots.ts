@@ -18,9 +18,15 @@ export type Theme = 'light' | 'dark';
  * Every capture there is. A union rather than a string so `asset()`, which is
  * typed against the files in static/, rejects a name with no file behind it.
  */
-type Charted = Exclude<ModuleId, 'health'>;
+/**
+ * The modules captured from the demo. Photos has no demo yet, so nothing to
+ * capture: its welcome and its home tile go without a picture until it does
+ * (see {@link moduleShots}).
+ */
+type Shotted = Exclude<ModuleId, 'photos'>;
+type Charted = Exclude<Shotted, 'health'>;
 export type ShotFile =
-    | `${ModuleId}-page`
+    | `${Shotted}-page`
     | `${Charted}-constellation`
     | 'listening-artists'
     | 'positions-map'
@@ -66,10 +72,10 @@ const constellation = (module: Charted): Shot => ({
 });
 
 /** The whole explorer page, as a module's home tile shows it. */
-const page = (module: ModuleId): Shot => ({ file: `${module}-page`, focus: 'left top' });
+const page = (module: Shotted): Shot => ({ file: `${module}-page`, focus: 'left top' });
 
 /** Per module: its welcome's pair, and its whole explorer page for the home. */
-export const MODULE_SHOTS: Record<ModuleId, Preview & { page: Shot }> = {
+export const MODULE_SHOTS: Record<Shotted, Preview & { page: Shot }> = {
     listening: {
         page: page('listening'),
         main: constellation('listening'),
@@ -101,6 +107,11 @@ export const MODULE_SHOTS: Record<ModuleId, Preview & { page: Shot }> = {
         side: { file: 'health-stress', focus: 'left center' },
     },
 };
+
+/** A module's captures, or null for one the demo cannot draw yet. */
+export function moduleShots(module: ModuleId): (Preview & { page: Shot }) | null {
+    return module in MODULE_SHOTS ? MODULE_SHOTS[module as Shotted] : null;
+}
 
 /** The calendar's pair: a year's lanes, and the same year round a clock. */
 export const CALENDAR_SHOTS: Preview = {

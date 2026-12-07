@@ -259,6 +259,7 @@ describe('getMappedSources', () => {
             activity: false,
             steps: false,
             health: false,
+            photos: false,
         });
         expect(sources.listening).toBeUndefined();
         expect(sources.activity).toBeUndefined();

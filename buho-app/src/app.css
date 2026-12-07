@@ -150,6 +150,8 @@
         --accent-steps-soft: #e7f5e2;
         --accent-health: #da5d92;
         --accent-health-soft: #ffeaf1;
+        --accent-photos: #6270e0;
+        --accent-photos-soft: #eceefe;
 
         /* A module's colour as a mark, apart from its accent as text. On ink the
        accent is a light pastel that serves both; on paper the accent is dense
@@ -164,12 +166,14 @@
         --fill-activity: #ebb353;
         --fill-steps: #87c571;
         --fill-health: #f28db4;
+        --fill-photos: #9ca5f4;
         --peak-listening: #9658c6;
         --peak-positions: #c94c18;
         --peak-messages: #017dd6;
         --peak-activity: #b87501;
         --peak-steps: #3f9015;
         --peak-health: #c3457e;
+        --peak-photos: #4a55c8;
 
         /* The other side of a conversation, against "you" in the messages
        peak: a neutral, so the charts read as you against everyone
@@ -248,6 +252,8 @@
         --accent-steps-soft: #1e2b0f;
         --accent-health: #ff99c2;
         --accent-health-soft: #391b28;
+        --accent-photos: #aab2ff;
+        --accent-photos-soft: #1e2142;
 
         /* On ink the accent already reads as a mark, so both steps are the accent. */
         --fill-listening: var(--accent-listening);
@@ -256,12 +262,14 @@
         --fill-activity: var(--accent-activity);
         --fill-steps: var(--accent-steps);
         --fill-health: var(--accent-health);
+        --fill-photos: var(--accent-photos);
         --peak-listening: var(--accent-listening);
         --peak-positions: var(--accent-positions);
         --peak-messages: var(--accent-messages);
         --peak-activity: var(--accent-activity);
         --peak-steps: var(--accent-steps);
         --peak-health: var(--accent-health);
+        --peak-photos: var(--accent-photos);
 
         --map-ground: 30 7% 7%;
         --map-road: 35 6% 33%;
@@ -323,6 +331,13 @@
         --module-soft: var(--accent-health-soft);
         --module-fill: var(--fill-health);
         --module-peak: var(--peak-health);
+    }
+
+    [data-module='photos'] {
+        --module-accent: var(--accent-photos);
+        --module-soft: var(--accent-photos-soft);
+        --module-fill: var(--fill-photos);
+        --module-peak: var(--peak-photos);
     }
 }
 

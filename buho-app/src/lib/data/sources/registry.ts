@@ -4,9 +4,11 @@ import type { ActivityRow } from '#lib/types/googleActivity.ts';
 import type { LocationSegment } from '#lib/types/positions.ts';
 import type { ParsedThread } from '#lib/types/messages.ts';
 import type { Play } from '#lib/types/play.ts';
+import type { PhotoRow } from '#lib/types/photos.ts';
 import type { AnySourceParser, ArchiveContext, ImportEntry, RoutingResult } from './types';
 import { PEEK_LENGTH } from './types';
 import { appleHealthParser } from './appleHealth/parser';
+import { applePhotosParser } from './applePhotos/parser';
 import { arcParser } from './arc/parser';
 import { deezerXlsxParser } from './deezer/parser';
 import { garminFitParser } from './garmin/parser';
@@ -36,6 +38,7 @@ export const SOURCE_PARSERS: AnySourceParser[] = [
     spotifyJsonParser,
     deezerXlsxParser,
     lastfmJsonParser,
+    applePhotosParser,
 ];
 
 /** Only these are ever opened; everything else is an attachment. */
@@ -54,8 +57,10 @@ const READABLE = /\.(json|txt|gpx|tcx)$/i;
  * prefix, so peeking one decompresses it whole — and a Strava export is several
  * hundred track files, every one of which the parser then reads again. Apple
  * Health's `export.xml` is the extreme case: one file of hundreds of megabytes.
+ * Apple Photos' `Photos.sqlite` is another, and binary besides.
  */
-const NO_PEEK = /\.(fit|xlsx|gpx|tcx)$|\.(fit|gpx|tcx|json)\.gz$|^export\.xml$/i;
+const NO_PEEK =
+    /\.(fit|xlsx|gpx|tcx)$|\.(fit|gpx|tcx|json)\.gz$|^export\.xml$|^Photos\.sqlite(-wal)?$/i;
 
 export function buildArchiveContext(entries: ImportEntry[]): ArchiveContext {
     const paths = entries.map((e) => e.path.toLowerCase());
@@ -131,6 +136,8 @@ export interface DropResult {
     health: HealthReading[];
     /** Plays, from every music service in the drop. */
     plays: Play[];
+    /** Photos and videos, from every library in the drop. */
+    photos: PhotoRow[];
     /** Files that were readable but belonged to no known service. */
     unrecognisedFiles: number;
     /**
@@ -170,6 +177,7 @@ export async function readDrop(entries: ImportEntry[]): Promise<DropResult> {
         gait: [],
         health: [],
         plays: [],
+        photos: [],
         unrecognisedFiles: unmatched.length,
         failedParsers: [],
     };
@@ -190,6 +198,8 @@ export async function readDrop(entries: ImportEntry[]): Promise<DropResult> {
                 // Every music service lands in the same bucket, each row already
                 // carrying its own `source`.
                 appendAll(result.plays, await parser.parse(parserEntries, ctx));
+            } else if (parser.dataset === 'photos') {
+                appendAll(result.photos, await parser.parse(parserEntries, ctx));
             } else if (parser.dataset === 'monitoring') {
                 // The exports that yield several datasets at once — Garmin's
                 // tracks land in the same bucket as Google Timeline's.

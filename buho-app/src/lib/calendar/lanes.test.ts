@@ -12,6 +12,7 @@ const all = {
     activity: true,
     steps: true,
     health: true,
+    photos: true,
 };
 
 describe('layoutLanes', () => {
@@ -24,10 +25,11 @@ describe('layoutLanes', () => {
             ['listening-bars', 74, 56],
             ['messages-bars', 148, 56],
             ['activity-bars', 222, 44],
-            ['steps-bars', 284, 56],
-            ['health-zones', 358, 44],
+            ['photos-bars', 284, 44],
+            ['steps-bars', 346, 56],
+            ['health-zones', 420, 44],
         ]);
-        expect(height).toBe(402);
+        expect(height).toBe(464);
     });
 
     it('keeps a module that is not imported at full height and drops the ribbon with positions', () => {
@@ -41,11 +43,12 @@ describe('layoutLanes', () => {
             ['listening-bars', 'data', 56],
             ['messages-bars', 'data', 56],
             ['activity-bars', 'data', 44],
+            ['photos-bars', 'data', 44],
             ['steps-bars', 'missing', 56],
             ['health-zones', 'data', 44],
         ]);
         // As tall as with every module, the ribbon aside.
-        expect(height).toBe(390);
+        expect(height).toBe(452);
     });
 
     it('leaves out the city ribbon when no day has a city', () => {
@@ -100,6 +103,7 @@ describe('layoutYear', () => {
         activity: null,
         steps: null,
         health: null,
+        photos: null,
     };
 
     it('reads each lane from what it draws: bars, heart-rate bands, cities', () => {
@@ -122,6 +126,7 @@ describe('layoutYear', () => {
             ['listening-bars', 'data'],
             ['messages-bars', 'missing'],
             ['activity-bars', 'missing'],
+            ['photos-bars', 'empty'],
             ['steps-bars', 'missing'],
             ['health-zones', 'data'],
         ]);

@@ -27,7 +27,13 @@
 </script>
 
 <div class="feeds">
-    {#if only}
+    {#if only?.local}
+        <p>
+            Nothing to request:
+            <a href={resolve('/sources/[source]', { source: only.id })}>{only.label}</a> keeps its library
+            on your Mac.
+        </p>
+    {:else if only}
         <p>
             Request the export from
             <a href={resolve('/sources/[source]', { source: only.id })}>{only.label}</a>. It takes

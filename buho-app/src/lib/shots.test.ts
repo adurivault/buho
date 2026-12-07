@@ -6,6 +6,7 @@ import {
     CALENDAR_SHOTS,
     MAPPED_SHOTS,
     MODULE_SHOTS,
+    moduleShots,
     REPLAY_SHOTS,
     shotSrc,
     type Shot,
@@ -32,8 +33,9 @@ describe('the explorer captures', () => {
     /** Two of a kind would undo the point of showing two. */
     it('give every module a pair of different charts', () => {
         for (const module of DATA_MODULES) {
-            const { main, side } = MODULE_SHOTS[module.id];
-            expect(main.file).not.toBe(side.file);
+            const shots = moduleShots(module.id);
+            if (!shots) continue;
+            expect(shots.main.file).not.toBe(shots.side.file);
         }
     });
 

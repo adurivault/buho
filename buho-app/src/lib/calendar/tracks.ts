@@ -6,7 +6,7 @@
  * Pure (no DB, no DOM).
  */
 import { clock } from './dates';
-import type { ActivityEvent, ConversationMessages } from './timeline';
+import type { ActivityEvent, ConversationMessages, PhotoEvent } from './timeline';
 
 /** Events landing in the same minute, drawn as one tick. */
 export interface Tick {
@@ -161,6 +161,31 @@ export function serviceRows(
             events: list,
         })),
         entriesTip,
+        keep
+    );
+}
+
+const photosTip: TipOf = (minute, inMinute) =>
+    `${clock(minute)} · ${inMinute.length === 1 ? '1 photo' : `${inMinute.length} photos`} · ${whoOf(inMinute)}`;
+
+/** What a photo is filed under on the day's tracks: screenshots apart from the rest. */
+function photoGroup(event: PhotoEvent): string {
+    if (event.subtype === 'screenshot') return 'Screenshots';
+    return event.kind === 'video' ? 'Videos' : 'Photos';
+}
+
+/** The day's photos and videos, a row per kind, busiest first. */
+export function photoRows(events: PhotoEvent[], keep = ROWS_KEPT): TickRow[] {
+    const byGroup = new Map<string, Event[]>();
+    for (const event of events) {
+        const group = photoGroup(event);
+        const list = byGroup.get(group) ?? [];
+        list.push({ minute: event.minute, what: event.filename });
+        byGroup.set(group, list);
+    }
+    return foldRows(
+        [...byGroup.entries()].map(([label, list]) => ({ label, events: list })),
+        photosTip,
         keep
     );
 }

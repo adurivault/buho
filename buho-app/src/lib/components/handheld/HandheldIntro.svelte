@@ -4,7 +4,7 @@
     import Icon from '#lib/components/Icon.svelte';
     import Shot from '#lib/components/Shot.svelte';
     import { DATA_MODULES } from '#lib/data/modules.ts';
-    import { MODULE_SHOTS } from '#lib/shots.ts';
+    import { moduleShots } from '#lib/shots.ts';
     import type { CatalogSource } from '#lib/data/sources/catalog.ts';
     import { sourcesForPhone } from '#lib/onboarding/funnel.ts';
     import BigScreenNote from './BigScreenNote.svelte';
@@ -65,11 +65,13 @@
     </section>
 
     <ul class="tiles" aria-label="The explorers">
-        {#each DATA_MODULES as module (module.id)}
+        <!-- A tile is the module's explorer as the demo draws it, so a module
+             with no demo yet has none. -->
+        {#each DATA_MODULES.filter((m) => moduleShots(m.id)) as module (module.id)}
             <li>
                 <a class="tile" data-module={module.id} href={resolve(module.href)}>
                     <span class="picture">
-                        <Shot shot={MODULE_SHOTS[module.id].page} />
+                        <Shot shot={moduleShots(module.id)!.page} />
                     </span>
                     <span class="name">
                         <Icon name={module.icon} size={15} />

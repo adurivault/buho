@@ -38,6 +38,7 @@ export const SILENCE_IS_ZERO: Record<ModuleId, boolean> = {
     activity: true,
     steps: false,
     health: false,
+    photos: true,
 };
 
 const DAY_MS = 86_400_000;

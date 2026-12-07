@@ -10,6 +10,7 @@ const empty: YearData = {
     activity: null,
     steps: null,
     health: null,
+    photos: null,
 };
 
 describe('cityRanks', () => {

@@ -153,6 +153,7 @@ export async function runImport(
         health,
         threads,
         activity,
+        photos,
         unrecognisedFiles,
         failedParsers,
     } = await readDrop(entries);
@@ -164,14 +165,15 @@ export async function runImport(
         !positions.length &&
         !steps.length &&
         !threads.length &&
-        !activity.length
+        !activity.length &&
+        !photos.length
     ) {
         throw new ImportError(
             // A parser blew up on everything it claimed, so the drop was
             // recognised — reporting it as unreadable would send us looking at
             // the export instead of at the bug.
             failedParsers.length ? 'recognised-empty' : 'unrecognised',
-            `Nothing Buho reads in ${entries.length.toLocaleString()} file${entries.length > 1 ? 's' : ''}. Here's what it can read: Spotify's *extended* streaming history, a Deezer .xlsx, a Last.fm scrobbles .json, a Google Timeline export, Takeout's My Activity as JSON, Messenger or Instagram archives, WhatsApp .txt chats, a Garmin export, or an Apple Health export.`
+            `Nothing Buho reads in ${entries.length.toLocaleString()} file${entries.length > 1 ? 's' : ''}. Here's what it can read: Spotify's *extended* streaming history, a Deezer .xlsx, a Last.fm scrobbles .json, a Google Timeline export, Takeout's My Activity as JSON, Messenger or Instagram archives, WhatsApp .txt chats, a Garmin export, an Apple Health export, or an Apple Photos library.`
         );
     }
 
@@ -298,6 +300,22 @@ export async function runImport(
         await db.insertHealthReadings(health);
         report.modules.push({ module: 'health', rows: health.length, services: ['garmin'] });
         tally(rowsByService, 'garmin', health.length);
+    }
+
+    if (photos.length) {
+        hooks.progress({
+            status: 'importing',
+            message: `Importing ${photos.length.toLocaleString()} photos...`,
+            progress: 0.95,
+        });
+        await replaceSample('photos', hooks);
+        await db.insertPhotos(photos);
+        report.modules.push({
+            module: 'photos',
+            rows: photos.length,
+            services: servicesIn(photos, (photo) => photo.source),
+        });
+        tallyBy(rowsByService, photos, (photo) => photo.source);
     }
 
     if (report.modules.length === 0) {

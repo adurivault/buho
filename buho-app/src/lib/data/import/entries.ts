@@ -28,8 +28,12 @@ const READABLE = /\.(json|txt|gpx|tcx)$/i;
  * Apple Health's `export.xml` is text, but read as bytes all the same: it runs
  * to hundreds of megabytes, close to the longest string an engine will build,
  * and its parser decodes it a slice at a time instead.
+ *
+ * Apple Photos' `Photos.sqlite` is a database file, opened whole by SQLite,
+ * along with the write-ahead log Photos keeps beside it.
  */
-const BINARY = /\.(fit|xlsx)$|\.(fit|gpx|tcx|json)\.gz$|(^|\/)export\.xml$/i;
+const BINARY =
+    /\.(fit|xlsx)$|\.(fit|gpx|tcx|json)\.gz$|(^|\/)export\.xml$|(^|\/)Photos\.sqlite(-wal)?$/i;
 const ZIP = /\.zip$/i;
 
 const isOpenable = (name: string) => READABLE.test(name) || BINARY.test(name);
@@ -249,9 +253,43 @@ async function walkEntry(entry: FileSystemEntryLike, out: ImportEntry[]): Promis
     }
 
     if (entry.isDirectory) {
+        if (PHOTOS_LIBRARY.test(entry.name)) {
+            await walkPhotosLibrary(entry, out);
+            return;
+        }
         for (const child of await readAllChildren(entry)) {
             await walkEntry(child, out);
         }
+    }
+}
+
+/** An Apple Photos library: a folder the Finder shows as a single file. */
+const PHOTOS_LIBRARY = /\.photoslibrary$/i;
+
+/**
+ * Read only the database of a dropped Photos library.
+ *
+ * The library holds every original and every thumbnail as well, often tens of
+ * thousands of files — walking them all would take minutes and hit
+ * {@link MAX_ENTRIES} before reaching the one folder that matters. Everything
+ * Buho reads is in `database/`, so that is the only folder opened.
+ */
+async function walkPhotosLibrary(library: FileSystemEntryLike, out: ImportEntry[]): Promise<void> {
+    const before = out.length;
+    const database = (await readAllChildren(library)).find(
+        (child) => child.isDirectory && child.name === 'database'
+    );
+    for (const child of database ? await readAllChildren(database) : []) {
+        if (child.isFile && BINARY.test(child.name)) await walkEntry(child, out);
+    }
+    // Every library has a database. Finding none means the folder could not be
+    // listed, which is what macOS does to an app it has not let into Photos —
+    // a browser reading entries gets an error, swallowed by `readAllChildren`.
+    if (out.length === before) {
+        throw new ImportError(
+            'library-blocked',
+            `Buho couldn't open "${library.name}": macOS keeps a Photos library closed to other apps. In the Finder, right-click the library, choose Show Package Contents, open the database folder and drop Photos.sqlite here (with Photos.sqlite-wal, if it is there).`
+        );
     }
 }
 

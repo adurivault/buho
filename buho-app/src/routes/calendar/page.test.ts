@@ -41,6 +41,7 @@ const fixtures = vi.hoisted(() => {
         activity: null,
         steps: null,
         health: null,
+        photos: null,
     });
     const timeline = (date: string): DayTimeline => ({
         date,
@@ -50,6 +51,7 @@ const fixtures = vi.hoisted(() => {
         activity: null,
         steps: null,
         heartRate: null,
+        photos: null,
     });
     return { summaries, yearData, timeline };
 });

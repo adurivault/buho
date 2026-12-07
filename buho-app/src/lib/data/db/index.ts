@@ -14,3 +14,4 @@ export * from './gait';
 export * from './health';
 export * from './messages';
 export * from './activity';
+export * from './photos';

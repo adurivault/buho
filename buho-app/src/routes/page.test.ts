@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import LandingPage from './+page.svelte';
 import { CATALOG_SOURCES } from '#lib/data/sources/catalog.ts';
 import { DATA_MODULES } from '#lib/data/modules.ts';
-import { MODULE_SHOTS } from '#lib/shots.ts';
+import { moduleShots } from '#lib/shots.ts';
 import { funnelLabel } from '#lib/onboarding/funnel.ts';
 import { dataStore } from '#lib/stores/dataStore.svelte.ts';
 
@@ -85,13 +85,15 @@ describe('the intro', () => {
     });
 
     /** What an export becomes, before there is one: each module, as the demo draws it. */
-    test('shows the six modules, each opening its own page', () => {
+    test('shows every module the demo draws, each opening its own page', () => {
         render(LandingPage);
 
         for (const module of DATA_MODULES) {
+            const shots = moduleShots(module.id);
+            if (!shots) continue;
             const link = screen.getByRole('link', { name: module.label });
             expect(link.getAttribute('href')).toBe(`/${module.href}`);
-            const file = MODULE_SHOTS[module.id].page.file;
+            const file = shots.page.file;
             expect(link.querySelector(`img[src$="shots/${file}-light.webp"]`)).not.toBeNull();
         }
     });

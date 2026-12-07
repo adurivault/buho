@@ -140,6 +140,7 @@ const LIGHT_SOFT_ACCENTS: Record<ModuleId, string> = {
     activity: '#fceeda',
     steps: '#e7f5e2',
     health: '#ffeaf1',
+    photos: '#eceefe',
 };
 
 const LIGHT_FILLS: Record<ModuleId, string> = {
@@ -149,6 +150,7 @@ const LIGHT_FILLS: Record<ModuleId, string> = {
     activity: '#ebb353',
     steps: '#87c571',
     health: '#f28db4',
+    photos: '#9ca5f4',
 };
 
 const LIGHT_PEAKS: Record<ModuleId, string> = {
@@ -158,6 +160,7 @@ const LIGHT_PEAKS: Record<ModuleId, string> = {
     activity: '#b87501',
     steps: '#3f9015',
     health: '#c3457e',
+    photos: '#4a55c8',
 };
 
 /** `#rrggbb` to its channels, for WebGL layers that take numbers. */

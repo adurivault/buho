@@ -27,6 +27,11 @@ export type ImportFailure =
     | 'out-of-memory'
     /** A file claimed by a parser turned out not to be valid JSON. */
     | 'invalid-json'
+    /**
+     * A dropped Photos library whose database could not be opened — macOS
+     * keeps a library closed to apps it has not granted access to Photos.
+     */
+    | 'library-blocked'
     /** The store rejected the rows. */
     | 'db-error'
     /** Anything unclassified. Worth watching: a rise means a new failure mode. */
@@ -40,6 +45,7 @@ export const IMPORT_FAILURES: ImportFailure[] = [
     'zip-damaged',
     'out-of-memory',
     'invalid-json',
+    'library-blocked',
     'db-error',
     'unknown',
 ];

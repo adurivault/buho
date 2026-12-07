@@ -17,6 +17,7 @@ export const CALENDAR_ORDER: ModuleId[] = [
     'listening',
     'messages',
     'activity',
+    'photos',
     'steps',
     'health',
 ];
@@ -48,6 +49,8 @@ export function yearTotalText(module: ModuleId, total: number, measure: Measure)
             return plural(total, 'step');
         case 'health':
             return plural(total, 'day');
+        case 'photos':
+            return plural(total, 'photo');
     }
 }
 
@@ -84,6 +87,8 @@ export function dayFigureText(module: ModuleId, value: number, context: FigureCo
             return plural(value, 'step');
         case 'health':
             return plural(value, 'heartbeat');
+        case 'photos':
+            return plural(value, 'photo');
     }
 }
 
@@ -128,6 +133,10 @@ export function dayTrackText(
             const bpm = day.heartRate ? restingBpm(day.heartRate.quarters) : null;
             return bpm === null ? null : `${bpm} bpm at rest`;
         }
+        case 'photos': {
+            const taken = day.photos?.length ?? 0;
+            return taken > 0 ? count(taken) : null;
+        }
     }
 }
 
@@ -158,6 +167,8 @@ export function laneUnit(module: ModuleId, measure: Measure): string {
             return 'Steps a day';
         case 'health':
             return 'Heartbeats a day, the hours without the watch filled with the usual rate at that hour (grey); coloured by time in each heart-rate band';
+        case 'photos':
+            return 'Photos and videos taken a day';
     }
 }
 

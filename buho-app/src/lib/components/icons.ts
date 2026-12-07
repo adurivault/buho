@@ -21,6 +21,8 @@ export type IconName =
     | 'heartbeat'
     | 'garmin'
     | 'apple-health'
+    | 'image'
+    | 'flower'
     | 'strava'
     | 'calendar'
     | 'circle-play'

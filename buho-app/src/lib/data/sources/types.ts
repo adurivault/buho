@@ -4,6 +4,7 @@ import type { ActivityRow } from '#lib/types/googleActivity.ts';
 import type { LocationSegment } from '#lib/types/positions.ts';
 import type { Network, ParsedThreadDraft } from '#lib/types/messages.ts';
 import type { Play } from '#lib/types/play.ts';
+import type { PhotoRow } from '#lib/types/photos.ts';
 
 /**
  * One file the user handed over, wherever it came from — a zip entry, a file
@@ -61,7 +62,7 @@ export const PEEK_LENGTH = 2048;
  * one dropped folder can hold a Messenger archive next to a Google Takeout — but
  * storage is not: each dataset has its own table and its own columns.
  */
-export type Dataset = 'messages' | 'activity' | 'positions' | 'monitoring' | 'listening';
+export type Dataset = 'messages' | 'activity' | 'positions' | 'monitoring' | 'listening' | 'photos';
 
 /**
  * What a recorder worn or carried all day yields: a Garmin export, Apple Health.
@@ -86,6 +87,7 @@ export interface DatasetPayload {
     positions: LocationSegment[];
     monitoring: MonitoringPayload;
     listening: Play[];
+    photos: PhotoRow[];
 }
 
 export interface SourceParser<D extends Dataset = Dataset> {
@@ -119,7 +121,8 @@ export type AnySourceParser =
     | SourceParser<'activity'>
     | SourceParser<'positions'>
     | SourceParser<'monitoring'>
-    | SourceParser<'listening'>;
+    | SourceParser<'listening'>
+    | SourceParser<'photos'>;
 
 /** What a routing pass concluded, so the UI can report it. */
 export interface RoutingResult {

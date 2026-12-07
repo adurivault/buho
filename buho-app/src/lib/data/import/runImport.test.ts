@@ -13,6 +13,7 @@ const drop = vi.hoisted(() => ({
         gait: [] as unknown[],
         health: [] as unknown[],
         plays: [] as unknown[],
+        photos: [] as unknown[],
         unrecognisedFiles: 0,
         failedParsers: [] as string[],
     },
@@ -32,6 +33,7 @@ vi.mock('#lib/data/db/index.ts', () => ({
     insertLocationSegments: vi.fn(),
     insertStepPackets: vi.fn(),
     insertHealthReadings: vi.fn(),
+    insertPhotos: vi.fn(),
 }));
 
 import * as db from '#lib/data/db/index.ts';
@@ -70,6 +72,7 @@ beforeEach(() => {
         gait: [],
         health: [],
         plays: [],
+        photos: [],
         unrecognisedFiles: 0,
         failedParsers: [],
     };
@@ -125,6 +128,17 @@ describe('runImport', () => {
         ]);
         expect(rowsByService.get('spotify')).toBe(2);
         expect(rowsByService.get('garmin')).toBe(2);
+    });
+
+    it('stores a photo library on its own, as the photos module', async () => {
+        drop.result.photos = [{ source: 'apple-photos' }, { source: 'apple-photos' }];
+
+        const { h } = hooks();
+        const { report, rowsByService } = await runImport([entry('Photos.sqlite')], h);
+
+        expect(db.insertPhotos).toHaveBeenCalledWith(drop.result.photos);
+        expect(report.modules).toEqual([{ module: 'photos', rows: 2, services: ['apple-photos'] }]);
+        expect(rowsByService.get('apple-photos')).toBe(2);
     });
 
     it('drops a sample before real rows land in its table, and only that one', async () => {

@@ -118,6 +118,7 @@ export type PageKey =
     | 'activity'
     | 'steps'
     | 'health'
+    | 'photos'
     | 'calendar'
     | 'sources'
     | 'home'
@@ -130,6 +131,7 @@ const PAGES = new Set<string>([
     'activity',
     'steps',
     'health',
+    'photos',
     'calendar',
     'sources',
 ]);

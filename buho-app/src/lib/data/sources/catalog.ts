@@ -153,6 +153,13 @@ export interface CatalogSource {
     madeOnPhone?: boolean;
     /** The modules it feeds. */
     fills: ModuleId[];
+    /**
+     * For a source that is no export at all but an app's own files on disk —
+     * Apple Photos' library: what the welcome calls it where it would say "the
+     * export", and where it is found. Nothing is requested, so nothing is waited
+     * for.
+     */
+    local?: { name: string; where: string };
     link?: ExportLink;
     /** How to obtain it: the import dialog, onboarding and the source page all show it. */
     guide: SourceGuide;
@@ -648,6 +655,38 @@ export const CATALOG_SOURCES: CatalogSource[] = [
             },
             dropNote:
                 'If your watch also syncs to Garmin Connect, both exports contain the same activities. You can drop both. Buho counts each activity once.',
+        },
+    },
+    {
+        id: 'apple-photos',
+        label: 'Apple Photos',
+        metaDescription:
+            'Drop your Apple Photos library — no export to request — and chart every photo by day, person and score in your browser. Nothing leaves your device.',
+        icon: 'flower',
+        parserIds: ['apple-photos'],
+        request: 'Nothing to request: the library itself, on your Mac',
+        format: 'Photos Library.photoslibrary, in Pictures',
+        size: 'Only its database is read, a few hundred MB at most',
+        delay: 'Immediate',
+        wait: 'instant',
+        fills: ['photos'],
+        local: {
+            name: 'Photos Library',
+            where: 'From the Pictures folder on your Mac. Only its database is read, never the pictures.',
+        },
+        guide: {
+            intro: 'Photos has no export of what it knows about your pictures. Buho reads the library itself: the dates, places and people Photos recorded, and the scores it gave each picture. The pictures themselves are not opened.',
+            get: 'Find the library on your Mac',
+            steps: [
+                'Open the <strong>Pictures</strong> folder in the Finder.',
+                'Find <strong>Photos Library</strong>. The Finder shows it as a single file.',
+            ],
+            wait: {
+                title: 'Nothing to wait for',
+                body: 'The library is already on your disk. If Photos is set to keep originals in iCloud only, the database is still on the Mac, and that is all Buho reads.',
+            },
+            dropNote:
+                'Drag <strong>Photos Library</strong> onto Buho. If it is refused, macOS is keeping the library closed: right-click it, choose <strong>Show Package Contents</strong>, open <strong>database</strong> and drop <code>Photos.sqlite</code> instead.',
         },
     },
 ];

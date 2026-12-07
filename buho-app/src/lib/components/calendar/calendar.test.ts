@@ -15,6 +15,7 @@ const loaded = {
     activity: false,
     steps: false,
     health: false,
+    photos: false,
 };
 
 describe('YearPicker', () => {
@@ -58,7 +59,7 @@ describe('YearPicker', () => {
         render(YearPicker, { rows, selected: 2025, loaded, measure: 'plays', onPick: vi.fn() });
 
         const bars = screen.getByRole('button', { name: '2024' }).querySelectorAll('.bar');
-        expect(bars).toHaveLength(6);
+        expect(bars).toHaveLength(7);
         // Positions, first in the calendar's order, are not imported: a flat tick.
         expect(bars[0]).toHaveClass('empty');
         // Listening: half its best year, and only from March, so drawn faint.
@@ -139,6 +140,7 @@ describe('DayTracks', () => {
         activity: true,
         steps: true,
         health: true,
+        photos: true,
     };
 
     it('draws the day’s speed, and rows that share a name', () => {
@@ -158,6 +160,7 @@ describe('DayTracks', () => {
             ],
             steps: null,
             heartRate: null,
+            photos: null,
         };
 
         // Under `props`: a prop called `context` would otherwise be read as
@@ -190,6 +193,7 @@ describe('DayTracks on a day with nothing', () => {
             activity: [],
             steps: Array.from({ length: 96 }, () => null),
             heartRate: { quarters: Array.from({ length: 96 }, () => null), stops: [] },
+            photos: null,
         };
         const span = { first: '2024-01-01', last: '2025-12-31' };
 
@@ -203,6 +207,7 @@ describe('DayTracks on a day with nothing', () => {
                     activity: true,
                     steps: true,
                     health: true,
+                    photos: true,
                 },
                 coverage: { listening: span, messages: span, activity: span, steps: span },
                 context: { measure: 'minutes' },

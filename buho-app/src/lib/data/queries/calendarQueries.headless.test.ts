@@ -57,6 +57,7 @@ const ALL: LoadedModules = {
     activity: true,
     steps: true,
     health: true,
+    photos: true,
 };
 
 const only = (...modules: ModuleId[]): LoadedModules => ({
@@ -66,6 +67,7 @@ const only = (...modules: ModuleId[]): LoadedModules => ({
     activity: modules.includes('activity'),
     steps: modules.includes('steps'),
     health: modules.includes('health'),
+    photos: modules.includes('photos'),
 });
 
 const literal = (v: unknown) =>
@@ -461,6 +463,7 @@ describe('getYearData', () => {
             messages: null,
             activity: null,
             health: null,
+            photos: null,
         });
         expect(sent().every((sql) => sql.includes('FROM steps'))).toBe(true);
     });

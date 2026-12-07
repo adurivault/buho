@@ -18,6 +18,7 @@
     } from '#lib/calendar/timeline.ts';
     import {
         conversationRows,
+        photoRows,
         serviceRows,
         type Tick,
         type TickRow,
@@ -61,6 +62,7 @@
         activity: 14,
         steps: 14,
         health: 12,
+        photos: 14,
     };
 
     type Track =
@@ -164,15 +166,19 @@
                 if (day.listening?.plays.length)
                     list.push({ kind: 'plays', module, key: module, gap: gap(module) });
                 else none();
-            } else if (module === 'messages' || module === 'activity') {
+            } else if (module === 'messages' || module === 'activity' || module === 'photos') {
                 const rows =
                     module === 'messages'
                         ? conversationRows(day.messages ?? [])
-                        : serviceRows(day.activity ?? [], serviceLabel);
+                        : module === 'photos'
+                          ? photoRows(day.photos ?? [])
+                          : serviceRows(day.activity ?? [], serviceLabel);
                 const unit =
                     module === 'messages'
                         ? 'Each message, a row per conversation: sent in one colour, received in the other'
-                        : 'Each entry, a row per service';
+                        : module === 'photos'
+                          ? 'Each photo or video, a row per kind'
+                          : 'Each entry, a row per service';
                 // The heading is there on every day, so the name never moves;
                 // only the rows under it come and go.
                 list.push({

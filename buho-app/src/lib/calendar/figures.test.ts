@@ -75,6 +75,7 @@ describe('dayTrackText', () => {
         activity: [],
         steps: quarters({ 32: 1200, 33: 800 }),
         heartRate: { quarters: quarters({ 10: 52.6, 40: 120 }), stops: [] },
+        photos: null,
     };
 
     it('reads each figure off the day’s tracks, short under the track’s name', () => {

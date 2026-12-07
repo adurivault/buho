@@ -4,7 +4,7 @@
     import Welcome from '#lib/components/Welcome.svelte';
     import { sourcesFilling } from '#lib/data/sources/catalog.ts';
     import type { DataModule } from '#lib/data/modules.ts';
-    import { MODULE_SHOTS } from '#lib/shots.ts';
+    import { moduleShots } from '#lib/shots.ts';
 
     /**
      * What a module shows before it holds anything: its welcome.
@@ -47,13 +47,13 @@
      */
     const only = $derived(sources.length === 1 ? sources[0] : null);
 
-    const dropTitle = $derived(
-        only ? `Drop your ${only.label} export here` : 'Drop your export here'
-    );
-    const pickTitle = $derived(only ? `Pick your ${only.label} export` : 'Pick your export');
+    /** What the one source is called here: its export, or the library itself. */
+    const onlyName = $derived(only ? (only.local?.name ?? `${only.label} export`) : null);
+    const dropTitle = $derived(onlyName ? `Drop your ${onlyName} here` : 'Drop your export here');
+    const pickTitle = $derived(onlyName ? `Pick your ${onlyName}` : 'Pick your export');
     const hint = $derived(
         only
-            ? 'The .zip as it arrives, or the unzipped folder.'
+            ? (only.local?.where ?? 'The .zip as it arrives, or the unzipped folder.')
             : 'A .zip, a folder or loose files. Buho works out which export it is.'
     );
 
@@ -77,7 +77,7 @@
     rest={module.heading.rest}
     summary={module.blurb}
     questions={module.questions}
-    preview={MODULE_SHOTS[module.id]}
+    preview={moduleShots(module.id)}
     previewName="{module.label} explorer"
     demo={module.hasDemo ? { onLoad: loadSample, building } : undefined}
 >

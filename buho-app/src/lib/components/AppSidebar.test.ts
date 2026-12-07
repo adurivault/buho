@@ -80,6 +80,7 @@ describe('AppSidebar', () => {
             'From Google Takeout',
             'From Apple Health or Garmin Connect',
             'From Garmin Connect',
+            'From Apple Photos',
         ]);
     });
 

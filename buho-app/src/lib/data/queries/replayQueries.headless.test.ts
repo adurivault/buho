@@ -31,6 +31,7 @@ const loaded = (...modules: ModuleId[]): Record<ModuleId, boolean> => ({
     activity: modules.includes('activity'),
     steps: modules.includes('steps'),
     health: modules.includes('health'),
+    photos: modules.includes('photos'),
 });
 
 const literal = (v: unknown) =>

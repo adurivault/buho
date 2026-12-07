@@ -34,6 +34,7 @@ export const LANE_SCALES: Record<ModuleId, LaneScaleSpec> = {
     activity: { kind: 'cap', capAt: 0.98 },
     steps: { kind: 'cap', capAt: 0.99 },
     health: { kind: 'range', capAt: 0.98, floorAt: 0.02 },
+    photos: { kind: 'cap', capAt: 0.98 },
 };
 
 export interface LaneScale {

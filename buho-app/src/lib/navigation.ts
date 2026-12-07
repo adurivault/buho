@@ -130,6 +130,14 @@ const MODULE_PAGES: Record<ModuleId, NavPage[]> = {
             description: EXPLORE_DESCRIPTION,
         },
     ],
+    photos: [
+        {
+            label: 'Explore',
+            href: 'photos/explore',
+            icon: 'layout-dashboard',
+            description: EXPLORE_DESCRIPTION,
+        },
+    ],
 };
 
 /** A module's group, named and drawn as the module is everywhere else. */

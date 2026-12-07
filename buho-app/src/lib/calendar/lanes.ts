@@ -43,6 +43,7 @@ export const LANE_SPECS: LaneSpec[] = [
     { module: 'listening', kind: 'bars', height: 56, gap: 18 },
     { module: 'messages', kind: 'bars', height: 56, gap: 18 },
     { module: 'activity', kind: 'bars', height: 44, gap: 18 },
+    { module: 'photos', kind: 'bars', height: 44, gap: 18 },
     { module: 'steps', kind: 'bars', height: 56, gap: 18 },
     { module: 'health', kind: 'zones', height: 44, gap: 18 },
 ];

@@ -45,6 +45,8 @@ export interface YearData {
     /** Steps a day. */
     steps: DayValue[] | null;
     health: HealthZones | null;
+    /** Photos and videos taken a day. */
+    photos: DayValue[] | null;
 }
 
 /**
@@ -77,6 +79,7 @@ export function dailyFigures(data: YearData): Partial<Record<ModuleId, DayValue[
     if (data.messages) figures.messages = data.messages;
     if (data.activity) figures.activity = data.activity;
     if (data.steps) figures.steps = data.steps;
+    if (data.photos) figures.photos = data.photos;
     if (data.health) {
         figures.health = data.health.beats.map((day) => ({ date: day.date, value: day.beats }));
     }

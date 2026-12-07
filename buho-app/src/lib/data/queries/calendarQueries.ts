@@ -33,6 +33,7 @@ import {
     type ActivityEvent,
     type DayTimeline,
     type MessageTick,
+    type PhotoEvent,
     type PlaySpan,
     type PositionRow,
     type QuarterValue,
@@ -65,7 +66,14 @@ const QUARTER_SQL = 'CAST(FLOOR((hour(timestamp) * 60 + minute(timestamp)) / 15)
 // ---------------------------------------------------------------------------
 
 interface YearTotal {
-    from: 'plays' | 'positions' | 'messages' | 'google_activity' | 'steps' | 'health_readings';
+    from:
+        | 'plays'
+        | 'positions'
+        | 'messages'
+        | 'google_activity'
+        | 'steps'
+        | 'health_readings'
+        | 'photos';
     total: string;
     where?: string;
 }
@@ -89,6 +97,8 @@ function yearTotal(module: ModuleId, measure: Measure): YearTotal {
                 total: 'COUNT(DISTINCT date)',
                 where: `metric = '${HEART_RATE}'`,
             };
+        case 'photos':
+            return { from: 'photos', total: 'COUNT(*)' };
     }
 }
 
@@ -189,6 +199,7 @@ export async function getYearData(
         activity: null,
         steps: null,
         health: null,
+        photos: null,
     };
     if (!Number.isInteger(year) || year < 1000 || year > 9999) return data;
     const range = { startDate: `${year}-01-01`, endDate: `${year}-12-31` };
@@ -203,12 +214,13 @@ export async function getYearData(
     }
     if (loaded.steps) data.steps = await getDailyCounts('steps', 'SUM(steps)', range);
     if (loaded.health) data.health = await getHeartRateZones(range, options.heartRateStops);
+    if (loaded.photos) data.photos = await getDailyCounts('photos', 'COUNT(*)', range);
     return data;
 }
 
 /** One figure a day from one table, for the days in `range` that have rows. */
 async function getDailyCounts(
-    from: 'messages' | 'google_activity' | 'steps',
+    from: 'messages' | 'google_activity' | 'steps' | 'photos',
     figure: string,
     range: DateRange
 ): Promise<DayValue[]> {
@@ -345,6 +357,7 @@ const PER_QUARTER: Partial<
     activity: { from: 'google_activity', value: 'COUNT(*)' },
     steps: { from: 'steps', value: 'COALESCE(SUM(steps), 0)', least: WALKING_STEPS },
     health: { from: 'health_readings', value: 'AVG(value)', where: `metric = '${HEART_RATE}'` },
+    photos: { from: 'photos', value: 'COUNT(*)' },
 };
 
 /**
@@ -419,6 +432,7 @@ export async function getDayTimeline(
         listening: null,
         messages: null,
         activity: null,
+        photos: null,
         steps: null,
         heartRate: null,
     };
@@ -439,6 +453,9 @@ export async function getDayTimeline(
     }
     if (loaded.activity) {
         timeline.activity = await readDay<ActivityEvent>(ACTIVITY_SQL, date, toActivityEvent);
+    }
+    if (loaded.photos) {
+        timeline.photos = await readDay<PhotoEvent>(PHOTOS_SQL, date, toPhotoEvent);
     }
     if (loaded.steps) {
         timeline.steps = quarterSeries(await readDay<QuarterValue>(STEPS_SQL, date, toQuarter));
@@ -606,6 +623,22 @@ function toActivityEvent(row: Record<string, unknown>): ActivityEvent {
         service: String(row.service ?? ''),
         action: String(row.action ?? ''),
         label: String(row.label ?? ''),
+    };
+}
+
+const PHOTOS_SQL = `
+    SELECT ${MINUTE_OF_DAY_SQL} AS minute, kind, subtype, filename
+    FROM photos
+    WHERE date = CAST($1 AS DATE)
+    ORDER BY timestamp
+`;
+
+function toPhotoEvent(row: Record<string, unknown>): PhotoEvent {
+    return {
+        minute: num(row.minute),
+        kind: row.kind === 'video' ? 'video' : 'photo',
+        subtype: row.subtype == null ? null : String(row.subtype),
+        filename: String(row.filename ?? ''),
     };
 }
 

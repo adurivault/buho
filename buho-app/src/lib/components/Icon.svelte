@@ -4,8 +4,10 @@
     import Calendar from '@lucide/svelte/icons/calendar';
     import CirclePlay from '@lucide/svelte/icons/circle-play';
     import FoldedMap from '@lucide/svelte/icons/map';
+    import Flower from '@lucide/svelte/icons/flower';
     import Footprints from '@lucide/svelte/icons/footprints';
     import Heart from '@lucide/svelte/icons/heart';
+    import ImageIcon from '@lucide/svelte/icons/image';
     import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard';
     import ListMusic from '@lucide/svelte/icons/list-music';
     import Music from '@lucide/svelte/icons/music';
@@ -66,6 +68,13 @@
     <!-- Garmin's mark is a triangle; the footprints are the step data, which is
          only one of the two things its export carries. -->
     <Triangle {size} />
+{:else if name === 'image'}
+    <!-- The Photos dataset is a picture, whatever library it was kept in. -->
+    <ImageIcon {size} />
+{:else if name === 'flower'}
+    <!-- Apple Photos' mark is a flower of overlapping petals; the plain flower
+         reads as it at 18px without copying it. -->
+    <Flower {size} />
 {:else if name === 'apple-health'}
     <!-- Apple Health's mark is a heart. The Health *dataset* is a trace, so the
          two never share a glyph. -->

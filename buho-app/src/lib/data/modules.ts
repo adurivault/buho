@@ -13,7 +13,8 @@ import type { IconName } from '#lib/components/icons.ts';
  * What *feeds* each module is a separate question, answered in `catalog.ts`.
  */
 
-export type ModuleId = 'listening' | 'messages' | 'positions' | 'activity' | 'steps' | 'health';
+export type ModuleId =
+    'listening' | 'messages' | 'positions' | 'activity' | 'steps' | 'health' | 'photos';
 
 export interface DataModule {
     id: ModuleId;
@@ -181,6 +182,20 @@ export const DATA_MODULES: DataModule[] = [
         href: 'health/explore',
         section: '/health',
         hasDemo: true,
+    },
+    {
+        id: 'photos',
+        label: 'Photos',
+        blurb: 'Photos by day, person and score.',
+        heading: { subject: 'Photo', rest: 'library' },
+        questions: [
+            'Which months did you take the most photos?',
+            'Who appears in your photos the most?',
+        ],
+        table: 'photos',
+        icon: 'image',
+        href: 'photos/explore',
+        section: '/photos',
     },
 ];
 

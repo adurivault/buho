@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import JSZip from 'jszip';
-import { entriesFromZip, entriesFromFileList } from './entries';
+import { collectDrop, entriesFromZip, entriesFromFileList } from './entries';
 
 /**
  * A real File — JSZip needs an actual Blob — with `size` overridden, so a
@@ -151,5 +151,88 @@ describe('entriesFromZip — oversized archives', () => {
                 fakeZip('huge.zip', 3 * 1024 ** 3),
             ])
         ).rejects.toThrow(/too large/);
+    });
+});
+
+// --- A dropped Apple Photos library -----------------------------------------
+
+/** What `webkitGetAsEntry` hands back, enough of it for the walk. */
+interface FakeEntry {
+    isFile: boolean;
+    isDirectory: boolean;
+    name: string;
+    fullPath: string;
+    file?(cb: (file: File) => void): void;
+    createReader?(): { readEntries(cb: (batch: FakeEntry[]) => void, err: () => void): void };
+}
+
+/** A folder tree from `{ name: children | bytes }`; `null` children refuse to be listed. */
+function fakeTree(name: string, children: Record<string, unknown> | null, parent = ''): FakeEntry {
+    const fullPath = `${parent}/${name}`;
+    const listed = children
+        ? Object.entries(children).map(([child, value]) =>
+              value instanceof Uint8Array
+                  ? {
+                        isFile: true,
+                        isDirectory: false,
+                        name: child,
+                        fullPath: `${fullPath}/${child}`,
+                        file: (cb: (file: File) => void) =>
+                            cb(new File([value as unknown as BlobPart], child)),
+                    }
+                  : fakeTree(child, value as Record<string, unknown> | null, fullPath)
+          )
+        : null;
+    return {
+        isFile: false,
+        isDirectory: true,
+        name,
+        fullPath,
+        createReader: () => {
+            let done = false;
+            return {
+                readEntries: (cb, err) => {
+                    // macOS refusing the folder: the browser reports an error.
+                    if (!listed) return err();
+                    const batch = done ? [] : listed;
+                    done = true;
+                    cb(batch);
+                },
+            };
+        },
+    };
+}
+
+function dropOf(root: FakeEntry): DataTransfer {
+    return {
+        items: [{ kind: 'file', webkitGetAsEntry: () => root }],
+        files: [],
+    } as unknown as DataTransfer;
+}
+
+describe('collectDrop — an Apple Photos library', () => {
+    it('opens only the database, not the originals', async () => {
+        const library = fakeTree('Photos Library.photoslibrary', {
+            database: {
+                'Photos.sqlite': new Uint8Array([1]),
+                'Photos.sqlite-wal': new Uint8Array([2]),
+                'Photos.sqlite-shm': new Uint8Array([3]),
+            },
+            originals: { '0': { 'A.heic': new Uint8Array([4]) } },
+            resources: { 'derivatives.json': new Uint8Array([5]) },
+        });
+        const entries = await collectDrop(dropOf(library)).read();
+        expect(entries.map((entry) => [entry.path, entry.binary])).toEqual([
+            ['Photos Library.photoslibrary/database/Photos.sqlite', true],
+            ['Photos Library.photoslibrary/database/Photos.sqlite-wal', true],
+        ]);
+    });
+
+    it('says what to do when macOS keeps the library closed', async () => {
+        const read = collectDrop(dropOf(fakeTree('Photos Library.photoslibrary', null))).read();
+        await expect(read).rejects.toMatchObject({ code: 'library-blocked' });
+        await expect(
+            collectDrop(dropOf(fakeTree('Photos Library.photoslibrary', null))).read()
+        ).rejects.toThrow(/Show Package Contents/);
     });
 });

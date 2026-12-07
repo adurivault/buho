@@ -22,7 +22,8 @@
         rest?: string;
         summary: string;
         questions: string[];
-        preview: Preview;
+        /** None for a module the demo cannot draw yet: the summary stands alone. */
+        preview: Preview | null;
         /** What the preview's main chart is, for its alternative text. */
         previewName: string;
         /** The drop zone. */
@@ -87,9 +88,11 @@
         {/if}
     </div>
 
-    <div class="aside">
-        <WelcomePreview {preview} name={previewName} />
-    </div>
+    {#if preview}
+        <div class="aside">
+            <WelcomePreview {preview} name={previewName} />
+        </div>
+    {/if}
 </div>
 
 <style>

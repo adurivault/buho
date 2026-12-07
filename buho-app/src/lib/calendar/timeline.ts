@@ -318,6 +318,15 @@ export interface ActivityEvent {
     label: string;
 }
 
+/** One photo or video on the day's axis. */
+export interface PhotoEvent {
+    minute: number;
+    kind: 'photo' | 'video';
+    /** 'screenshot', 'panorama'… — see `PhotoSubtype`. */
+    subtype: string | null;
+    filename: string;
+}
+
 /** The selected day, track by track; null for a module that is not loaded. */
 export interface DayTimeline {
     /** 'YYYY-MM-DD' */
@@ -336,6 +345,7 @@ export interface DayTimeline {
     } | null;
     messages: ConversationMessages[] | null;
     activity: ActivityEvent[] | null;
+    photos: PhotoEvent[] | null;
     /**
      * Steps per quarter-hour. A packet counts in the quarter its window closed
      * in, which is where the steps explorer places it too.
