@@ -14,6 +14,10 @@
      * Kept under the lede rather than in front of it. A reader who arrived from
      * a search came to learn what the export holds; the page answers that first
      * and offers the file second.
+     *
+     * A module filled from files already on the disk (the Photos library) has
+     * nothing to request: the zone names what to drop and where it is, and the
+     * line under it points to the how-to instead.
      */
     interface Props {
         module: DataModule;
@@ -24,15 +28,23 @@
     let { module, onSample, sampling = false }: Props = $props();
 
     const sources = $derived(sourcesFilling(module.id));
+
+    /** The one source, when it is files on the disk rather than an export. */
+    const local = $derived(sources.length === 1 && sources[0].local ? sources[0] : null);
+    const dropTitle = $derived(
+        local?.local
+            ? `Drop your ${local.local.name} to draw them`
+            : 'Drop your export to draw them'
+    );
 </script>
 
 <div class="start">
     <p class="why">
-        The figures on this page are drawn from your own export, inside this tab. Nothing is
-        uploaded.
+        The figures on this page are drawn from your own {local ? 'library' : 'export'}, inside this
+        tab. Nothing is uploaded.
     </p>
 
-    <DropZone surface="module" title="Drop your export to draw them" />
+    <DropZone surface="module" title={dropTitle} hint={local?.local?.where} />
 
     <div class="ways">
         {#if onSample}
@@ -41,19 +53,28 @@
                 {sampling ? 'Building the sample…' : 'Use the sample instead'}
             </button>
         {/if}
-        <p class="request">
-            No export yet? Request it from
-            {#each sources as source, index (source.id)}{index === 0
-                    ? ' '
-                    : index === sources.length - 1
-                      ? ' or '
-                      : ', '}<a href={resolve('/sources/[source]', { source: source.id })}>
-                    {#if source.network}<NetworkIcon
-                            network={source.network}
-                            size={13}
-                        />{:else}<Icon name={source.icon} size={13} />{/if}{source.label}
-                </a>{/each}.
-        </p>
+        {#if local}
+            <p class="request">
+                Nothing to request: it is already on your Mac. Where to find it:
+                <a href={resolve('/sources/[source]', { source: local.id })}>
+                    <Icon name={local.icon} size={13} />{local.label}
+                </a>.
+            </p>
+        {:else}
+            <p class="request">
+                No export yet? Request it from
+                {#each sources as source, index (source.id)}{index === 0
+                        ? ' '
+                        : index === sources.length - 1
+                          ? ' or '
+                          : ', '}<a href={resolve('/sources/[source]', { source: source.id })}>
+                        {#if source.network}<NetworkIcon
+                                network={source.network}
+                                size={13}
+                            />{:else}<Icon name={source.icon} size={13} />{/if}{source.label}
+                    </a>{/each}.
+            </p>
+        {/if}
     </div>
 </div>
 

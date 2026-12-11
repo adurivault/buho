@@ -5,10 +5,11 @@
  * pages are prose — they answer "what is this" and "how do I get my export out
  * of Spotify", which are questions people type into search engines and,
  * increasingly, ask an assistant. So are the guides that have been rewritten to
- * read before any import (`/listening/guide`): what an export holds, field by
- * field, with the figures filling in once there is one. Every other route is an
- * application surface over data that only exists in the visitor's tab; with
- * nothing imported it has nothing to say to anybody, indexer included.
+ * read before any import (`/listening/guide`, `/photos/guide`): what an
+ * export or a library holds, field by field, with the figures filling in once
+ * there is one. Every other route is an application surface over data that
+ * only exists in the visitor's tab; with nothing imported it has nothing to say
+ * to anybody, indexer included.
  */
 
 /** The origin every canonical and card URL is built against. */

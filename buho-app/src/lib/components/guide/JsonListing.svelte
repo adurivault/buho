@@ -9,34 +9,48 @@
      * with its line however long the line is. Read down the left column alone
      * and it is valid JSON, brackets and commas included, to hold up against
      * the file on the reader's disk.
+     *
+     * A database row is printed the way `sqlite3 -line` prints one instead:
+     * `COLUMN = value`, the names padded to one width so the values line up,
+     * and a line without a key naming the table the columns under it are in.
      */
     interface Props {
         lines: RecordLine[];
         /** The listing's accessible name. */
         label: string;
+        /** How a line spells its key and value: a JSON member, or a column of a row. */
+        syntax?: 'json' | 'sqlite';
     }
 
-    let { lines, label }: Props = $props();
+    let { lines, label, syntax = 'json' }: Props = $props();
 
     /** Two spaces a level. */
     const indentOf = (line: RecordLine) => '  '.repeat(line.indent ?? 0);
+
+    /** The longest column name, which every other is padded to. */
+    const keyWidth = $derived(Math.max(0, ...lines.map((line) => line.key?.length ?? 0)));
+
+    const keyText = (key: string) => (syntax === 'sqlite' ? key.padEnd(keyWidth) : `"${key}"`);
+    const separator = $derived(syntax === 'sqlite' ? ' = ' : ': ');
 </script>
 
-<div class="listing" role="group" aria-label={label}>
-    {#each lines as line, index (index)}
-        <!-- The separator is an expression, not text: Svelte trims the
+<div class="frame">
+    <div class="listing" class:sqlite={syntax === 'sqlite'} role="group" aria-label={label}>
+        {#each lines as line, index (index)}
+            <!-- The separator is an expression, not text: Svelte trims the
              whitespace at the edges of a block, and the space would go. -->
-        <code class="code" class:muted={line.muted}>
-            {indentOf(line)}{#if line.key !== undefined}<span class="key">
-                    "{line.key}"
-                </span>{/if}{line.key !== undefined ? ': ' : ''}<span
-                class="value {line.tone ?? 'bracket'}"
-            >
-                {line.value}
-            </span>{line.comma ? ',' : ''}
-        </code>
-        <span class="note" class:muted={line.muted}>{line.note ?? ''}</span>
-    {/each}
+            <code class="code" class:muted={line.muted}>
+                {indentOf(line)}{#if line.key !== undefined}<span class="key">
+                        {keyText(line.key)}
+                    </span>{/if}{line.key !== undefined ? separator : ''}<span
+                    class="value {line.tone ?? 'bracket'}"
+                >
+                    {line.value}
+                </span>{line.comma && syntax === 'json' ? ',' : ''}
+            </code>
+            <span class="note" class:muted={line.muted}>{line.note ?? ''}</span>
+        {/each}
+    </div>
 </div>
 
 <style>
@@ -98,6 +112,32 @@
 
     .note.muted {
         font-style: italic;
+    }
+
+    /* The width the listing has, not the window's, decides where the notes go. */
+    .frame {
+        container-type: inline-size;
+    }
+
+    /* A row's column names are long: below this width its notes go under
+       their lines, as they do on a phone, rather than squeeze the code into
+       a scrollbar. */
+    @container (max-width: 52rem) {
+        .listing.sqlite {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .sqlite .note {
+            padding-left: 4ch;
+            margin-bottom: 0.2rem;
+            white-space: normal;
+            font-size: var(--text-label);
+            line-height: 1.4;
+        }
+
+        .sqlite .note:empty {
+            display: none;
+        }
     }
 
     /* On a phone the note goes under its line rather than beside it. */
