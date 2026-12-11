@@ -4,7 +4,7 @@ import type { ActivityRow } from '#lib/types/googleActivity.ts';
 import type { LocationSegment } from '#lib/types/positions.ts';
 import type { Network, ParsedThreadDraft } from '#lib/types/messages.ts';
 import type { Play } from '#lib/types/play.ts';
-import type { PhotoRow } from '#lib/types/photos.ts';
+import type { PhotoLibrary } from '#lib/types/photos.ts';
 
 /**
  * One file the user handed over, wherever it came from — a zip entry, a file
@@ -87,7 +87,7 @@ export interface DatasetPayload {
     positions: LocationSegment[];
     monitoring: MonitoringPayload;
     listening: Play[];
-    photos: PhotoRow[];
+    photos: PhotoLibrary;
 }
 
 export interface SourceParser<D extends Dataset = Dataset> {

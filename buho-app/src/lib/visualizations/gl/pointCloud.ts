@@ -173,6 +173,8 @@ export interface DrawOptions {
     yWindow: Domain;
     plot: PlotRect;
     pointSize: number;
+    /** The matched points' size, when it differs: they grow as they thin out. */
+    matchedPointSize?: number;
     dimColor: string;
     dimAlpha: number;
 }
@@ -333,6 +335,7 @@ export function createPointCloud(canvas: HTMLCanvasElement): PointCloud | null {
             gl.uniform1f(loc.onlyMatched, 0);
             gl.drawArrays(gl.POINTS, 0, count);
             gl.uniform1f(loc.onlyMatched, 1);
+            gl.uniform1f(loc.pointSize, options.matchedPointSize ?? options.pointSize);
             gl.drawArrays(gl.POINTS, 0, count);
         },
 

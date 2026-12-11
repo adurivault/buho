@@ -4,22 +4,26 @@
 // with its dedupe on (source, uuid), the people list as a VARCHAR[], and the
 // explorer's and the calendar's queries over what was stored.
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PhotoRow } from '#lib/types/photos.ts';
+import type { PhotoFace, PhotoRow } from '#lib/types/photos.ts';
 import {
     headlessQuery,
     openHeadlessDuckDB,
     type HeadlessConnection,
     type HeadlessDuckDB,
 } from './headless.testutil';
-import { PHOTOS_TABLE } from './photos';
+import { PHOTO_FACES_TABLE, PHOTOS_TABLE } from './photos';
 import { stageAndMerge } from './staging';
 import {
-    getPhotosByHourWeekday,
-    getPhotosPerMonth,
-    getPhotosSummary,
-    getScoreAvailability,
-    getScoreByMonth,
-    getTopPeople,
+    getFaceGuesses,
+    getGuessedAttributes,
+    getGuessesOverTime,
+    getLibraryFacts,
+    getPeople,
+    getPhotoBasePoints,
+    getPhotoDetail,
+    getPhotoTimeDomain,
+    getScoreCounts,
+    getScoreField,
 } from '../queries/photosQueries';
 import { getDayTimeline, getYearData, type LoadedModules } from '../queries/calendarQueries';
 
@@ -49,6 +53,7 @@ afterAll(() => {
 beforeEach(() => {
     conn.query('DROP TABLE IF EXISTS photos');
     conn.query(`CREATE TABLE photos (${PHOTOS_TABLE.schema})`);
+    conn.query('DROP TABLE IF EXISTS photo_faces');
 });
 
 const store = (rows: PhotoRow[]) =>
@@ -76,13 +81,53 @@ function photo(uuid: string, timestamp: string, extra: Partial<PhotoRow> = {}): 
         lat: null,
         lon: null,
         favorite: false,
-        hidden: false,
         selfie: false,
         portrait: false,
         burst: false,
+        burstFrames: null,
+        orientation: 1,
+        edited: false,
+        durationSeconds: null,
+        cameraMake: null,
+        cameraModel: null,
+        lens: null,
+        importedByApp: null,
+        importedByName: null,
+        importedBy: null,
+        views: null,
+        plays: null,
+        shares: null,
         faces: 0,
         people: [],
         scores: {},
+        ...extra,
+    };
+}
+
+const storeFaces = (faces: PhotoFace[]) => {
+    conn.query(`CREATE TABLE IF NOT EXISTS photo_faces (${PHOTO_FACES_TABLE.schema})`);
+    return stageAndMerge(
+        {
+            query: (sql) => conn.query(sql),
+            registerFileText: (name, text) => db.registerFileText(name, text),
+        },
+        PHOTO_FACES_TABLE,
+        faces
+    );
+};
+
+function face(uuid: string, asset: string, extra: Partial<PhotoFace> = {}): PhotoFace {
+    return {
+        source: 'apple-photos',
+        uuid,
+        asset,
+        personKey: null,
+        person: null,
+        keyFace: false,
+        centerX: 0.5,
+        centerY: 0.5,
+        size: 0.1,
+        attributes: {},
         ...extra,
     };
 }
@@ -113,69 +158,229 @@ describe('the explorer’s reads', () => {
             photo('A', '2024-01-05 10:15:00', {
                 people: ['Alex Example', 'Sam'],
                 faces: 2,
-                lat: 10.5,
-                lon: -30.25,
                 favorite: true,
+                cameraModel: 'iPhone 99',
+                importedByName: 'Camera',
                 scores: { overall: 0.2 },
             }),
-            photo('B', '2024-01-20 10:45:00', {
-                people: ['Alex Example'],
+            photo('B', '2024-01-20 10:45:00', { people: ['Alex Example'], faces: 1 }),
+            photo('C', '2024-03-02 22:30:00', { kind: 'video' }),
+            photo('D', '2024-03-03 09:00:00', { subtype: 'screenshot' }),
+        ]);
+    });
+
+    it('gives each photo a day, an hour and the values the pies split it by', async () => {
+        const points = await getPhotoBasePoints();
+        expect(points.map((p) => p.uuid)).toEqual(['A', 'B', 'C', 'D']);
+        expect(points[0]).toMatchObject({
+            x: Date.UTC(2024, 0, 5),
+            y: 10.25,
+            fKind: 'Photo',
+            fOrigin: 'Camera',
+            fCamera: 'iPhone 99',
+            // 2024-01-05 was a Friday.
+            dow: '5',
+            year: '2024',
+            people: ['Alex Example', 'Sam'],
+        });
+        // Every score, in order, NaN where Photos gave none.
+        expect(points[0].scores[0]).toBe(0.2);
+        expect(Number.isNaN(points[0].scores[1])).toBe(true);
+        expect(points[2]).toMatchObject({ fKind: 'Video', fOrigin: 'Unknown', people: [] });
+        expect(points[3].fKind).toBe('Screenshot');
+        expect(await getPhotoTimeDomain()).toEqual([Date.UTC(2024, 0, 5), Date.UTC(2024, 2, 3)]);
+    });
+
+    it('lists the people, named or met often enough, with Photos’ own face for each', async () => {
+        expect(await getPeople()).toEqual([]);
+        await storeFaces([
+            face('F1', 'A', { personKey: 'P-ALEX', person: 'Alex Example', size: 0.2 }),
+            face('F2', 'B', { personKey: 'P-ALEX', person: 'Alex Example', keyFace: true }),
+            face('F3', 'A', { personKey: 'P-SAM', person: 'Sam', size: 0.3 }),
+            // Grouped, never named: not listed.
+            face('F4', 'B', { personKey: 'P-NONAME' }),
+        ]);
+        expect(await getPeople()).toEqual([
+            {
+                personKey: 'P-ALEX',
+                name: 'Alex Example',
+                faces: 2,
+                face: { asset: 'B', centerX: 0.5, centerY: 0.5, size: 0.1 },
+            },
+            {
+                personKey: 'P-SAM',
+                name: 'Sam',
                 faces: 1,
-                scores: { overall: 0.6 },
+                face: { asset: 'A', centerX: 0.5, centerY: 0.5, size: 0.3 },
+            },
+        ]);
+        // Nobody named this one, and Photos saw them once: listed only below
+        // a lower bar.
+        expect((await getPeople(1)).map((p) => [p.personKey, p.name, p.faces])).toEqual([
+            ['P-ALEX', 'Alex Example', 2],
+            ['P-NONAME', null, 1],
+            ['P-SAM', 'Sam', 1],
+        ]);
+        // Each photo knows whose faces it holds, named or not.
+        const points = await getPhotoBasePoints();
+        expect(points.find((p) => p.uuid === 'A')?.personKeys.sort()).toEqual(['P-ALEX', 'P-SAM']);
+        expect(points.find((p) => p.uuid === 'B')?.personKeys.sort()).toEqual([
+            'P-ALEX',
+            'P-NONAME',
+        ]);
+        expect(points.find((p) => p.uuid === 'C')?.personKeys).toEqual([]);
+    });
+});
+
+describe('the scores page’s reads', () => {
+    beforeEach(async () => {
+        await store([
+            photo('LOW', '2024-01-01 10:00:00', { scores: { overall: 0.1, noise: -0.5 } }),
+            photo('MID', '2024-01-02 10:00:00', { scores: { overall: 0.5, noise: -0.1 } }),
+            photo('HIGH', '2024-01-03 10:00:00', { scores: { overall: 0.9 } }),
+            photo('NONE', '2024-01-04 10:00:00'),
+        ]);
+    });
+
+    it('counts the pictures each score was computed for, and leaves out the rest', async () => {
+        expect(await getScoreCounts()).toEqual({ overall: 3, noise: 2 });
+    });
+
+    it('gives the field every picture that has both scores', async () => {
+        expect(await getScoreField('overall', 'noise')).toEqual([
+            { uuid: 'LOW', taken: '2024-01-01 10:00:00', x: 0.1, y: -0.5 },
+            { uuid: 'MID', taken: '2024-01-02 10:00:00', x: 0.5, y: -0.1 },
+        ]);
+    });
+
+    it('says where a picture stands on each score it has', async () => {
+        const detail = await getPhotoDetail('MID');
+        expect(detail).toMatchObject({ uuid: 'MID', kind: 'Photo', origin: 'Unknown' });
+        expect(detail!.scores).toEqual({ overall: 0.5, noise: -0.1 });
+        // One of three scored below it on overall, one of two on noise.
+        expect(detail!.below.overall).toBeCloseTo(1 / 3);
+        expect(detail!.below.noise).toBeCloseTo(1 / 2);
+        expect(await getPhotoDetail('NOT-THERE')).toBeNull();
+    });
+
+    it('refuses a score it does not know', async () => {
+        await expect(getScoreField('drop table' as never, 'overall')).rejects.toThrow(
+            /Unknown score/
+        );
+    });
+});
+
+describe('the guide’s reads', () => {
+    beforeEach(async () => {
+        await store([
+            photo('A', '2019-05-01 10:00:00', { cameraModel: 'iPhone 7', favorite: true }),
+            photo('B', '2019-06-01 10:00:00', {
+                cameraModel: 'iPhone 7',
+                burst: true,
+                burstFrames: 9,
             }),
-            // A month with nothing between them.
-            photo('C', '2024-03-02 22:00:00', { kind: 'video' }),
-            photo('D', '2024-03-03 09:00:00', { subtype: 'screenshot', selfie: true }),
+            photo('C', '2022-02-01 10:00:00', {
+                cameraModel: 'iPhone 99',
+                importedByName: 'Camera',
+            }),
+            photo('D', '2022-02-02 10:00:00', {
+                subtype: 'screenshot',
+                importedByName: 'Screenshot',
+                edited: true,
+            }),
+        ]);
+        await storeFaces([
+            face('F1', 'A', {
+                personKey: 'P-ALEX',
+                person: 'Alex Example',
+                attributes: { age: 3, gender: 1 },
+            }),
+            face('F2', 'C', {
+                personKey: 'P-ALEX',
+                person: 'Alex Example',
+                attributes: { age: 4, gender: 1 },
+            }),
+            face('F3', 'B', {
+                personKey: 'P-ALEX',
+                person: 'Alex Example',
+                attributes: { age: 4, gender: 2 },
+            }),
+            face('F4', 'C', { personKey: 'P-SAM', person: 'Sam', attributes: { gender: 2 } }),
         ]);
     });
 
     it('sums the library up', async () => {
-        expect(await getPhotosSummary()).toEqual({
-            total: 4,
-            videos: 1,
-            firstDay: '2024-01-05',
-            lastDay: '2024-03-03',
-            located: 1,
-            favorites: 1,
-            withPeople: 2,
+        expect(await getLibraryFacts()).toMatchObject({
+            photos: 4,
+            videos: 0,
             screenshots: 1,
-            selfies: 1,
+            favorites: 1,
+            edited: 1,
+            bursts: 1,
+            burstFrames: 9,
+            firstDay: '2019-05-01',
+            lastDay: '2022-02-02',
+            withViews: 0,
         });
     });
 
-    it('counts every month, the empty ones included', async () => {
-        expect(await getPhotosPerMonth()).toEqual([
-            { month: '2024-01', photos: 2, videos: 0 },
-            { month: '2024-02', photos: 0, videos: 0 },
-            { month: '2024-03', photos: 1, videos: 1 },
+    it('names who added each picture, from the app, the shot or Photos’ code', async () => {
+        conn.query('DELETE FROM photos');
+        await store([
+            photo('APP', '2024-01-01 10:00:00', {
+                importedByApp: 'com.apple.springboard',
+                importedByName: 'SpringBoard',
+            }),
+            photo('NAMED', '2024-01-02 10:00:00', {
+                importedByApp: 'com.example.notes',
+                importedByName: 'Notes Example',
+            }),
+            photo('SHOT', '2018-01-01 10:00:00', { subtype: 'screenshot', importedBy: 8 }),
+            photo('CAM', '2018-01-02 10:00:00', { importedBy: 2 }),
+            photo('OTHER', '2018-01-03 10:00:00', { importedBy: 3 }),
+            photo('NONE', '2018-01-04 10:00:00', { importedBy: 5 }),
         ]);
+        const origins = Object.fromEntries(
+            (await getPhotoBasePoints()).map((p) => [p.uuid, p.fOrigin])
+        );
+        expect(origins).toEqual({
+            APP: 'Screenshot',
+            NAMED: 'Notes Example',
+            SHOT: 'Screenshot',
+            CAM: 'Camera',
+            OTHER: 'Another app',
+            NONE: 'Unknown',
+        });
     });
 
-    it('places photos in the week by their own clock', async () => {
-        const cells = await getPhotosByHourWeekday();
-        // 2024-01-05 was a Friday.
-        expect(cells).toContainEqual({ weekday: 4, hour: 10, count: 1 });
-        expect(cells.reduce((sum, cell) => sum + cell.count, 0)).toBe(4);
-    });
-
-    it('ranks the people named', async () => {
-        expect(await getTopPeople()).toEqual([
-            { name: 'Alex Example', photos: 2, firstDay: '2024-01-05', lastDay: '2024-01-20' },
-            { name: 'Sam', photos: 1, firstDay: '2024-01-05', lastDay: '2024-01-05' },
+    it('keeps how often each picture was opened', async () => {
+        conn.query('DELETE FROM photos');
+        await store([
+            photo('ONCE', '2024-01-01 10:00:00', { views: 1 }),
+            photo('OFTEN', '2024-01-02 10:00:00', { views: 61 }),
+            photo('UNCOUNTED', '2024-01-03 10:00:00', { views: null }),
         ]);
+        const views = Object.fromEntries(
+            (await getPhotoBasePoints()).map((p) => [p.uuid, p.views])
+        );
+        expect(views.ONCE).toBe(1);
+        expect(views.OFTEN).toBe(61);
+        expect(Number.isNaN(views.UNCOUNTED)).toBe(true);
     });
 
-    it('offers only the scores the library carries, month by month', async () => {
-        expect(await getScoreAvailability()).toEqual([
-            { id: 'overall', label: 'Overall', scored: 2 },
+    it('tallies Photos’ guesses per person, and follows one person’s over time', async () => {
+        expect(await getGuessedAttributes()).toEqual(['age', 'gender']);
+        const gender = await getFaceGuesses('gender');
+        expect(gender.map((g) => [g.name, g.faces, Object.fromEntries(g.codes)])).toEqual([
+            ['Alex Example', 3, { '1': 2, '2': 1 }],
+            ['Sam', 1, { '2': 1 }],
         ]);
-        const [january] = await getScoreByMonth('overall');
-        expect(january).toMatchObject({ month: '2024-01', scored: 2 });
-        expect(january.median).toBeCloseTo(0.4);
-    });
-
-    it('refuses a score it does not know', async () => {
-        await expect(getScoreByMonth('drop table' as never)).rejects.toThrow(/Unknown score/);
+        const spot = (asset: string) => ({ asset, centerX: 0.5, centerY: 0.5, size: 0.1 });
+        expect(await getGuessesOverTime('P-ALEX', 'age')).toEqual([
+            { date: '2019-05-01', code: 3, asset: 'A', face: spot('A') },
+            { date: '2019-06-01', code: 4, asset: 'B', face: spot('B') },
+            { date: '2022-02-01', code: 4, asset: 'C', face: spot('C') },
+        ]);
     });
 });
 
@@ -209,8 +414,8 @@ describe('the calendar’s reads', () => {
     it('puts each photo of the day at its minute', async () => {
         const day = await getDayTimeline('2024-01-05', loaded);
         expect(day.photos).toEqual([
-            { minute: 615, kind: 'photo', subtype: null, filename: 'A.HEIC' },
-            { minute: 1110, kind: 'video', subtype: null, filename: 'B.HEIC' },
+            { minute: 615, kind: 'photo', subtype: null, filename: 'A.HEIC', uuid: 'A' },
+            { minute: 1110, kind: 'video', subtype: null, filename: 'B.HEIC', uuid: 'B' },
         ]);
     });
 });

@@ -24,6 +24,7 @@
         nearestMatched,
         pointPasses as buildPointPasses,
         resolveTimeDomain,
+        sparseSizing,
         timeAxisTicks,
         type BarWeighting,
         type PointPass,
@@ -70,6 +71,12 @@
         // Tooltip content for the hovered point, derived from its metadata.
         // When omitted, no tooltip is shown.
         formatTooltip?: (metadata: Record<string, unknown>) => TooltipInfo;
+        // A picture on top of the tooltip, from the hovered point's metadata —
+        // the photos explorer shows the photo itself. Rendered by the caller.
+        tooltipPreview?: Snippet<[Record<string, unknown>]>;
+        // Told which point is hovered (its metadata), or null when none: the
+        // photos explorer marks the hovered photo on its other charts.
+        onHover?: (metadata: Record<string, unknown> | null) => void;
         // ⌘/Ctrl+click handler. Receives the clicked point's metadata; returns
         // true if it handled the click (the chart then prevents default).
         onPointClick?: (metadata: Record<string, unknown>, event: MouseEvent) => boolean;
@@ -93,6 +100,8 @@
         matchedColor = '#9658c6',
         barValue = () => 1,
         formatTooltip,
+        tooltipPreview,
+        onHover,
         onPointClick,
         legend,
     }: Props = $props();
@@ -256,6 +265,10 @@
         meta: null as Record<string, unknown> | null,
     });
 
+    $effect(() => {
+        onHover?.(tooltip.visible ? tooltip.meta : null);
+    });
+
     const tooltipInfo = $derived(
         tooltip.visible && tooltip.meta && formatTooltip ? formatTooltip(tooltip.meta) : null
     );
@@ -363,6 +376,23 @@
 
     const quadtree = $derived(buildQuadtree(scaledData));
 
+    /**
+     * The matched points' size and the pointer's reach, from how many of them
+     * are left in view: a filter that leaves a few dozen would otherwise draw
+     * them at the dense cloud's grain, too small to see or to hover.
+     */
+    const sizing = $derived.by(() => {
+        void matchVersion;
+        const [x0, x1] = xRange;
+        const [y0, y1] = yRange;
+        let visible = 0;
+        for (const point of scaledData) {
+            if (!point.original.matched) continue;
+            if (point.x >= x0 && point.x <= x1 && point.y >= y0 && point.y <= y1) visible += 1;
+        }
+        return sparseSizing(visible, (x1 - x0) * (y1 - y0), POINT_SIZE);
+    });
+
     const segCount = $derived(colorActive ? colorCategories.length : 0);
 
     /** How both satellite bar charts weigh and split the matched points. */
@@ -437,6 +467,7 @@
                 yWindow: viewYDomain,
                 plot: [xRange[0], xRange[1], yRange[0], yRange[1]],
                 pointSize: POINT_SIZE * dpr,
+                matchedPointSize: sizing.pointSize * dpr,
                 dimColor: panelColors.dim,
                 dimAlpha: UNMATCHED_POINT_ALPHA,
             });
@@ -751,13 +782,17 @@
 
     function hideTooltip() {
         tooltip.visible = false;
+        hoverAt = null;
     }
+
+    /** The point the tooltip is about, ringed: with a wide reach it may not be under the pointer. */
+    let hoverAt = $state<{ x: number; y: number } | null>(null);
 
     const HIT_RADIUS = 12;
 
     /** Nearest matching point within `HIT_RADIUS` (see `nearestMatched`). */
     function findMatchedPoint(mx: number, my: number): ScaledPoint | null {
-        return nearestMatched(quadtree, mx, my, HIT_RADIUS);
+        return nearestMatched(quadtree, mx, my, Math.max(HIT_RADIUS, sizing.hitRadius));
     }
 
     function onMouseMove(event: MouseEvent) {
@@ -773,7 +808,7 @@
         let tx = mx + 12;
         let ty = my + 12;
         const tooltipApproxWidth = 260;
-        const tooltipApproxHeight = 70;
+        const tooltipApproxHeight = tooltipPreview ? 250 : 70;
 
         if (tx + tooltipApproxWidth > panel.mainWidth) {
             tx = mx - tooltipApproxWidth - 12;
@@ -788,6 +823,7 @@
             y: Math.max(0, ty),
             meta: hit.original.metadata,
         };
+        hoverAt = { x: hit.x, y: hit.y };
     }
 
     /** ⌘/Ctrl+click on a point: delegated to the caller (e.g. open on Spotify). */
@@ -1095,12 +1131,22 @@
             {#if legend}
                 <div class="plot-legend">{@render legend()}</div>
             {/if}
+            {#if tooltipInfo && hoverAt}
+                <span
+                    class="hover-ring"
+                    data-export-hide
+                    style={`left:${hoverAt.x}px; top:${hoverAt.y}px; width:${Math.max(10, sizing.pointSize + 8)}px; height:${Math.max(10, sizing.pointSize + 8)}px;`}
+                ></span>
+            {/if}
             {#if tooltipInfo}
                 <div
                     class="chart-tooltip"
                     data-export-hide
                     style={`left:${tooltip.x}px; top:${tooltip.y}px;`}
                 >
+                    {#if tooltipPreview && tooltip.meta}
+                        <div class="tooltip-preview">{@render tooltipPreview(tooltip.meta)}</div>
+                    {/if}
                     {#if tooltipInfo.title}
                         <strong>{tooltipInfo.title}</strong>
                     {/if}
@@ -1257,5 +1303,21 @@
     .reset-btn:hover {
         border-color: var(--module-accent);
         color: var(--module-accent);
+    }
+
+    .hover-ring {
+        position: absolute;
+        border: 2px solid hsl(var(--foreground));
+        border-radius: 999px;
+        transform: translate(-50%, -50%);
+        pointer-events: none;
+    }
+
+    .tooltip-preview {
+        width: 236px;
+        aspect-ratio: 4 / 3;
+        margin-bottom: 4px;
+        border-radius: 4px;
+        overflow: hidden;
     }
 </style>

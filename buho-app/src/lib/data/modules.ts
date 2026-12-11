@@ -189,8 +189,8 @@ export const DATA_MODULES: DataModule[] = [
         blurb: 'Photos by day, person and score.',
         heading: { subject: 'Photo', rest: 'library' },
         questions: [
-            'Which months did you take the most photos?',
-            'Who appears in your photos the most?',
+            'Which of your photos does Apple rank best?',
+            'Who appears in your photos, and with whom?',
         ],
         table: 'photos',
         icon: 'image',

@@ -1,3 +1,4 @@
+import { forgetLibraries } from '#lib/data/sources/applePhotos/previews.ts';
 import { entriesFromFileList } from '#lib/data/import/entries.ts';
 import {
     runImport,
@@ -22,6 +23,7 @@ import { listeningFilterStore } from '#lib/stores/listeningFilterStore.svelte.ts
 import { listeningMeasure } from '#lib/stores/listeningMeasure.svelte.ts';
 import type { ExplorerFiltersStore } from '#lib/stores/explorerFilters.svelte.ts';
 import { listeningExplorerFilters } from '#lib/stores/listeningExplorerFilters.svelte.ts';
+import { photosExplorerFilters } from '#lib/stores/photosExplorerFilters.svelte.ts';
 import { messagesExplorerFilters } from '#lib/stores/messagesExplorerFilters.svelte.ts';
 import { positionsExplorerFilters } from '#lib/stores/positionsExplorerFilters.svelte.ts';
 import { activityExplorerFilters } from '#lib/stores/activityExplorerFilters.svelte.ts';
@@ -67,6 +69,7 @@ const EXPLORER_FILTERS: Partial<Record<ModuleId, ExplorerFiltersStore>> = {
     positions: positionsExplorerFilters,
     activity: activityExplorerFilters,
     steps: stepsExplorerFilters,
+    photos: photosExplorerFilters,
 };
 
 export interface LoadingState {
@@ -247,6 +250,7 @@ class DataStore {
         this.daysVersion = 0;
         this.importGeneration += 1;
         listeningMeasure.reset();
+        forgetLibraries();
     }
 
     /**
@@ -433,6 +437,8 @@ class DataStore {
         try {
             await db.initDuckDB();
             const touched = await removeSourceRows(id);
+            // The pictures go with the rows they belong to.
+            if (touched.includes('photos')) forgetLibraries();
 
             if (touched.includes('positions')) {
                 // Derived from the segments, so meaningless the moment some go.

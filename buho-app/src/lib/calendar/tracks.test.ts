@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { conversationRows, serviceRows } from './tracks';
-import type { ConversationMessages } from './timeline';
+import { conversationRows, photoRows, PREVIEWED_PHOTOS, serviceRows } from './tracks';
+import type { ConversationMessages, PhotoEvent } from './timeline';
 
 /** A conversation where every message is received, unless `sent` says which were yours. */
 const talk = (
@@ -101,5 +101,36 @@ describe('serviceRows', () => {
             ['YouTube', 1],
         ]);
         expect(rows[0].ticks[0].tip).toBe('07:30 · 1 entry · Searched weather tomorrow');
+    });
+});
+
+describe('photoRows', () => {
+    const photo = (minute: number, uuid: string, extra: Partial<PhotoEvent> = {}): PhotoEvent => ({
+        minute,
+        kind: 'photo',
+        subtype: null,
+        filename: `${uuid}.HEIC`,
+        uuid,
+        ...extra,
+    });
+
+    it('files screenshots and videos apart, and previews a few photos of each minute', () => {
+        const rows = photoRows([
+            photo(600, 'A'),
+            photo(600.5, 'B'),
+            photo(600.7, 'C'),
+            photo(600.9, 'D'),
+            photo(700, 'S', { subtype: 'screenshot' }),
+            photo(800, 'V', { kind: 'video' }),
+        ]);
+        expect(rows.map((row) => [row.label, row.count])).toEqual([
+            ['Photos', 4],
+            ['Screenshots', 1],
+            ['Videos', 1],
+        ]);
+        const [tick] = rows[0].ticks;
+        expect(tick).toMatchObject({ minute: 600, count: 4 });
+        expect(tick.photos).toEqual(['A', 'B', 'C'].slice(0, PREVIEWED_PHOTOS));
+        expect(rows[1].ticks[0].photos).toEqual(['S']);
     });
 });

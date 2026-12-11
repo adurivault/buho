@@ -351,3 +351,26 @@ export function barPop(progress: number, threshold: number, span: number): numbe
     if (phase < 0 || phase > 1) return 0;
     return Math.sin(Math.PI * phase);
 }
+
+/**
+ * How big the matched points are drawn and how far the pointer reaches for
+ * one, from how many of them are left in view.
+ *
+ * A dense cloud wants the finest grain (`base`), a filtered one with a few
+ * dozen points left would vanish at that size and be a chore to hover. So
+ * both follow the average spacing between the visible points: the dots grow
+ * to `maxSize` as they thin out, and the reach to `maxReach`, never below
+ * the dense values.
+ */
+export function sparseSizing(
+    visible: number,
+    plotArea: number,
+    base: number,
+    { minReach = 12, maxSize = 5, maxReach = 48 } = {}
+): { pointSize: number; hitRadius: number } {
+    const spacing = Math.sqrt(Math.max(1, plotArea) / Math.max(1, visible));
+    return {
+        pointSize: Math.min(maxSize, Math.max(base, spacing / 12)),
+        hitRadius: Math.min(maxReach, Math.max(minReach, spacing * 0.8)),
+    };
+}

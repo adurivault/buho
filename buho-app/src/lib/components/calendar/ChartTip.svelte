@@ -5,6 +5,8 @@
      * chart so it never runs off its edge. A text of several lines — the start
      * of each message of a minute — is shown one line under the other.
      */
+    import type { Snippet } from 'svelte';
+
     interface Props {
         /** Pointer position, relative to the positioned parent — or to the window when `fixed`. */
         x: number;
@@ -14,9 +16,11 @@
         text: string;
         /** For a chart in a scrolling box, which would clip a tooltip placed inside it. */
         fixed?: boolean;
+        /** Shown above the text: the previews of the photos a mark stands for. */
+        media?: Snippet;
     }
 
-    let { x, y, width, text, fixed = false }: Props = $props();
+    let { x, y, width, text, fixed = false, media }: Props = $props();
 
     const flip = $derived(x > width * 0.6);
     /** One line per line of `text`: a message tooltip quotes several. */
@@ -32,6 +36,9 @@
     style:top="{y}px"
     role="tooltip"
 >
+    {#if media}
+        <div class="media">{@render media()}</div>
+    {/if}
     {#each lines as line, i (i)}
         <span class="line">{line}</span>
     {/each}
@@ -58,6 +65,10 @@
 
     .line {
         display: block;
+    }
+
+    .media {
+        margin-bottom: 0.3rem;
     }
 
     /* The first line says when and who; the quotes follow it. */

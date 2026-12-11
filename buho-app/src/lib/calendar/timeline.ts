@@ -325,6 +325,8 @@ export interface PhotoEvent {
     /** 'screenshot', 'panorama'… — see `PhotoSubtype`. */
     subtype: string | null;
     filename: string;
+    /** The library's id for it, to show its preview. */
+    uuid: string;
 }
 
 /** The selected day, track by track; null for a module that is not loaded. */

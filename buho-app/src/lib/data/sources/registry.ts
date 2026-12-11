@@ -4,7 +4,7 @@ import type { ActivityRow } from '#lib/types/googleActivity.ts';
 import type { LocationSegment } from '#lib/types/positions.ts';
 import type { ParsedThread } from '#lib/types/messages.ts';
 import type { Play } from '#lib/types/play.ts';
-import type { PhotoRow } from '#lib/types/photos.ts';
+import type { PhotoFace, PhotoRow } from '#lib/types/photos.ts';
 import type { AnySourceParser, ArchiveContext, ImportEntry, RoutingResult } from './types';
 import { PEEK_LENGTH } from './types';
 import { appleHealthParser } from './appleHealth/parser';
@@ -138,6 +138,8 @@ export interface DropResult {
     plays: Play[];
     /** Photos and videos, from every library in the drop. */
     photos: PhotoRow[];
+    /** The people's faces in those photos, with what Photos guessed about each. */
+    photoFaces: PhotoFace[];
     /** Files that were readable but belonged to no known service. */
     unrecognisedFiles: number;
     /**
@@ -178,6 +180,7 @@ export async function readDrop(entries: ImportEntry[]): Promise<DropResult> {
         health: [],
         plays: [],
         photos: [],
+        photoFaces: [],
         unrecognisedFiles: unmatched.length,
         failedParsers: [],
     };
@@ -199,7 +202,9 @@ export async function readDrop(entries: ImportEntry[]): Promise<DropResult> {
                 // carrying its own `source`.
                 appendAll(result.plays, await parser.parse(parserEntries, ctx));
             } else if (parser.dataset === 'photos') {
-                appendAll(result.photos, await parser.parse(parserEntries, ctx));
+                const { photos, faces } = await parser.parse(parserEntries, ctx);
+                appendAll(result.photos, photos);
+                appendAll(result.photoFaces, faces);
             } else if (parser.dataset === 'monitoring') {
                 // The exports that yield several datasets at once — Garmin's
                 // tracks land in the same bucket as Google Timeline's.

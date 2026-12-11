@@ -137,6 +137,18 @@ const MODULE_PAGES: Record<ModuleId, NavPage[]> = {
             icon: 'layout-dashboard',
             description: EXPLORE_DESCRIPTION,
         },
+        {
+            label: 'Scores',
+            href: 'photos/scores',
+            icon: 'trophy',
+            description: 'How Photos scored each picture, and the ones it ranks first',
+        },
+        {
+            label: 'Guide',
+            href: 'photos/guide',
+            icon: 'book-open',
+            description: 'What the library knows that Photos never shows',
+        },
     ],
 };
 

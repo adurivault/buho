@@ -1,6 +1,8 @@
 import JSZip from 'jszip';
 import type { ImportEntry } from '../sources/types';
 import { ImportError, type ImportFailure } from './errors';
+import { readAllChildren, readFile, type FileSystemEntryLike } from './fsEntries';
+import { rememberLibrary } from '../sources/applePhotos/previews';
 
 /**
  * Everything the user can hand over — a zip, a picked folder, loose files, a
@@ -189,53 +191,6 @@ export async function entriesFromFileList(files: ArrayLike<File>): Promise<Impor
 
 // --- Drag and drop ---------------------------------------------------------
 
-interface FileSystemEntryLike {
-    isFile: boolean;
-    isDirectory: boolean;
-    fullPath: string;
-    name: string;
-    file?(cb: (file: File) => void, err: (e: unknown) => void): void;
-    createReader?(): {
-        readEntries(cb: (entries: FileSystemEntryLike[]) => void, err: (e: unknown) => void): void;
-    };
-}
-
-function readFile(entry: FileSystemEntryLike): Promise<File | null> {
-    return new Promise((resolve) => {
-        entry.file?.(
-            (file) => resolve(file),
-            () => resolve(null)
-        );
-    });
-}
-
-/**
- * A directory reader returns its children in batches and signals the end with an
- * empty batch — reading it once only gets the first ~100 entries.
- */
-function readAllChildren(entry: FileSystemEntryLike): Promise<FileSystemEntryLike[]> {
-    const reader = entry.createReader?.();
-    if (!reader) return Promise.resolve([]);
-
-    return new Promise((resolve) => {
-        const all: FileSystemEntryLike[] = [];
-        const readBatch = () => {
-            reader.readEntries(
-                (batch) => {
-                    if (batch.length === 0) {
-                        resolve(all);
-                        return;
-                    }
-                    all.push(...batch);
-                    readBatch();
-                },
-                () => resolve(all)
-            );
-        };
-        readBatch();
-    });
-}
-
 async function walkEntry(entry: FileSystemEntryLike, out: ImportEntry[]): Promise<void> {
     if (out.length >= MAX_ENTRIES) return;
 
@@ -272,7 +227,9 @@ const PHOTOS_LIBRARY = /\.photoslibrary$/i;
  * The library holds every original and every thumbnail as well, often tens of
  * thousands of files — walking them all would take minutes and hit
  * {@link MAX_ENTRIES} before reaching the one folder that matters. Everything
- * Buho reads is in `database/`, so that is the only folder opened.
+ * the import reads is in `database/`, so that is the only folder opened. The
+ * library itself is kept in memory for the session, so the previews of the
+ * photos on screen can be read from it one at a time (see `previews.ts`).
  */
 async function walkPhotosLibrary(library: FileSystemEntryLike, out: ImportEntry[]): Promise<void> {
     const before = out.length;
@@ -291,6 +248,7 @@ async function walkPhotosLibrary(library: FileSystemEntryLike, out: ImportEntry[
             `Buho couldn't open "${library.name}": macOS keeps a Photos library closed to other apps. In the Finder, right-click the library, choose Show Package Contents, open the database folder and drop Photos.sqlite here (with Photos.sqlite-wal, if it is there).`
         );
     }
+    rememberLibrary(library);
 }
 
 /**

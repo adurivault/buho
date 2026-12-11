@@ -1,9 +1,12 @@
 <script lang="ts">
     import { moduleById } from '#lib/data/modules.ts';
     import Icon from '#lib/components/Icon.svelte';
+    import SourceNav from '#lib/components/SourceNav.svelte';
+    import { moduleGroup } from '#lib/navigation.ts';
     import ImportStatus from '#lib/components/ImportStatus.svelte';
     import ImportPill from '#lib/components/ImportPill.svelte';
     import HandheldGate from '#lib/components/handheld/HandheldGate.svelte';
+    import { dataStore } from '#lib/stores/dataStore.svelte.ts';
 
     /* Named after the data, not the service that recorded it — the same
 	   name the /sources page uses for this panel. */
@@ -11,14 +14,24 @@
     const title = module.label;
 
     let { children } = $props();
+
+    const group = moduleGroup(module.id);
 </script>
 
 <div class="photos-shell" data-module={module.id}>
-    <header class="photos-header">
+    <header class="photos-header" class:bare={!dataStore.loaded[module.id]}>
         <div class="header-left">
             <span class="source-title">
                 <Icon name={module.icon} size={18} />{title}
             </span>
+        </div>
+
+        <!-- The views only differ once there is something to view: until then
+             each of them shows the same welcome. -->
+        <div class="header-center">
+            {#if dataStore.loaded[module.id]}
+                <SourceNav {group} />
+            {/if}
         </div>
 
         <div class="header-right">
@@ -50,7 +63,7 @@
         flex: none;
         z-index: 30;
         display: grid;
-        grid-template-columns: 1fr auto;
+        grid-template-columns: 1fr auto 1fr;
         align-items: center;
         gap: 1rem;
         min-height: 52px;
@@ -84,15 +97,35 @@
         color: var(--module-accent);
     }
 
+    .header-center {
+        justify-self: center;
+    }
+
     .header-right {
         justify-self: end;
     }
 
-    /* The title stays on a phone here: these modules have no view switcher, so
-	   dropping it left a bar with nothing in it but the import control. */
+    /* Two items on a phone, so two columns: the switcher takes what is left
+	   over and the import control keeps its natural width. Declaring one column
+	   fewer than there are children is what used to push the import control
+	   onto a second row of its own. */
     @media (max-width: 767px) {
         .photos-header {
+            grid-template-columns: minmax(0, 1fr) auto;
+            gap: 0.5rem;
             padding-inline: 0.6rem;
+        }
+        /* Holds nothing but the title, which the switcher already names; an
+           empty module has no switcher, so it keeps the title instead. */
+        .photos-header:not(.bare) .header-left {
+            display: none;
+        }
+        .bare .header-center {
+            display: none;
+        }
+        .header-center {
+            justify-self: start;
+            min-width: 0;
         }
     }
 </style>

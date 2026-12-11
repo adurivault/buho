@@ -1,214 +1,548 @@
 import { query, validateIdentifier } from '#lib/data/db/index.ts';
-import { PHOTO_SCORES, type PhotoScoreId } from '#lib/types/photos.ts';
+import {
+    FACE_ATTRIBUTES,
+    PHOTO_SCORES,
+    type FaceAttributeId,
+    type PhotoScoreId,
+} from '#lib/types/photos.ts';
+import { openedBucket } from '#lib/photos/scores.ts';
+import type { ConnectablePoint } from './behaviorQueries';
 import type { SqlNumber, SqlText } from './common';
 
 /**
- * Reads of `photos`, for the photos explorer.
+ * Reads of `photos` and `photo_faces`, for the explorer, the scores page and
+ * the guide.
  *
- * Nothing here is filtered or cross-filtered yet: this first explorer shows
- * what a library holds — when, who, and how Photos scored it — so what the
- * module is for can be decided by looking at real libraries.
+ * Score and attribute columns are only ever spliced in from the whitelists in
+ * `types/photos.ts`, each checked by `validateIdentifier` on the way.
  */
 
-export interface PhotosSummary {
-    total: number;
-    videos: number;
-    firstDay: string | null;
-    lastDay: string | null;
-    located: number;
-    favorites: number;
-    withPeople: number;
-    screenshots: number;
-    selfies: number;
+const num = (value: SqlNumber | undefined): number | null => (value == null ? null : Number(value));
+
+/** A score's column, for an id the caller may have taken from a select. */
+function scoreColumn(id: PhotoScoreId): string {
+    if (!PHOTO_SCORES.some((score) => score.id === id)) throw new Error(`Unknown score "${id}"`);
+    const column = `score_${id}`;
+    validateIdentifier(column, 'column');
+    return column;
 }
 
-export async function getPhotosSummary(): Promise<PhotosSummary> {
-    const rows = await query<Record<string, SqlNumber | SqlText>>(`
+function attributeColumn(id: FaceAttributeId): string {
+    if (!FACE_ATTRIBUTES.some((a) => a.id === id)) throw new Error(`Unknown attribute "${id}"`);
+    const column = `attr_${id}`;
+    validateIdentifier(column, 'column');
+    return column;
+}
+
+/** `photo_faces` only exists once a library with faces was dropped. */
+async function hasFaces(): Promise<boolean> {
+    const rows = await query<{ n: SqlNumber }>(
+        `SELECT COUNT(*) AS n FROM duckdb_tables() WHERE table_name = 'photo_faces'`
+    );
+    return Number(rows[0]?.n ?? 0) > 0;
+}
+
+/** What kind of shot a row is, in the words the explorer's pie uses. */
+const KIND_SQL = `CASE
+    WHEN subtype = 'screenshot' THEN 'Screenshot'
+    WHEN subtype = 'screen-recording' THEN 'Screen recording'
+    WHEN subtype = 'live' THEN 'Live Photo'
+    WHEN subtype = 'panorama' THEN 'Panorama'
+    WHEN kind = 'video' THEN 'Video'
+    ELSE 'Photo' END`;
+
+/** The app that put a picture in the library, as Photos named it then. */
+/**
+ * The apps a library names most, by bundle id, in the UI's own words: their
+ * display names are in the language of the device that imported them, and
+ * the system's say nothing (`SpringBoard` is the screenshot).
+ */
+export const KNOWN_IMPORTERS: Record<string, string> = {
+    'com.apple.camera': 'Camera',
+    'com.apple.camera.CameraMessagesApp': 'Camera',
+    'com.apple.springboard': 'Screenshot',
+    'com.apple.screenshotservicesservice': 'Screenshot',
+    'com.apple.replayd': 'Screen recording',
+    'com.apple.sharingd': 'AirDrop',
+    'com.apple.mobileslideshow': 'Photos',
+    'com.apple.Photos': 'Photos',
+    'com.apple.MobileSMS': 'Messages',
+    'com.apple.mobilesafari': 'Safari',
+    'com.apple.mobilemail': 'Mail',
+    'net.whatsapp.WhatsApp': 'WhatsApp',
+};
+
+const quote = (text: string) => `'${text.replace(/'/g, "''")}'`;
+
+/**
+ * Who put a picture in the library: the app, by bundle id or by the name
+ * Photos recorded; for older pictures, which carry neither, what the shot
+ * itself says, then Photos' import code — 1 and 2 are the Camera, 3 and 6
+ * another app saving a picture, on the libraries looked at so far.
+ */
+function originSql(alias = ''): string {
+    const column = (name: string) => `${alias}${name}`;
+    return `COALESCE(
+        CASE ${column('imported_by_app')}
+            ${Object.entries(KNOWN_IMPORTERS)
+                .map(([bundle, name]) => `WHEN ${quote(bundle)} THEN ${quote(name)}`)
+                .join(' ')}
+        END,
+        NULLIF(TRIM(${column('imported_by_name')}), ''),
+        CASE ${column('subtype')}
+            WHEN 'screenshot' THEN 'Screenshot'
+            WHEN 'screen-recording' THEN 'Screen recording'
+        END,
+        CASE ${column('imported_by')}
+            WHEN 1 THEN 'Camera' WHEN 2 THEN 'Camera'
+            WHEN 3 THEN 'Another app' WHEN 6 THEN 'Another app'
+        END,
+        'Unknown')`;
+}
+
+const ORIGIN_SQL = originSql();
+
+/** People's names travel as one string: lists come back as Arrow vectors. */
+const SEPARATOR = '\u001f';
+
+// --- Explorer -----------------------------------------------------------------
+
+export interface PhotoBasePoint extends ConnectablePoint {
+    uuid: string;
+    fKind: string;
+    fOrigin: string;
+    fCamera: string;
+    dow: string;
+    year: string;
+    people: string[];
+    /** Every person Photos grouped a face of it under, named or not. */
+    personKeys: string[];
+    /** How often Photos counted it opened; NaN where it keeps no count. */
+    views: number;
+    /** That count, in the pie's slices. */
+    fOpened: string;
+    /** Every score, in `PHOTO_SCORES` order; NaN where Photos gave none. */
+    scores: Float64Array;
+}
+
+export async function getPhotoBasePoints(): Promise<PhotoBasePoint[]> {
+    // The faces' people, one list per photo, when there are faces at all.
+    const faces = (await hasFaces())
+        ? `LEFT JOIN (
+               SELECT source, asset, list(DISTINCT person_key) AS keys
+               FROM photo_faces WHERE person_key IS NOT NULL
+               GROUP BY source, asset
+           ) f ON f.source = p.source AND f.asset = p.uuid`
+        : '';
+    const rows = await query<{
+        uuid: string;
+        x: SqlNumber;
+        y: SqlNumber;
+        taken: SqlText;
+        filename: SqlText;
+        fKind: string;
+        fOrigin: string;
+        fCamera: string;
+        dow: string;
+        year: string;
+        people: SqlText;
+        personKeys: SqlText;
+        views: SqlNumber;
+        favorite: boolean | null;
+        [score: string]: unknown;
+    }>(`
         SELECT
-            CAST(COUNT(*) AS DOUBLE) AS total,
-            CAST(COUNT(*) FILTER (WHERE kind = 'video') AS DOUBLE) AS videos,
-            CAST(MIN(date) AS VARCHAR) AS first_day,
-            CAST(MAX(date) AS VARCHAR) AS last_day,
-            CAST(COUNT(*) FILTER (WHERE lat IS NOT NULL) AS DOUBLE) AS located,
-            CAST(COUNT(*) FILTER (WHERE favorite) AS DOUBLE) AS favorites,
-            CAST(COUNT(*) FILTER (WHERE len(people) > 0) AS DOUBLE) AS with_people,
-            CAST(COUNT(*) FILTER (WHERE subtype = 'screenshot') AS DOUBLE) AS screenshots,
-            CAST(COUNT(*) FILTER (WHERE selfie) AS DOUBLE) AS selfies
+            p.uuid,
+            CAST(epoch(date) * 1000 AS BIGINT) AS x,
+            CAST(hour(timestamp) + minute(timestamp) / 60.0 + second(timestamp) / 3600.0 AS DOUBLE) AS y,
+            CAST(timestamp AS VARCHAR) AS taken,
+            filename,
+            ${KIND_SQL} AS fKind,
+            ${ORIGIN_SQL} AS fOrigin,
+            COALESCE(NULLIF(TRIM(camera_model), ''), 'Unknown') AS fCamera,
+            CAST(DAYOFWEEK(timestamp) AS VARCHAR) AS dow,
+            CAST(YEAR(timestamp) AS VARCHAR) AS year,
+            array_to_string(people, '${SEPARATOR}') AS people,
+            ${faces ? `array_to_string(f.keys, '${SEPARATOR}')` : 'NULL'} AS personKeys,
+            views,
+            ${PHOTO_SCORES.map(({ id }, i) => `${scoreColumn(id)} AS s${i}`).join(', ')},
+            favorite
+        FROM photos p ${faces}
+        WHERE timestamp IS NOT NULL
+        ORDER BY x, timestamp
+    `);
+    return rows.map((row) => {
+        const people = row.people ? row.people.split(SEPARATOR) : [];
+        return {
+            uuid: row.uuid,
+            x: Number(row.x),
+            y: Number(row.y),
+            matched: true,
+            fKind: row.fKind,
+            fOrigin: row.fOrigin,
+            fCamera: row.fCamera,
+            dow: row.dow,
+            year: row.year,
+            people,
+            personKeys: row.personKeys ? row.personKeys.split(SEPARATOR) : [],
+            views: row.views == null ? NaN : Number(row.views),
+            fOpened: openedBucket(row.views == null ? NaN : Number(row.views)),
+            scores: Float64Array.from(PHOTO_SCORES, (_, i) => {
+                const value = row[`s${i}`];
+                return value == null ? NaN : Number(value);
+            }),
+            metadata: {
+                uuid: row.uuid,
+                taken: row.taken,
+                filename: row.filename,
+                kind: row.fKind,
+                people,
+                favorite: !!row.favorite,
+            },
+        };
+    });
+}
+
+export async function getPhotoTimeDomain(): Promise<[number, number] | null> {
+    const [row] = await query<{ lo: SqlNumber; hi: SqlNumber }>(`
+        SELECT CAST(epoch(MIN(date)) * 1000 AS BIGINT) AS lo,
+               CAST(epoch(MAX(date)) * 1000 AS BIGINT) AS hi
         FROM photos
     `);
-    const row = rows[0] ?? {};
+    if (!row || row.lo == null || row.hi == null) return null;
+    return [Number(row.lo), Number(row.hi)];
+}
+
+/** Where a person's face is, to crop it out of a preview. */
+export interface FaceSpot {
+    asset: string;
+    centerX: number;
+    centerY: number;
+    size: number;
+}
+
+export interface PersonSummary {
+    personKey: string;
+    /** Null for someone Photos grouped faces of and nobody named. */
+    name: string | null;
+    faces: number;
+    /** The face to show for them: Photos' own pick, or their largest. */
+    face: FaceSpot | null;
+}
+
+/**
+ * How many faces someone nobody named needs to be listed: Photos makes a
+ * "person" of every lone face it can't place — thousands of them in a real
+ * library — and it is the ones it has seen again that are worth showing.
+ */
+export const UNNAMED_MIN_FACES = 5;
+
+/** The people in the library — named, or met often enough — with the face to show for each. */
+export async function getPeople(minFaces = UNNAMED_MIN_FACES): Promise<PersonSummary[]> {
+    if (!(await hasFaces())) return [];
+    const rows = await query<{
+        personKey: string;
+        name: SqlText;
+        faces: SqlNumber;
+        asset: SqlText;
+        centerX: SqlNumber;
+        centerY: SqlNumber;
+        size: SqlNumber;
+    }>(
+        `WITH grouped AS (
+            SELECT * FROM photo_faces WHERE person_key IS NOT NULL
+         ),
+         avatar AS (
+            SELECT person_key, asset, center_x, center_y, size
+            FROM grouped
+            WHERE center_x IS NOT NULL AND size > 0
+            QUALIFY ROW_NUMBER() OVER (
+                PARTITION BY person_key ORDER BY key_face DESC, size DESC
+            ) = 1
+         )
+         SELECT g.person_key AS personKey, ANY_VALUE(g.person) AS name,
+                CAST(COUNT(*) AS DOUBLE) AS faces,
+                ANY_VALUE(a.asset) AS asset, ANY_VALUE(a.center_x) AS centerX,
+                ANY_VALUE(a.center_y) AS centerY, ANY_VALUE(a.size) AS size
+         FROM grouped g LEFT JOIN avatar a USING (person_key)
+         GROUP BY g.person_key
+         HAVING ANY_VALUE(g.person) IS NOT NULL OR COUNT(*) >= ?
+         ORDER BY faces DESC, personKey`,
+        [Math.max(1, Math.floor(minFaces))]
+    );
+    return rows.map((row) => ({
+        personKey: row.personKey,
+        name: row.name,
+        faces: Number(row.faces),
+        face:
+            row.asset && row.centerX != null && row.centerY != null && row.size != null
+                ? {
+                      asset: row.asset,
+                      centerX: Number(row.centerX),
+                      centerY: Number(row.centerY),
+                      size: Number(row.size),
+                  }
+                : null,
+    }));
+}
+
+// --- Scores -------------------------------------------------------------------
+
+/** How many pictures carry each score: the ones at 0 are not computed here. */
+export async function getScoreCounts(): Promise<Partial<Record<PhotoScoreId, number>>> {
+    const columns = PHOTO_SCORES.map(({ id }) => scoreColumn(id));
+    const [row] = await query<Record<string, SqlNumber>>(
+        `SELECT ${columns.map((c, i) => `CAST(COUNT(${c}) AS DOUBLE) AS n${i}`).join(', ')} FROM photos`
+    );
+    const counts: Partial<Record<PhotoScoreId, number>> = {};
+    PHOTO_SCORES.forEach(({ id }, i) => {
+        const n = Number(row?.[`n${i}`] ?? 0);
+        if (n > 0) counts[id] = n;
+    });
+    return counts;
+}
+
+export interface FieldPoint {
+    uuid: string;
+    taken: string;
+    x: number;
+    y: number;
+}
+
+/** Every picture that has both scores, with them: what the field lays out. */
+export async function getScoreField(x: PhotoScoreId, y: PhotoScoreId): Promise<FieldPoint[]> {
+    const cx = scoreColumn(x);
+    const cy = scoreColumn(y);
+    const rows = await query<{ uuid: string; taken: string; x: SqlNumber; y: SqlNumber }>(
+        `SELECT uuid, CAST(timestamp AS VARCHAR) AS taken, ${cx} AS x, ${cy} AS y
+         FROM photos WHERE ${cx} IS NOT NULL AND ${cy} IS NOT NULL
+         ORDER BY timestamp`
+    );
+    return rows.map((row) => ({
+        uuid: row.uuid,
+        taken: row.taken,
+        x: Number(row.x),
+        y: Number(row.y),
+    }));
+}
+
+export interface PhotoDetail {
+    uuid: string;
+    taken: string;
+    filename: string | null;
+    kind: string;
+    width: number | null;
+    height: number | null;
+    cameraModel: string | null;
+    lens: string | null;
+    origin: string;
+    favorite: boolean;
+    edited: boolean;
+    people: string[];
+    scores: Partial<Record<PhotoScoreId, number>>;
+    /** Share of the library's pictures scoring below this one, by score. */
+    below: Partial<Record<PhotoScoreId, number>>;
+}
+
+/** One picture, with where it stands on every score. */
+export async function getPhotoDetail(uuid: string): Promise<PhotoDetail | null> {
+    const ids = PHOTO_SCORES.map(({ id }) => id);
+    const columns = ids.map(scoreColumn);
+    const [row] = await query<Record<string, unknown>>(
+        `WITH me AS (SELECT * FROM photos WHERE uuid = ? LIMIT 1)
+         SELECT me.uuid, CAST(me.timestamp AS VARCHAR) AS taken, me.filename,
+                ${KIND_SQL.replace(/\b(subtype|kind)\b/g, 'me.$1')} AS kind,
+                me.width, me.height, me.camera_model, me.lens,
+                ${originSql('me.')} AS origin,
+                me.favorite, me.edited,
+                array_to_string(me.people, '${SEPARATOR}') AS people,
+                ${columns.map((c, i) => `me.${c} AS v${i}`).join(', ')},
+                ${columns
+                    .map(
+                        (c, i) => `CASE WHEN me.${c} IS NULL THEN NULL ELSE
+                            (SELECT AVG(CASE WHEN p.${c} < me.${c} THEN 1.0 ELSE 0.0 END)
+                             FROM photos p WHERE p.${c} IS NOT NULL) END AS b${i}`
+                    )
+                    .join(', ')}
+         FROM me`,
+        [uuid]
+    );
+    if (!row) return null;
+    const scores: PhotoDetail['scores'] = {};
+    const below: PhotoDetail['below'] = {};
+    ids.forEach((id, i) => {
+        const value = row[`v${i}`];
+        if (value == null) return;
+        scores[id] = Number(value);
+        below[id] = Number(row[`b${i}`] ?? 0);
+    });
+    const text = (value: unknown) => (value == null ? null : String(value));
     return {
-        total: Number(row.total) || 0,
-        videos: Number(row.videos) || 0,
-        firstDay: row.firstDay == null ? null : String(row.firstDay),
-        lastDay: row.lastDay == null ? null : String(row.lastDay),
-        located: Number(row.located) || 0,
-        favorites: Number(row.favorites) || 0,
-        withPeople: Number(row.withPeople) || 0,
-        screenshots: Number(row.screenshots) || 0,
-        selfies: Number(row.selfies) || 0,
+        uuid: String(row.uuid),
+        taken: String(row.taken),
+        filename: text(row.filename),
+        kind: String(row.kind),
+        width: num(row.width as SqlNumber),
+        height: num(row.height as SqlNumber),
+        cameraModel: text(row.cameraModel),
+        lens: text(row.lens),
+        origin: String(row.origin),
+        favorite: !!row.favorite,
+        edited: !!row.edited,
+        people: row.people ? String(row.people).split(SEPARATOR) : [],
+        scores,
+        below,
     };
 }
 
-export interface MonthCount {
-    /** 'YYYY-MM' */
-    month: string;
+// --- Guide --------------------------------------------------------------------
+
+export interface LibraryFacts {
     photos: number;
     videos: number;
+    screenshots: number;
+    favorites: number;
+    edited: number;
+    selfies: number;
+    bursts: number;
+    burstFrames: number;
+    firstDay: string | null;
+    lastDay: string | null;
+    withViews: number;
 }
 
-/** Photos and videos taken each month, every month between the first and the last. */
-export async function getPhotosPerMonth(): Promise<MonthCount[]> {
-    const rows = await query<{ month: SqlText; photos: SqlNumber; videos: SqlNumber }>(`
-        WITH bounds AS (
-            SELECT date_trunc('month', MIN(date)) AS first, date_trunc('month', MAX(date)) AS last
-            FROM photos
-        ),
-        months AS (
-            SELECT CAST(m AS DATE) AS month
-            FROM bounds, range(bounds.first, bounds.last + INTERVAL 1 MONTH, INTERVAL 1 MONTH) t(m)
-        ),
-        counts AS (
-            SELECT
-                CAST(date_trunc('month', date) AS DATE) AS month,
-                COUNT(*) FILTER (WHERE kind = 'photo') AS photos,
-                COUNT(*) FILTER (WHERE kind = 'video') AS videos
-            FROM photos
-            GROUP BY 1
-        )
+export async function getLibraryFacts(): Promise<LibraryFacts> {
+    const [row] = await query<Record<string, SqlNumber | SqlText>>(`
         SELECT
-            strftime(months.month, '%Y-%m') AS month,
-            CAST(COALESCE(counts.photos, 0) AS DOUBLE) AS photos,
-            CAST(COALESCE(counts.videos, 0) AS DOUBLE) AS videos
-        FROM months LEFT JOIN counts USING (month)
-        ORDER BY months.month
-    `);
-    return rows.map((row) => ({
-        month: String(row.month),
-        photos: Number(row.photos) || 0,
-        videos: Number(row.videos) || 0,
-    }));
-}
-
-export interface HourWeekdayCell {
-    /** 0 = Monday … 6 = Sunday. */
-    weekday: number;
-    hour: number;
-    count: number;
-}
-
-/** When in the week photos are taken, by the clock where each was taken. */
-export async function getPhotosByHourWeekday(): Promise<HourWeekdayCell[]> {
-    const rows = await query<{ weekday: SqlNumber; hour: SqlNumber; count: SqlNumber }>(`
-        SELECT
-            CAST(isodow(timestamp) - 1 AS INTEGER) AS weekday,
-            CAST(hour(timestamp) AS INTEGER) AS hour,
-            CAST(COUNT(*) AS DOUBLE) AS count
-        FROM photos
-        GROUP BY 1, 2
-    `);
-    return rows.map((row) => ({
-        weekday: Number(row.weekday),
-        hour: Number(row.hour),
-        count: Number(row.count) || 0,
-    }));
-}
-
-export interface PersonCount {
-    name: string;
-    photos: number;
-    firstDay: string;
-    lastDay: string;
-}
-
-/** The people named in the most photos. */
-export async function getTopPeople(limit = 20): Promise<PersonCount[]> {
-    const rows = await query<{
-        name: SqlText;
-        photos: SqlNumber;
-        firstDay: SqlText;
-        lastDay: SqlText;
-    }>(
-        `
-        SELECT
-            name,
-            CAST(COUNT(*) AS DOUBLE) AS photos,
+            CAST(COUNT(*) FILTER (WHERE kind = 'photo') AS DOUBLE) AS photos,
+            CAST(COUNT(*) FILTER (WHERE kind = 'video') AS DOUBLE) AS videos,
+            CAST(COUNT(*) FILTER (WHERE subtype = 'screenshot') AS DOUBLE) AS screenshots,
+            CAST(COUNT(*) FILTER (WHERE favorite) AS DOUBLE) AS favorites,
+            CAST(COUNT(*) FILTER (WHERE edited) AS DOUBLE) AS edited,
+            CAST(COUNT(*) FILTER (WHERE selfie) AS DOUBLE) AS selfies,
+            CAST(COUNT(*) FILTER (WHERE burst) AS DOUBLE) AS bursts,
+            CAST(COALESCE(SUM(burst_frames), 0) AS DOUBLE) AS burst_frames,
             CAST(MIN(date) AS VARCHAR) AS first_day,
-            CAST(MAX(date) AS VARCHAR) AS last_day
-        FROM (SELECT UNNEST(people) AS name, date FROM photos)
-        GROUP BY name
-        ORDER BY photos DESC, name
-        LIMIT ?
-    `,
-        [limit]
+            CAST(MAX(date) AS VARCHAR) AS last_day,
+            CAST(COUNT(*) FILTER (WHERE views > 0) AS DOUBLE) AS with_views
+        FROM photos
+    `);
+    const n = (key: string) => Number(row?.[key] ?? 0);
+    return {
+        photos: n('photos'),
+        videos: n('videos'),
+        screenshots: n('screenshots'),
+        favorites: n('favorites'),
+        edited: n('edited'),
+        selfies: n('selfies'),
+        bursts: n('bursts'),
+        burstFrames: n('burstFrames'),
+        firstDay: (row?.firstDay as SqlText) ?? null,
+        lastDay: (row?.lastDay as SqlText) ?? null,
+        withViews: n('withViews'),
+    };
+}
+
+export interface GuessTally {
+    personKey: string;
+    name: string | null;
+    faces: number;
+    /** Faces per code Photos stored, code as text ("1", "2"…). */
+    codes: Map<string, number>;
+}
+
+/**
+ * What Photos guessed about each person, face by face: one attribute's codes,
+ * tallied per person, for the people with the most faces — named or not.
+ */
+export async function getFaceGuesses(
+    attribute: FaceAttributeId,
+    people = 16,
+    minFaces = UNNAMED_MIN_FACES
+): Promise<GuessTally[]> {
+    if (!(await hasFaces())) return [];
+    const column = attributeColumn(attribute);
+    const rows = await query<{ personKey: string; name: SqlText; code: SqlNumber; n: SqlNumber }>(
+        `WITH top AS (
+            SELECT person_key FROM photo_faces
+            WHERE person_key IS NOT NULL AND ${column} IS NOT NULL
+            GROUP BY person_key
+            HAVING ANY_VALUE(person) IS NOT NULL OR COUNT(*) >= ?
+            ORDER BY COUNT(*) DESC, person_key LIMIT ?
+         )
+         SELECT f.person_key AS personKey, ANY_VALUE(f.person) AS name, f.${column} AS code,
+                CAST(COUNT(*) AS DOUBLE) AS n
+         FROM photo_faces f JOIN top USING (person_key)
+         WHERE f.${column} IS NOT NULL
+         GROUP BY f.person_key, f.${column}`,
+        [Math.max(1, Math.floor(minFaces)), Math.max(1, Math.floor(people))]
+    );
+    const byPerson = new Map<string, GuessTally>();
+    for (const row of rows) {
+        let tally = byPerson.get(row.personKey);
+        if (!tally) {
+            tally = { personKey: row.personKey, name: row.name, faces: 0, codes: new Map() };
+            byPerson.set(row.personKey, tally);
+        }
+        const n = Number(row.n);
+        tally.codes.set(String(row.code), n);
+        tally.faces += n;
+    }
+    return [...byPerson.values()].sort((a, b) => b.faces - a.faces);
+}
+
+/** Which of Photos' guesses this library actually carries. */
+export async function getGuessedAttributes(): Promise<FaceAttributeId[]> {
+    if (!(await hasFaces())) return [];
+    const columns = FACE_ATTRIBUTES.map(({ id }) => attributeColumn(id));
+    const [row] = await query<Record<string, SqlNumber>>(
+        `SELECT ${columns.map((c, i) => `CAST(COUNT(${c}) AS DOUBLE) AS a${i}`).join(', ')} FROM photo_faces`
+    );
+    return FACE_ATTRIBUTES.filter((_, i) => Number(row?.[`a${i}`] ?? 0) > 0).map(({ id }) => id);
+}
+
+export interface GuessPoint {
+    date: string;
+    code: number;
+    /** The photo the face is in, and where, to show it. */
+    asset: string;
+    face: FaceSpot | null;
+}
+
+/** One person's guessed codes for an attribute, photo by photo, in time. */
+export async function getGuessesOverTime(
+    personKey: string,
+    attribute: FaceAttributeId
+): Promise<GuessPoint[]> {
+    if (!(await hasFaces())) return [];
+    const column = attributeColumn(attribute);
+    const rows = await query<{
+        date: string;
+        code: SqlNumber;
+        asset: string;
+        centerX: SqlNumber;
+        centerY: SqlNumber;
+        size: SqlNumber;
+    }>(
+        `SELECT CAST(p.date AS VARCHAR) AS date, f.${column} AS code, f.asset,
+                f.center_x AS centerX, f.center_y AS centerY, f.size
+         FROM photo_faces f JOIN photos p ON p.source = f.source AND p.uuid = f.asset
+         WHERE f.person_key = ? AND f.${column} IS NOT NULL
+         ORDER BY p.timestamp`,
+        [personKey]
     );
     return rows.map((row) => ({
-        name: String(row.name),
-        photos: Number(row.photos) || 0,
-        firstDay: String(row.firstDay),
-        lastDay: String(row.lastDay),
-    }));
-}
-
-export interface ScoreAvailability {
-    id: PhotoScoreId;
-    label: string;
-    /** Photos carrying this score. */
-    scored: number;
-}
-
-/** The scores this library actually carries — the explorer offers only those. */
-export async function getScoreAvailability(): Promise<ScoreAvailability[]> {
-    // Aliased by position: `query` camel-cases column names, and `s3` has
-    // nothing to camel-case.
-    const counts = PHOTO_SCORES.map(
-        ({ id }, i) => `CAST(COUNT(score_${id}) AS DOUBLE) AS s${i}`
-    ).join(', ');
-    const rows = await query<Record<string, SqlNumber>>(`SELECT ${counts} FROM photos`);
-    const row = rows[0] ?? {};
-    return PHOTO_SCORES.map(({ id, label }, i) => ({
-        id,
-        label,
-        scored: Number(row[`s${i}`]) || 0,
-    })).filter((score) => score.scored > 0);
-}
-
-export interface MonthScore {
-    month: string;
-    scored: number;
-    low: number;
-    median: number;
-    high: number;
-}
-
-/** One score month by month: its median, and the middle half of the photos around it. */
-export async function getScoreByMonth(score: PhotoScoreId): Promise<MonthScore[]> {
-    if (!PHOTO_SCORES.some(({ id }) => id === score)) throw new Error(`Unknown score "${score}"`);
-    const column = `score_${score}`;
-    validateIdentifier(column, 'column');
-    const rows = await query<{
-        month: SqlText;
-        scored: SqlNumber;
-        low: SqlNumber;
-        median: SqlNumber;
-        high: SqlNumber;
-    }>(`
-        SELECT
-            strftime(date_trunc('month', date), '%Y-%m') AS month,
-            CAST(COUNT(${column}) AS DOUBLE) AS scored,
-            CAST(quantile_cont(${column}, 0.25) AS DOUBLE) AS low,
-            CAST(quantile_cont(${column}, 0.5) AS DOUBLE) AS median,
-            CAST(quantile_cont(${column}, 0.75) AS DOUBLE) AS high
-        FROM photos
-        WHERE ${column} IS NOT NULL
-        GROUP BY 1
-        ORDER BY 1
-    `);
-    return rows.map((row) => ({
-        month: String(row.month),
-        scored: Number(row.scored) || 0,
-        low: Number(row.low) || 0,
-        median: Number(row.median) || 0,
-        high: Number(row.high) || 0,
+        date: row.date,
+        code: Number(row.code),
+        asset: row.asset,
+        face:
+            row.centerX != null && row.centerY != null && Number(row.size) > 0
+                ? {
+                      asset: row.asset,
+                      centerX: Number(row.centerX),
+                      centerY: Number(row.centerY),
+                      size: Number(row.size),
+                  }
+                : null,
     }));
 }

@@ -1,5 +1,12 @@
 import { sqliteRows, type SqliteReader } from '#lib/data/formats/sqlite.ts';
-import { PHOTO_SCORES, type PhotoRow, type PhotoSubtype } from '#lib/types/photos.ts';
+import {
+    FACE_ATTRIBUTES,
+    PHOTO_SCORES,
+    type PhotoFace,
+    type PhotoLibrary,
+    type PhotoRow,
+    type PhotoSubtype,
+} from '#lib/types/photos.ts';
 import { wallClock, wallClockDate } from '#lib/utils/wallClock.ts';
 
 /**
@@ -65,6 +72,8 @@ const ANIMAL_FACES = [3, 4];
 const ASSET_TABLES = ['ZASSET', 'ZGENERICASSET'];
 const ADDITIONAL = 'ZADDITIONALASSETATTRIBUTES';
 const COMPUTED = 'ZCOMPUTEDASSETATTRIBUTES';
+/** The original file's EXIF: the camera, the lens. */
+const EXTENDED = 'ZEXTENDEDATTRIBUTES';
 const FACE = 'ZDETECTEDFACE';
 const PERSON = 'ZPERSON';
 
@@ -73,7 +82,7 @@ type Schema = Map<string, Set<string>>;
 
 function readSchema(db: SqliteReader): Schema {
     const schema: Schema = new Map();
-    const wanted = [...ASSET_TABLES, ADDITIONAL, COMPUTED, FACE, PERSON];
+    const wanted = [...ASSET_TABLES, ADDITIONAL, COMPUTED, EXTENDED, FACE, PERSON];
     const present = sqliteRows<{ name: string }>(
         db,
         `SELECT name FROM sqlite_master WHERE type = 'table'`
@@ -91,12 +100,8 @@ function readSchema(db: SqliteReader): Schema {
 /** Thrown when the file is a SQLite database but not one Buho can read photos from. */
 export class UnsupportedLibraryError extends Error {}
 
-/**
- * The asset read, written for the columns this file actually has: each one is
- * taken from the first table that carries it, or read as NULL — the import
- * goes on without it.
- */
-function buildAssetQuery(schema: Schema): string {
+/** The asset table under the name this version gives it. */
+function assetTableOf(schema: Schema): string {
     const assetTable = ASSET_TABLES.find((name) => schema.has(name));
     if (!assetTable) {
         // Photos 4 and older (macOS 10.14) kept a different database
@@ -109,6 +114,17 @@ function buildAssetQuery(schema: Schema): string {
     if (!asset.has('ZUUID') || !asset.has('ZDATECREATED')) {
         throw new UnsupportedLibraryError(`${assetTable} has no ZUUID or ZDATECREATED column.`);
     }
+    return assetTable;
+}
+
+/**
+ * The asset read, written for the columns this file actually has: each one is
+ * taken from the first table that carries it, or read as NULL — the import
+ * goes on without it.
+ */
+function buildAssetQuery(schema: Schema): string {
+    const assetTable = assetTableOf(schema);
+    const asset = schema.get(assetTable)!;
 
     const additional = schema.get(ADDITIONAL);
     const computed = schema.get(COMPUTED);
@@ -121,11 +137,15 @@ function buildAssetQuery(schema: Schema): string {
     const hasAdditional = joins.length > 0;
     const hasComputed = !!computed?.has('ZASSET');
     if (hasComputed) joins.push(`LEFT JOIN ${COMPUTED} c ON c.ZASSET = a.Z_PK`);
+    const extended = schema.get(EXTENDED);
+    const hasExtended = !!extended?.has('ZASSET');
+    if (hasExtended) joins.push(`LEFT JOIN ${EXTENDED} e ON e.ZASSET = a.Z_PK`);
 
     const sources: Array<[string, Set<string> | undefined]> = [
         ['a', asset],
         ['aa', hasAdditional ? additional : undefined],
         ['c', hasComputed ? computed : undefined],
+        ['e', hasExtended ? extended : undefined],
     ];
 
     /** `<alias>.<column>` in the first of these tables that has it, else NULL. */
@@ -150,10 +170,24 @@ function buildAssetQuery(schema: Schema): string {
         `${anywhere('ZLATITUDE', ['a'])} AS lat`,
         `${anywhere('ZLONGITUDE', ['a'])} AS lon`,
         `${anywhere('ZFAVORITE', ['a'])} AS favorite`,
-        `${anywhere('ZHIDDEN', ['a'])} AS hidden`,
         `${anywhere('ZAVALANCHEUUID', ['a'])} AS burst`,
         `${anywhere('ZDEPTHTYPE', ['a'])} AS depth`,
         `${anywhere('ZCAMERACAPTUREDEVICE', ['aa', 'a'])} AS capture_device`,
+        `${anywhere('ZORIENTATION', ['a'])} AS orientation`,
+        // Photos 5 says it in a flag; later ones in a state, 0 when untouched.
+        asset.has('ZHASADJUSTMENTS')
+            ? 'a.ZHASADJUSTMENTS AS edited'
+            : `${anywhere('ZADJUSTMENTSSTATE', ['a'])} AS edited`,
+        `${anywhere('ZDURATION', ['a'])} AS duration`,
+        `${anywhere('ZCAMERAMAKE', ['e'])} AS camera_make`,
+        `${anywhere('ZCAMERAMODEL', ['e'])} AS camera_model`,
+        `${anywhere('ZLENSMODEL', ['e'])} AS lens`,
+        `${anywhere('ZIMPORTEDBYBUNDLEIDENTIFIER', ['aa'])} AS imported_app`,
+        `${anywhere('ZIMPORTEDBYDISPLAYNAME', ['aa'])} AS imported_name`,
+        `${anywhere('ZIMPORTEDBY', ['aa'])} AS imported_by`,
+        `${anywhere('ZVIEWCOUNT', ['aa', 'a'])} AS views`,
+        `${anywhere('ZPLAYCOUNT', ['aa', 'a'])} AS plays`,
+        `${anywhere('ZSHARECOUNT', ['aa', 'a'])} AS shares`,
         ...PHOTO_SCORES.map(({ id, column }) => `${anywhere(column)} AS score_${id}`),
     ];
 
@@ -161,87 +195,169 @@ function buildAssetQuery(schema: Schema): string {
     // a shared album — someone else's picture, or one of ours posted there:
     // Photos shows none of them in the library. Shared-album copies are not
     // visible either, but the publish date is what marks one (osxphotos goes
-    // by it too), so it is checked in its own right.
+    // by it too), so it is checked in its own right. Nor is anything the user
+    // put in the Hidden album: hiding it is a choice not to see it, and it
+    // never reaches Buho's tables.
     const where = ['a.ZDATECREATED IS NOT NULL'];
     if (asset.has('ZTRASHEDSTATE')) where.push('a.ZTRASHEDSTATE = 0');
+    if (asset.has('ZHIDDEN')) where.push('COALESCE(a.ZHIDDEN, 0) = 0');
     if (asset.has('ZVISIBILITYSTATE')) where.push('a.ZVISIBILITYSTATE = 0');
     if (asset.has('ZCLOUDBATCHPUBLISHDATE')) where.push('a.ZCLOUDBATCHPUBLISHDATE IS NULL');
 
     return `SELECT ${select.join(', ')} FROM ${assetTable} a ${joins.join(' ')} WHERE ${where.join(' AND ')}`;
 }
 
-interface FaceTally {
-    faces: number;
-    people: string[];
+/**
+ * How many frames each burst shot, the ones Photos keeps out of sight
+ * included — the kept frame only stands for them in the library.
+ */
+function readBurstFrames(db: SqliteReader, schema: Schema): Map<string, number> {
+    const assetTable = assetTableOf(schema);
+    const asset = schema.get(assetTable)!;
+    const frames = new Map<string, number>();
+    if (!asset.has('ZAVALANCHEUUID')) return frames;
+    const trash = asset.has('ZTRASHEDSTATE') ? 'AND ZTRASHEDSTATE = 0' : '';
+    const rows = sqliteRows<{ burst: string; frames: number }>(
+        db,
+        `SELECT ZAVALANCHEUUID AS burst, COUNT(*) AS frames FROM ${assetTable}
+         WHERE ZAVALANCHEUUID IS NOT NULL AND ZAVALANCHEUUID <> '' ${trash}
+         GROUP BY ZAVALANCHEUUID`
+    );
+    for (const row of rows) frames.set(String(row.burst), Number(row.frames));
+    return frames;
+}
+
+/** A face as read, before its photo is known to be one the library shows. */
+interface FaceRead {
+    assetPk: number;
+    face: Omit<PhotoFace, 'source' | 'asset'>;
 }
 
 /**
- * People's faces per asset, and the names given to them.
+ * People's faces, with the person Photos grouped each under, where the face
+ * sits in its photo, and what Photos guessed about it.
  *
  * A face points at its photo through `ZASSETFORFACE` since Photos 8 and
  * `ZASSET` before it, and at its person through `ZPERSONFORFACE` or `ZPERSON`.
  * Faces Photos keeps only to train its model of a person point at no asset,
- * and so count for none.
+ * and are left out.
  */
-function readFaces(db: SqliteReader, schema: Schema): Map<number, FaceTally> {
-    const tally = new Map<number, FaceTally>();
+function readFaces(db: SqliteReader, schema: Schema): FaceRead[] {
     const face = schema.get(FACE);
-    if (!face) return tally;
+    if (!face) return [];
     const toAsset = ['ZASSETFORFACE', 'ZASSET'].find((c) => face.has(c));
-    if (!toAsset) return tally;
+    if (!toAsset) return [];
 
     const person = schema.get(PERSON);
-    const toPerson = ['ZPERSONFORFACE', 'ZPERSON'].find((c) => face.has(c));
-    const nameColumns = ['ZFULLNAME', 'ZDISPLAYNAME'].filter((c) => person?.has(c));
-    const named = person && toPerson && nameColumns.length > 0;
-    const name = named
+    const toPerson = person ? ['ZPERSONFORFACE', 'ZPERSON'].find((c) => face.has(c)) : undefined;
+    const p = (column: string) => (toPerson && person?.has(column) ? `p.${column}` : 'NULL');
+    const f = (column: string) => (face.has(column) ? `f.${column}` : 'NULL');
+    const nameColumns = ['ZFULLNAME', 'ZDISPLAYNAME'].filter((c) => toPerson && person?.has(c));
+    const name = nameColumns.length
         ? `COALESCE(${nameColumns.map((c) => `NULLIF(TRIM(p.${c}), '')`).join(', ')})`
         : 'NULL';
-    const join = named ? `LEFT JOIN ${PERSON} p ON p.Z_PK = f.${toPerson}` : '';
+    const join = toPerson ? `LEFT JOIN ${PERSON} p ON p.Z_PK = f.${toPerson}` : '';
+
     // A face the user hid ("this is not a face") is not counted, nor a pet's.
-    const conditions: string[] = [];
+    const conditions = [`f.${toAsset} IS NOT NULL`];
     if (face.has('ZHIDDEN')) conditions.push('COALESCE(f.ZHIDDEN, 0) = 0');
     if (face.has('ZDETECTIONTYPE')) {
         conditions.push(`COALESCE(f.ZDETECTIONTYPE, 1) NOT IN (${ANIMAL_FACES.join(', ')})`);
     }
-    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
 
-    const rows = sqliteRows<{ asset: number | null; name: string | null }>(
+    const select = [
+        `f.Z_PK AS pk`,
+        `${f('ZUUID')} AS uuid`,
+        `f.${toAsset} AS asset`,
+        toPerson ? `f.${toPerson} AS person_pk` : 'NULL AS person_pk',
+        `${p('ZPERSONUUID')} AS person_uuid`,
+        `${name} AS name`,
+        `${p('ZKEYFACE')} AS key_face`,
+        `${f('ZCENTERX')} AS center_x`,
+        `${f('ZCENTERY')} AS center_y`,
+        `${f('ZSIZE')} AS size`,
+        ...FACE_ATTRIBUTES.map(({ id, column }) => `${f(column)} AS attr_${id}`),
+    ];
+    const rows = sqliteRows<Record<string, unknown>>(
         db,
-        `SELECT f.${toAsset} AS asset, ${name} AS name FROM ${FACE} f ${join} ${where}`
+        `SELECT ${select.join(', ')} FROM ${FACE} f ${join} WHERE ${conditions.join(' AND ')}`
     );
-    for (const row of rows) {
-        if (row.asset == null) continue;
-        const asset = Number(row.asset);
-        let entry = tally.get(asset);
-        if (!entry) {
-            entry = { faces: 0, people: [] };
-            tally.set(asset, entry);
+
+    return rows.map((row) => {
+        // A face Photos never analysed holds 0 in every code: no guess at all,
+        // not even its flags.
+        const attributes: PhotoFace['attributes'] = {};
+        const analysed = FACE_ATTRIBUTES.some(
+            (a) => !('flag' in a) && (numberOrNull(row[`attr_${a.id}`]) ?? 0) > 0
+        );
+        for (const attribute of FACE_ATTRIBUTES) {
+            if (!analysed) break;
+            const code = numberOrNull(row[`attr_${attribute.id}`]);
+            if (code == null || (code === 0 && !('flag' in attribute))) continue;
+            attributes[attribute.id] = code;
         }
-        entry.faces += 1;
-        if (row.name && !entry.people.includes(row.name)) entry.people.push(row.name);
-    }
-    return tally;
+        const personPk = numberOrNull(row.person_pk);
+        const face: FaceRead['face'] = {
+            uuid: row.uuid == null ? `face-${row.pk}` : String(row.uuid),
+            personKey:
+                row.person_uuid != null
+                    ? String(row.person_uuid)
+                    : personPk == null
+                      ? null
+                      : `person-${personPk}`,
+            person: row.name == null ? null : String(row.name),
+            keyFace: row.key_face != null && Number(row.key_face) === Number(row.pk),
+            centerX: numberOrNull(row.center_x),
+            centerY: numberOrNull(row.center_y),
+            size: numberOrNull(row.size),
+            attributes,
+        };
+        return { assetPk: Number(row.asset), face };
+    });
 }
 
 const numberOrNull = (value: unknown): number | null =>
     value == null || !Number.isFinite(Number(value)) ? null : Number(value);
 
 /**
- * Every photo and video a library shows, with what Photos knows about it.
+ * Text as shown, without the direction marks and odd spaces Photos keeps in
+ * some app names ("\u200eWhatsApp", "Google\u00a0Photos").
+ */
+const textOrNull = (value: unknown): string | null => {
+    if (value == null) return null;
+    const text = String(value)
+        .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
+        .replace(/[\u00a0\u202f]/g, ' ')
+        .trim();
+    return text === '' ? null : text;
+};
+
+/**
+ * Every photo and video a library shows, with what Photos knows about it, and
+ * the faces in them.
  *
  * @throws {UnsupportedLibraryError} If the file is not a Photos library Buho
  *   can read.
  */
-export function readPhotosLibrary(db: SqliteReader, source = 'apple-photos'): PhotoRow[] {
+export function readPhotosLibrary(db: SqliteReader, source = 'apple-photos'): PhotoLibrary {
     const schema = readSchema(db);
     const assets = sqliteRows<Record<string, unknown>>(db, buildAssetQuery(schema));
-    const faces = readFaces(db, schema);
+    const bursts = readBurstFrames(db, schema);
+    const facesRead = readFaces(db, schema);
 
-    const rows: PhotoRow[] = [];
+    const facesByAsset = new Map<number, FaceRead['face'][]>();
+    for (const { assetPk, face } of facesRead) {
+        const list = facesByAsset.get(assetPk);
+        if (list) list.push(face);
+        else facesByAsset.set(assetPk, [face]);
+    }
+
+    const photos: PhotoRow[] = [];
+    const faces: PhotoFace[] = [];
     for (const asset of assets) {
         const created = numberOrNull(asset.created);
         if (created == null || asset.uuid == null) continue;
+        const uuid = String(asset.uuid);
         const offsetSeconds = numberOrNull(asset.tz_offset);
         const offsetMinutes = offsetSeconds == null ? null : Math.round(offsetSeconds / 60);
         const instantMs = (created + CORE_DATA_EPOCH) * 1000;
@@ -263,29 +379,49 @@ export function readPhotosLibrary(db: SqliteReader, source = 'apple-photos'): Ph
             for (const { id } of computed) delete scores[id];
         }
 
-        const tally = faces.get(Number(asset.pk));
-        rows.push({
+        const people: string[] = [];
+        const own = facesByAsset.get(Number(asset.pk)) ?? [];
+        for (const face of own) {
+            faces.push({ source, asset: uuid, ...face });
+            if (face.person && !people.includes(face.person)) people.push(face.person);
+        }
+
+        const burstId = textOrNull(asset.burst);
+        const kind = Number(asset.kind) === 1 ? 'video' : 'photo';
+        photos.push({
             source,
-            uuid: String(asset.uuid),
+            uuid,
             timestamp: wallClock(instantMs, offsetMinutes ?? 0),
             date: wallClockDate(instantMs, offsetMinutes ?? 0),
             utcOffsetMinutes: offsetMinutes,
-            kind: Number(asset.kind) === 1 ? 'video' : 'photo',
+            kind,
             subtype: SUBTYPES[Number(asset.subtype)] ?? null,
-            filename: asset.filename == null ? null : String(asset.filename),
+            filename: textOrNull(asset.filename),
             width: numberOrNull(asset.width),
             height: numberOrNull(asset.height),
             lat: located ? lat : null,
             lon: located ? lon : null,
             favorite: Number(asset.favorite) === 1,
-            hidden: Number(asset.hidden) === 1,
             selfie: Number(asset.capture_device) === 1,
             portrait: (numberOrNull(asset.depth) ?? 0) > 0,
-            burst: asset.burst != null && String(asset.burst) !== '',
-            faces: tally?.faces ?? 0,
-            people: tally?.people ?? [],
+            burst: burstId != null,
+            burstFrames: burstId == null ? null : (bursts.get(burstId) ?? 1),
+            orientation: numberOrNull(asset.orientation),
+            edited: (numberOrNull(asset.edited) ?? 0) > 0,
+            durationSeconds: kind === 'video' ? numberOrNull(asset.duration) : null,
+            cameraMake: textOrNull(asset.camera_make),
+            cameraModel: textOrNull(asset.camera_model),
+            lens: textOrNull(asset.lens),
+            importedByApp: textOrNull(asset.imported_app),
+            importedByName: textOrNull(asset.imported_name),
+            importedBy: numberOrNull(asset.imported_by),
+            views: numberOrNull(asset.views),
+            plays: numberOrNull(asset.plays),
+            shares: numberOrNull(asset.shares),
+            faces: own.length,
+            people,
             scores,
         });
     }
-    return rows;
+    return { photos, faces };
 }

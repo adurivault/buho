@@ -27,6 +27,7 @@
     import { peakColor } from '#lib/visualizations/themeColors.ts';
     import { colorAt } from '#lib/visualizations/healthRamp.ts';
     import ChartTip from './ChartTip.svelte';
+    import PhotoThumb from '#lib/components/photos/PhotoThumb.svelte';
 
     /**
      * The open day on one clock, a track per module: places and trips,
@@ -91,7 +92,7 @@
     let width = $state(0);
 
     let body = $state<HTMLDivElement | null>(null);
-    let tip = $state<{ x: number; y: number; text: string } | null>(null);
+    let tip = $state<{ x: number; y: number; text: string; photos: string[] } | null>(null);
 
     /** The minute under the pointer, drawn as a line across the tracks. */
     let cursor = $state<number | null>(null);
@@ -112,7 +113,8 @@
 
         const mark = event.target instanceof Element ? event.target.closest('[data-tip]') : null;
         const text = mark?.getAttribute('data-tip');
-        tip = text ? { x, y: event.clientY - rect.top, text } : null;
+        const photos = mark?.getAttribute('data-photos')?.split(' ').filter(Boolean) ?? [];
+        tip = text ? { x, y: event.clientY - rect.top, text, photos } : null;
     }
 
     function onLeave() {
@@ -455,6 +457,7 @@
                                 style:left="{share(tick.minute)}%"
                                 style:background={tickFill(tick)}
                                 data-tip={tick.tip}
+                                data-photos={tick.photos?.join(' ')}
                             ></div>
                         {/each}
                     {:else if track.kind === 'steps'}
@@ -499,7 +502,19 @@
             ></div>
         {/if}
 
-        {#if tip}
+        {#if tip?.photos.length}
+            {@const photos = tip.photos}
+            <!-- A photo's tick previews the pictures of its minute. -->
+            <ChartTip x={tip.x} y={tip.y} {width} text={tip.text}>
+                {#snippet media()}
+                    <div class="previews">
+                        {#each photos as uuid (uuid)}
+                            <span class="preview"><PhotoThumb {uuid} fit="contain" /></span>
+                        {/each}
+                    </div>
+                {/snippet}
+            </ChartTip>
+        {:else if tip}
             <ChartTip x={tip.x} y={tip.y} {width} text={tip.text} />
         {/if}
     </div>
@@ -743,5 +758,17 @@
     .beat {
         flex: 1 1 0;
         min-width: 0;
+    }
+
+    .previews {
+        display: flex;
+        gap: 4px;
+    }
+
+    .preview {
+        width: 7.5rem;
+        aspect-ratio: 4 / 3;
+        border-radius: 3px;
+        overflow: hidden;
     }
 </style>

@@ -14,6 +14,7 @@ const drop = vi.hoisted(() => ({
         health: [] as unknown[],
         plays: [] as unknown[],
         photos: [] as unknown[],
+        photoFaces: [] as unknown[],
         unrecognisedFiles: 0,
         failedParsers: [] as string[],
     },
@@ -34,6 +35,7 @@ vi.mock('#lib/data/db/index.ts', () => ({
     insertStepPackets: vi.fn(),
     insertHealthReadings: vi.fn(),
     insertPhotos: vi.fn(),
+    insertPhotoFaces: vi.fn(),
 }));
 
 import * as db from '#lib/data/db/index.ts';
@@ -73,6 +75,7 @@ beforeEach(() => {
         health: [],
         plays: [],
         photos: [],
+        photoFaces: [],
         unrecognisedFiles: 0,
         failedParsers: [],
     };
@@ -132,11 +135,14 @@ describe('runImport', () => {
 
     it('stores a photo library on its own, as the photos module', async () => {
         drop.result.photos = [{ source: 'apple-photos' }, { source: 'apple-photos' }];
+        drop.result.photoFaces = [{ source: 'apple-photos' }, { source: 'apple-photos' }];
 
         const { h } = hooks();
         const { report, rowsByService } = await runImport([entry('Photos.sqlite')], h);
 
         expect(db.insertPhotos).toHaveBeenCalledWith(drop.result.photos);
+        // The faces ride beside the photos, and are not tallied.
+        expect(db.insertPhotoFaces).toHaveBeenCalledWith(drop.result.photoFaces);
         expect(report.modules).toEqual([{ module: 'photos', rows: 2, services: ['apple-photos'] }]);
         expect(rowsByService.get('apple-photos')).toBe(2);
     });

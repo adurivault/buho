@@ -10,6 +10,7 @@ import {
     inventLibrary,
     MISSING_IN_PHOTOS5,
     type InventedAsset,
+    type InventedFace,
     type LibraryLayout,
 } from './library.testutil';
 
@@ -30,6 +31,13 @@ const ASSETS: InventedAsset[] = [
         lat: 10.5,
         lon: -30.25,
         favorite: true,
+        orientation: 6,
+        edited: true,
+        camera: { make: 'Apple', model: 'iPhone 99', lens: 'back camera 4.2mm f/1.6' },
+        // Photos keeps the name as the device showed it, direction mark included.
+        importedBy: { app: 'com.example.camera', name: '\u200eCamera' },
+        importCode: 1,
+        views: 7,
         scores: {
             ZOVERALLAESTHETICSCORE: 0.8,
             ZCURATIONSCORE: 0.6,
@@ -47,7 +55,14 @@ const ASSETS: InventedAsset[] = [
         originalFilename: null,
         filename: 'B-LATE.png',
     },
-    { pk: 3, uuid: 'C-VIDEO', created: '2024-07-15T08:00:00Z', kind: 1, subtype: 101 },
+    {
+        pk: 3,
+        uuid: 'C-VIDEO',
+        created: '2024-07-15T08:00:00Z',
+        kind: 1,
+        subtype: 101,
+        duration: 12.5,
+    },
     {
         pk: 4,
         uuid: 'D-SELFIE',
@@ -93,17 +108,25 @@ const ASSETS: InventedAsset[] = [
     // An offset off the quarter hour, as Photos records for some cameras
     // whose clock drifted from the GPS time: kept as it is.
     { pk: 12, uuid: 'L-DRIFT', created: '2024-07-23T08:00:00Z', tzOffset: 7260 },
+    // Put in the Hidden album: never read.
+    { pk: 13, uuid: 'M-HIDDEN', created: '2024-07-24T08:00:00Z', hidden: true },
 ];
 
 const PEOPLE = [
-    { pk: 1, fullName: 'Alex Example' },
+    { pk: 1, fullName: 'Alex Example', uuid: 'PERSON-ALEX', keyFace: 7 },
     { pk: 2, fullName: '', displayName: 'Sam' },
     { pk: 3, fullName: null, displayName: null },
     { pk: 4, fullName: 'Biscuit' },
 ];
 
-const FACES = [
-    { asset: 1, person: 1 },
+const FACES: InventedFace[] = [
+    {
+        asset: 1,
+        person: 1,
+        center: [0.25, 0.75] as [number, number],
+        size: 0.12,
+        attributes: { ZAGETYPE: 3, ZGENDERTYPE: 2, ZSMILETYPE: 1 },
+    },
     { asset: 1, person: 1 },
     { asset: 1, person: 2 },
     // Detected, never named.
@@ -111,7 +134,8 @@ const FACES = [
     { asset: 1, person: null },
     // Hidden by the user: not a face.
     { asset: 1, person: 2, hidden: true },
-    { asset: 4, person: 1 },
+    // Analysed: an age guessed, the smile left at 0 — not guessed.
+    { asset: 4, person: 1, attributes: { ZAGETYPE: 5, ZSMILETYPE: 0 } },
     { asset: 11, person: 4, detectionType: 4 },
 ];
 
@@ -122,13 +146,13 @@ describe.each(['photos5', 'photos8'] as const)('readPhotosLibrary on a %s librar
     const read = async () => {
         const db = await libraryOf(layout);
         try {
-            return new Map(readPhotosLibrary(db).map((row) => [row.uuid, row]));
+            return new Map(readPhotosLibrary(db).photos.map((row) => [row.uuid, row]));
         } finally {
             db.close();
         }
     };
 
-    it('reads what the library shows: no trash, no burst frame left out', async () => {
+    it('reads what the library shows: no trash, no burst frame left out, nothing hidden', async () => {
         const rows = await read();
         expect([...rows.keys()].sort()).toEqual([
             'A-NOON',
@@ -213,6 +237,61 @@ describe.each(['photos5', 'photos8'] as const)('readPhotosLibrary on a %s librar
         expect(scores.noise).toBeUndefined();
     });
 
+    it('reads the camera, the app that imported it, and what was done with it', async () => {
+        const rows = await read();
+        expect(rows.get('A-NOON')).toMatchObject({
+            orientation: 6,
+            edited: true,
+            cameraMake: 'Apple',
+            cameraModel: 'iPhone 99',
+            lens: 'back camera 4.2mm f/1.6',
+            importedByApp: layout === 'photos8' ? 'com.example.camera' : null,
+            importedByName: layout === 'photos8' ? 'Camera' : null,
+            importedBy: 1,
+            views: layout === 'photos8' ? 7 : null,
+            durationSeconds: null,
+        });
+        expect(rows.get('B-LATE')).toMatchObject({
+            edited: false,
+            cameraModel: null,
+            importedBy: null,
+        });
+        expect(rows.get('C-VIDEO')).toMatchObject({ durationSeconds: 12.5 });
+    });
+
+    it('counts the frames of a burst, the hidden ones included', async () => {
+        const rows = await read();
+        expect(rows.get('E-BURST-KEPT')).toMatchObject({ burst: true, burstFrames: 2 });
+        expect(rows.get('A-NOON')).toMatchObject({ burst: false, burstFrames: null });
+    });
+
+    it('keeps each face, its person, its place in the photo and Photos’ guesses', async () => {
+        const db = await libraryOf(layout);
+        const { faces } = readPhotosLibrary(db);
+        db.close();
+        // Hidden faces, pets' (photos8), and those of photos not shown are left out.
+        expect(faces.filter((f) => f.asset === 'A-NOON')).toHaveLength(5);
+        const alex = layout === 'photos8' ? 'PERSON-ALEX' : 'person-1';
+        expect(faces[0]).toEqual({
+            source: 'apple-photos',
+            uuid: 'FACE-1',
+            asset: 'A-NOON',
+            personKey: alex,
+            person: 'Alex Example',
+            keyFace: false,
+            centerX: 0.25,
+            centerY: 0.75,
+            size: 0.12,
+            attributes: { age: 3, gender: 2, smile: 1 },
+        });
+        const key = faces.find((f) => f.asset === 'D-SELFIE');
+        expect(key).toMatchObject({ personKey: alex, keyFace: true, attributes: { age: 5 } });
+        // A face Photos never analysed: 0 in every code, so no guess at all.
+        expect(faces.find((f) => f.uuid === 'FACE-2')?.attributes).toEqual({});
+        // Grouped under a person nobody named yet.
+        expect(faces.filter((f) => f.person === null && f.personKey !== null)).toHaveLength(1);
+    });
+
     it('keeps signed scores, and drops the ones Photos left unscored', async () => {
         const rows = await read();
         expect(rows.get('D-SELFIE')!.scores).toEqual({ noise: -0.25, failure: 0 });
@@ -270,5 +349,6 @@ describe('the apple-photos source', () => {
         expect(drop.failedParsers).toEqual([]);
         expect(drop.photos).toHaveLength(9);
         expect(drop.photos.every((row) => row.source === 'apple-photos')).toBe(true);
+        expect(drop.photoFaces).toHaveLength(6);
     });
 });

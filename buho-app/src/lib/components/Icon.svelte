@@ -12,6 +12,7 @@
     import ListMusic from '@lucide/svelte/icons/list-music';
     import Music from '@lucide/svelte/icons/music';
     import Triangle from '@lucide/svelte/icons/triangle';
+    import Trophy from '@lucide/svelte/icons/trophy';
     import type { IconName } from './icons';
 
     /**
@@ -64,6 +65,9 @@
 {:else if name === 'book-open'}
     <!-- A guide: read from top to bottom. -->
     <BookOpen {size} />
+{:else if name === 'trophy'}
+    <!-- Photos' scores: its pictures ranked, the first of each score shown. -->
+    <Trophy {size} />
 {:else if name === 'garmin'}
     <!-- Garmin's mark is a triangle; the footprints are the step data, which is
          only one of the two things its export carries. -->

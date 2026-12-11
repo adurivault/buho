@@ -154,6 +154,7 @@ export async function runImport(
         threads,
         activity,
         photos,
+        photoFaces,
         unrecognisedFiles,
         failedParsers,
     } = await readDrop(entries);
@@ -310,6 +311,8 @@ export async function runImport(
         });
         await replaceSample('photos', hooks);
         await db.insertPhotos(photos);
+        // Beside the photos, like gait readings beside steps: not tallied.
+        if (photoFaces.length) await db.insertPhotoFaces(photoFaces);
         report.modules.push({
             module: 'photos',
             rows: photos.length,

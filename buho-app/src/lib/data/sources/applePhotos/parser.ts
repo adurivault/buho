@@ -1,5 +1,5 @@
 import { openSqlite } from '#lib/data/formats/sqlite.ts';
-import type { PhotoRow } from '#lib/types/photos.ts';
+import type { PhotoLibrary } from '#lib/types/photos.ts';
 import type { ImportEntry, SourceParser } from '../types';
 import { readPhotosLibrary } from './library';
 
@@ -30,8 +30,8 @@ export const applePhotosParser: SourceParser<'photos'> = {
         return DATABASE.test(entry.name) || LOG.test(entry.name) ? 1 : 0;
     },
 
-    async parse(entries: ImportEntry[]): Promise<PhotoRow[]> {
-        const rows: PhotoRow[] = [];
+    async parse(entries: ImportEntry[]): Promise<PhotoLibrary> {
+        const read: PhotoLibrary = { photos: [], faces: [] };
         // One drop can hold several libraries; each database reads with its own log.
         for (const database of entries.filter((entry) => DATABASE.test(entry.name))) {
             const folder = folderOf(database.path);
@@ -42,11 +42,13 @@ export const applePhotosParser: SourceParser<'photos'> = {
             try {
                 // Not spread into `push`: a large library is more rows than a
                 // call takes arguments.
-                for (const row of readPhotosLibrary(db)) rows.push(row);
+                const library = readPhotosLibrary(db);
+                for (const row of library.photos) read.photos.push(row);
+                for (const face of library.faces) read.faces.push(face);
             } finally {
                 db.close();
             }
         }
-        return rows;
+        return read;
     },
 };

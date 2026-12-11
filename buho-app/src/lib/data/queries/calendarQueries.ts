@@ -627,7 +627,7 @@ function toActivityEvent(row: Record<string, unknown>): ActivityEvent {
 }
 
 const PHOTOS_SQL = `
-    SELECT ${MINUTE_OF_DAY_SQL} AS minute, kind, subtype, filename
+    SELECT ${MINUTE_OF_DAY_SQL} AS minute, kind, subtype, filename, uuid
     FROM photos
     WHERE date = CAST($1 AS DATE)
     ORDER BY timestamp
@@ -639,6 +639,7 @@ function toPhotoEvent(row: Record<string, unknown>): PhotoEvent {
         kind: row.kind === 'video' ? 'video' : 'photo',
         subtype: row.subtype == null ? null : String(row.subtype),
         filename: String(row.filename ?? ''),
+        uuid: String(row.uuid ?? ''),
     };
 }
 

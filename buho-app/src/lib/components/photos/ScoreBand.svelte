@@ -1,153 +1,210 @@
 <script lang="ts">
-    import type { MonthScore } from '#lib/data/queries/photosQueries.ts';
-    import { CHART, MARK, fillVar, peakVar } from '#lib/visualizations/d3/chart.ts';
+    import type { PhotoDetail } from '#lib/data/queries/photosQueries.ts';
+    import { SCORE_FAMILIES, familyColor, scoreLabel, standing } from '#lib/photos/scores.ts';
+    import { themeStore } from '#lib/stores/themeStore.svelte.ts';
+    import type { PhotoScoreId } from '#lib/types/photos.ts';
+    import PhotoThumb from './PhotoThumb.svelte';
 
     /**
-     * One Photos score month by month: the median photo as a line, the middle
-     * half of the month's photos as the band around it. Months with no scored
-     * photo break the line rather than bridging it.
+     * One photo and all of its scores, side by side. The photo sits in a box
+     * of fixed size, whatever its shape, so nothing moves from one photo to
+     * the next but the dots: each is where the photo stands among the
+     * library's on that score, lowest on the left, highest on the right.
      */
     interface Props {
-        months: MonthScore[];
-        label: string;
-        height?: number;
+        detail: PhotoDetail | null;
+        /** The scores this library carries. */
+        available: Set<PhotoScoreId>;
     }
 
-    let { months, label, height = 220 }: Props = $props();
+    let { detail, available }: Props = $props();
 
-    let width = $state(0);
-    const MARGIN = { top: 12, right: 8, bottom: 22, left: 40 };
-
-    const innerWidth = $derived(Math.max(0, width - MARGIN.left - MARGIN.right));
-    const innerHeight = $derived(height - MARGIN.top - MARGIN.bottom);
-
-    /** Every month between the first and the last scored one, so gaps keep their width. */
-    const span = $derived.by(() => {
-        if (months.length === 0) return [];
-        const [fy, fm] = months[0].month.split('-').map(Number);
-        const [ly, lm] = months[months.length - 1].month.split('-').map(Number);
-        const all: string[] = [];
-        let [year, month] = [fy, fm];
-        while (year < ly || (year === ly && month <= lm)) {
-            all.push(`${year}-${String(month).padStart(2, '0')}`);
-            month += 1;
-            if (month > 12) [year, month] = [year + 1, 1];
-        }
-        return all;
-    });
-    const index = $derived(new Map(span.map((month, i) => [month, i])));
-
-    const domain = $derived.by(() => {
-        if (months.length === 0) return [0, 1];
-        const lo = Math.min(...months.map((m) => m.low));
-        const hi = Math.max(...months.map((m) => m.high));
-        const pad = (hi - lo) * 0.05 || 0.05;
-        return [lo - pad, hi + pad];
+    const families = $derived.by(() => {
+        void themeStore.theme;
+        return SCORE_FAMILIES.map((family) => ({
+            ...family,
+            color: familyColor(family),
+            scores: family.scores.filter((id) => available.has(id)),
+        })).filter((family) => family.scores.length > 0);
     });
 
-    const x = (month: string) =>
-        span.length <= 1
-            ? innerWidth / 2
-            : ((index.get(month) ?? 0) / (span.length - 1)) * innerWidth;
-    const y = (value: number) =>
-        innerHeight - ((value - domain[0]) / (domain[1] - domain[0])) * innerHeight;
-
-    /** Runs of consecutive months, each drawn as its own band and line. */
-    const runs = $derived.by(() => {
-        const out: MonthScore[][] = [];
-        let current: MonthScore[] = [];
-        let previous = -2;
-        for (const m of months) {
-            const i = index.get(m.month) ?? 0;
-            if (i !== previous + 1 && current.length) {
-                out.push(current);
-                current = [];
-            }
-            current.push(m);
-            previous = i;
-        }
-        if (current.length) out.push(current);
-        return out;
+    const taken = $derived.by(() => {
+        if (!detail) return '';
+        const d = new Date(detail.taken.replace(' ', 'T'));
+        return Number.isNaN(d.getTime()) ? detail.taken : d.toLocaleString();
     });
 
-    const band = (run: MonthScore[]) =>
-        `M${run.map((m) => `${x(m.month)},${y(m.high)}`).join('L')}L${[...run]
-            .reverse()
-            .map((m) => `${x(m.month)},${y(m.low)}`)
-            .join('L')}Z`;
-    const line = (run: MonthScore[]) =>
-        `M${run.map((m) => `${x(m.month)},${y(m.median)}`).join('L')}`;
-
-    const ticks = $derived([domain[0], (domain[0] + domain[1]) / 2, domain[1]]);
-    const yearTicks = $derived.by(() => {
-        const januaries = span.filter((month, i) => month.endsWith('-01') || i === 0);
-        const every = Math.max(1, Math.ceil(januaries.length / Math.max(1, innerWidth / 48)));
-        return januaries.filter((_, i) => i % every === 0);
-    });
-
-    const round = (v: number) => (Math.round(v * 100) / 100).toLocaleString();
+    const position = (id: PhotoScoreId) => {
+        const below = detail?.below[id];
+        return below == null ? null : below * 100;
+    };
 </script>
 
-<div class="score-band" bind:clientWidth={width}>
-    {#if width > 0}
-        <svg class="chart-svg" {width} {height} role="img" aria-label="{label} score per month">
-            <g transform="translate({MARGIN.left},{MARGIN.top})">
-                {#each ticks as tick (tick)}
-                    <line x1="0" x2={innerWidth} y1={y(tick)} y2={y(tick)} stroke={CHART.grid} />
-                    <text x="-6" y={y(tick)} dy="0.32em" text-anchor="end" fill={CHART.muted}>
-                        {round(tick)}
-                    </text>
-                {/each}
-                {#each runs as run, i (i)}
-                    <path d={band(run)} fill={fillVar('photos')} fill-opacity="0.45" />
-                    <path
-                        d={line(run)}
-                        fill="none"
-                        stroke={peakVar('photos')}
-                        stroke-width={MARK.line}
-                    />
-                    {#each run as m (m.month)}
-                        <circle
-                            cx={x(m.month)}
-                            cy={y(m.median)}
-                            r={run.length === 1 ? MARK.dotRadius : 0}
-                            fill={peakVar('photos')}
-                        />
-                        <rect
-                            x={x(m.month) - Math.max(2, innerWidth / Math.max(1, span.length) / 2)}
-                            y="0"
-                            width={Math.max(4, innerWidth / Math.max(1, span.length))}
-                            height={innerHeight}
-                            fill="transparent"
-                        >
-                            <title>
-                                {m.month} · median {round(m.median)}, middle half {round(
-                                    m.low
-                                )}–{round(m.high)} · {m.scored.toLocaleString()} photos
-                            </title>
-                        </rect>
-                    {/each}
-                {/each}
-                <line
-                    x1="0"
-                    x2={innerWidth}
-                    y1={innerHeight}
-                    y2={innerHeight}
-                    stroke={CHART.axis}
+<section class="band" aria-label="The photo picked and its scores">
+    <div class="photo">
+        <div class="frame">
+            {#if detail}
+                <PhotoThumb
+                    uuid={detail.uuid}
+                    size="large"
+                    fit="contain"
+                    label={detail.filename ?? ''}
                 />
-                {#each yearTicks as month (month)}
-                    <text x={x(month)} y={innerHeight + 15} fill={CHART.muted}>
-                        {month.slice(0, 4)}
-                    </text>
+            {/if}
+        </div>
+        {#if detail}
+            <p class="meta">
+                <strong>{taken}</strong>
+                <span>{[detail.cameraModel, detail.origin].filter(Boolean).join(' · ')}</span>
+                {#if detail.people.length}<span>{detail.people.join(', ')}</span>{/if}
+            </p>
+        {:else}
+            <p class="meta"><span>Pick a tile to see its scores.</span></p>
+        {/if}
+    </div>
+
+    <div class="families" style:--columns={families.length}>
+        {#each families as family (family.id)}
+            <div class="family" style:--family={family.color}>
+                <span class="family-name"><span class="swatch"></span>{family.label}</span>
+                {#each family.scores as id (id)}
+                    {@const at = position(id)}
+                    <div
+                        class="gauge"
+                        title="{scoreLabel(id)}{at == null
+                            ? ' · not scored'
+                            : ` · ${standing(at / 100)}`}"
+                    >
+                        <span class="label">{scoreLabel(id)}</span>
+                        <span class="track">
+                            {#if at != null}<span class="dot" style:left="{at}%"></span>{/if}
+                        </span>
+                    </div>
                 {/each}
-            </g>
-        </svg>
-    {/if}
-</div>
+            </div>
+        {/each}
+    </div>
+</section>
 
 <style>
-    .score-band {
-        width: 100%;
-        min-height: 1px;
+    .band {
+        display: flex;
+        gap: 1.25rem;
+        padding: 0.85rem 1rem;
+        border: 1px solid hsl(var(--border));
+        border-radius: var(--radius-lg);
+        background: hsl(var(--card));
+    }
+
+    .photo {
+        flex: none;
+        width: 13.75rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.35rem;
+    }
+
+    /* Fixed, whatever the photo's shape: the gauges never move. */
+    .frame {
+        width: 13.75rem;
+        height: 10.3rem;
+        border-radius: 8px;
+        overflow: hidden;
+        background: hsl(var(--muted) / 0.5);
+    }
+
+    .meta {
+        display: flex;
+        flex-direction: column;
+        font-size: 0.75rem;
+        line-height: 1.35;
+        color: hsl(var(--muted-foreground));
+    }
+
+    .meta strong {
+        font-weight: 600;
+        color: hsl(var(--foreground));
+    }
+
+    .families {
+        flex: 1;
+        min-width: 0;
+        display: grid;
+        grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+        gap: 1.1rem;
+        align-content: start;
+    }
+
+    .family {
+        display: flex;
+        flex-direction: column;
+        gap: 0.2rem;
+        min-width: 0;
+    }
+
+    .family-name {
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+        margin-bottom: 0.15rem;
+        font-size: 0.78rem;
+        font-weight: 600;
+    }
+
+    .swatch {
+        width: 0.6rem;
+        height: 0.6rem;
+        border-radius: 999px;
+        background: var(--family);
+    }
+
+    .gauge {
+        display: grid;
+        grid-template-columns: 5.6rem minmax(0, 1fr);
+        align-items: center;
+        gap: 0.4rem;
+        height: 1.15rem;
+    }
+
+    .label {
+        font-size: 0.72rem;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .track {
+        position: relative;
+        height: 0.5rem;
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--family) 22%, transparent);
+    }
+
+    .dot {
+        position: absolute;
+        top: 50%;
+        width: 0.75rem;
+        height: 0.75rem;
+        border-radius: 999px;
+        background: var(--family);
+        box-shadow: 0 0 0 2px hsl(var(--card));
+        transform: translate(-50%, -50%);
+        transition: left 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .dot {
+            transition: none;
+        }
+    }
+
+    @media (max-width: 1023px) {
+        .band {
+            flex-direction: column;
+        }
+
+        .families {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
     }
 </style>

@@ -56,7 +56,10 @@ export const SOURCE_STORAGE: Record<string, SourceStore[]> = {
     ],
     strava: [{ module: 'positions', table: 'location_segments', scope: bySource('strava') }],
     arc: [{ module: 'positions', table: 'location_segments', scope: bySource('arc') }],
-    'apple-photos': [{ module: 'photos', table: 'photos', scope: bySource('apple-photos') }],
+    'apple-photos': [
+        { module: 'photos', table: 'photos', scope: bySource('apple-photos') },
+        { module: 'photos', table: 'photo_faces', scope: bySource('apple-photos'), beside: true },
+    ],
 };
 
 /**

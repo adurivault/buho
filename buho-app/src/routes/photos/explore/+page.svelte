@@ -1,329 +1,622 @@
 <script lang="ts">
-    // A first explorer: what a library holds — when, who, and how Photos scored
-    // it — laid out so that what the module is for can be decided by looking at
-    // real libraries. Nothing cross-filters yet.
-    import ModuleEmptyState from '#lib/components/ModuleEmptyState.svelte';
-    import MonthBars from '#lib/components/photos/MonthBars.svelte';
-    import ScoreBand from '#lib/components/photos/ScoreBand.svelte';
-    import WeekHours from '#lib/components/photos/WeekHours.svelte';
-    import {
-        getPhotosByHourWeekday,
-        getPhotosPerMonth,
-        getPhotosSummary,
-        getScoreAvailability,
-        getScoreByMonth,
-        getTopPeople,
-        type HourWeekdayCell,
-        type MonthCount,
-        type MonthScore,
-        type PersonCount,
-        type PhotosSummary,
-        type ScoreAvailability,
-    } from '#lib/data/queries/photosQueries.ts';
-    import { moduleById } from '#lib/data/modules.ts';
+    import { onDestroy, untrack } from 'svelte';
+    import { themeStore } from '#lib/stores/themeStore.svelte.ts';
     import { dataStore } from '#lib/stores/dataStore.svelte.ts';
-    import type { PhotoScoreId } from '#lib/types/photos.ts';
-
-    const module = moduleById('photos');
-    const dbReady = $derived(dataStore.loaded.photos && !dataStore.isLoading);
-
-    let summary = $state.raw<PhotosSummary | null>(null);
-    let months = $state.raw<MonthCount[]>([]);
-    let week = $state.raw<HourWeekdayCell[]>([]);
-    let people = $state.raw<PersonCount[]>([]);
-    let scores = $state.raw<ScoreAvailability[]>([]);
-    let score = $state<PhotoScoreId | null>(null);
-    let scoreMonths = $state.raw<MonthScore[]>([]);
-
-    const currentScore = $derived(scores.find((s) => s.id === score) ?? null);
-    const topPeople = $derived(Math.max(1, ...people.map((p) => p.photos)));
-
-    async function loadScore(next: PhotoScoreId) {
-        score = next;
-        scoreMonths = await getScoreByMonth(next);
-    }
-
-    async function loadAll() {
-        try {
-            [summary, months, week, people, scores] = await Promise.all([
-                getPhotosSummary(),
-                getPhotosPerMonth(),
-                getPhotosByHourWeekday(),
-                getTopPeople(15),
-                getScoreAvailability(),
-            ]);
-            if (scores.length) await loadScore(scores[0].id);
-        } catch (error) {
-            console.error('Failed to read the photos:', error);
-        }
-    }
+    import { photosExplorerFilters } from '#lib/stores/photosExplorerFilters.svelte.ts';
+    import { peakColor } from '#lib/visualizations/themeColors.ts';
+    import { moduleById } from '#lib/data/modules.ts';
+    import {
+        getPhotoBasePoints,
+        getPhotoTimeDomain,
+        type PhotoBasePoint,
+    } from '#lib/data/queries/photosQueries.ts';
+    import {
+        breakdowns,
+        dowLabel,
+        markMatched,
+        soleFailure,
+        topNSlices,
+        valueTests,
+        inWindow,
+        type CrossfilterTest,
+        type DimensionSlice,
+        type ValueDimension,
+    } from '#lib/explorer/crossfilter.ts';
+    import { firstFilterValue } from '#lib/utils/filters.ts';
+    import { stickyColor } from '#lib/utils/dimensionColors.ts';
+    import { SCORE_FAMILIES, familyColor, scoreLabel, storedPhotos } from '#lib/photos/scores.ts';
+    import {
+        binIndex,
+        binsToRange,
+        equalEdges,
+        position,
+        inRange,
+        rangeToBins,
+        scoreDomain,
+    } from '#lib/photos/histograms.ts';
+    import { PHOTO_SCORES, type PhotoScoreId } from '#lib/types/photos.ts';
+    import type { NumericRangeFilterValue } from '#lib/types/filters.ts';
+    import ExplorerIndicators, {
+        type Indicator,
+    } from '#lib/components/visualizations/ExplorerIndicators.svelte';
+    import ClearFiltersButton from '#lib/components/visualizations/ClearFiltersButton.svelte';
+    import ConstellationChart from '#lib/components/visualizations/ConstellationChart.svelte';
+    import DimensionPie from '#lib/components/visualizations/DimensionPie.svelte';
+    import LoadingOverlay from '#lib/components/LoadingOverlay.svelte';
+    import ModuleEmptyState from '#lib/components/ModuleEmptyState.svelte';
+    import PhotoThumb from '#lib/components/photos/PhotoThumb.svelte';
+    import { photoPreviews } from '#lib/stores/photoPreviewsStore.svelte.ts';
+    import ScoreHistograms, {
+        type HistogramRow,
+    } from '#lib/components/photos/ScoreHistograms.svelte';
 
     /**
-     * How many photos are stored, from the inventory every import and removal
-     * refreshes — so the page reads again when a library is added or taken out.
+     * Every photo and video as a dot — its day across, its hour down — with a
+     * small histogram per score beside and the pies under, all filtering one
+     * another. Like every Explorer, the points are read once and filtered in
+     * memory.
      */
-    const stored = $derived(
-        dataStore.inventory
-            .flatMap((source) => source.holdings)
-            .filter((holding) => holding.module === 'photos')
-            .reduce((total, holding) => total + holding.rows, 0)
+
+    const module = moduleById('photos');
+    const MATCHED_COLOR = $derived.by(() => {
+        void themeStore.theme;
+        return peakColor('photos');
+    });
+
+    let basePoints = $state.raw<PhotoBasePoint[]>([]);
+    let matchVersion = $state(0);
+    let pieSlices = $state<Record<string, DimensionSlice[]>>({});
+    let histogramRows = $state<HistogramRow[]>([]);
+    let tiles = $state({ photos: 0, videos: 0, favourites: 0 });
+    /** A few photos of the selection, spread over its time, to see what it holds. */
+    let previews = $state.raw<PhotoBasePoint[]>([]);
+    /** The photo under the pointer, in the constellation or the strip: marked on every histogram. */
+    let hovered = $state<string | null>(null);
+    const byUuid = $derived(new Map(basePoints.map((p) => [p.uuid, p])));
+    /** Where the hovered photo sits on each histogram, as a share of its width. */
+    const markers = $derived.by(() => {
+        const point = hovered ? byUuid.get(hovered) : undefined;
+        const out: Record<string, number | null> = {};
+        if (!point) return out;
+        for (const measure of measures) {
+            const value = measure.get(point);
+            out[measure.id] = Number.isNaN(value) ? null : position(value, measure.edges);
+        }
+        return out;
+    });
+    const PREVIEWS = 8;
+
+    let initialLoad = $state(true);
+    let containerWidth = $state(0);
+    let containerHeight = $state(0);
+    let viewportHeight = $state(0);
+    let timeDomain = $state<[number, number] | null>(null);
+    let viewTimeDomain = $state.raw<[number, number] | null>(null);
+    let viewHourDomain = $state.raw<[number, number] | null>(null);
+
+    const pieSize = $derived(Math.max(56, Math.min(120, Math.round(viewportHeight * 0.1) - 20)));
+    const activeFilters = $derived(photosExplorerFilters.activeFilters);
+    const dbReady = $derived(dataStore.loaded.photos && !dataStore.isLoading);
+    const stored = $derived(storedPhotos(dataStore.inventory));
+
+    // --- Pies -----------------------------------------------------------------
+    type Dim = ValueDimension<PhotoBasePoint> & { label: string; format?: (v: string) => string };
+    const PIE_DIMS: Dim[] = [
+        { key: 'kind', field: 'fKind', label: 'Kind' },
+        { key: 'opened', field: 'fOpened', label: 'Opened' },
+        { key: 'origin', field: 'fOrigin', label: 'Added by' },
+        { key: 'camera', field: 'fCamera', label: 'Camera' },
+        { key: 'dayofweek', field: 'dow', label: 'Day of week', format: dowLabel },
+        { key: 'year', field: 'year', label: 'Year' },
+    ];
+    /** Enough for the Opened pie's every slice. */
+    const TOP_N = 12;
+
+    // --- Histograms -------------------------------------------------------------
+    /** Bins per score histogram: enough to see a shape, few enough to pick by hand. */
+    const BINS = 20;
+    const RANGE_PREFIX = 'range:';
+    const scoreIndex = new Map(PHOTO_SCORES.map(({ id }, i) => [id, i]));
+
+    /** One histogram: what it measures on a photo, and its bins. */
+    interface Measure {
+        id: string;
+        label: string;
+        family: string;
+        color: () => string;
+        edges: number[];
+        get: (p: PhotoBasePoint) => number;
+    }
+
+    /** Every score this library carries, family by family. */
+    let measures = $state.raw<Measure[]>([]);
+
+    function prepareMeasures(points: PhotoBasePoint[]) {
+        const out: Measure[] = [];
+        for (const family of SCORE_FAMILIES) {
+            for (const id of family.scores) {
+                const index = scoreIndex.get(id)!;
+                const domain = scoreDomain(points.map((p) => p.scores[index]));
+                if (!domain) continue;
+                out.push({
+                    id,
+                    label: scoreLabel(id as PhotoScoreId),
+                    family: family.label,
+                    color: () => familyColor(family),
+                    edges: equalEdges(domain, BINS),
+                    get: (p) => p.scores[index],
+                });
+            }
+        }
+        measures = out;
+    }
+
+    /** The ranges picked, by histogram. */
+    const ranges = $derived.by(() => {
+        const out = new Map<string, NumericRangeFilterValue>();
+        for (const [key, value] of Object.entries(activeFilters)) {
+            if (!key.startsWith(RANGE_PREFIX) || value == null || typeof value !== 'object')
+                continue;
+            const range = value as NumericRangeFilterValue;
+            if ('min' in range && 'max' in range) out.set(key.slice(RANGE_PREFIX.length), range);
+        }
+        return out;
+    });
+
+    function pickRange(id: string, bins: [number, number] | null) {
+        const key = RANGE_PREFIX + id;
+        const measure = measures.find((m) => m.id === id);
+        if (!bins || !measure) {
+            photosExplorerFilters.removeFilter(key, 'bar');
+            return;
+        }
+        photosExplorerFilters.setFilter(key, binsToRange(bins[0], bins[1], measure.edges), 'bar');
+    }
+
+    /** Every filter as a test: the pies' values, and a range per histogram picked. */
+    function filterTests(): CrossfilterTest<PhotoBasePoint>[] {
+        const tests = valueTests(activeFilters, PIE_DIMS);
+        for (const measure of measures) {
+            const range = ranges.get(measure.id);
+            if (range) {
+                tests.push({
+                    key: RANGE_PREFIX + measure.id,
+                    pass: (p) => inRange(measure.get(p), range),
+                });
+            }
+        }
+        return tests;
+    }
+
+    // --- Coloring ---------------------------------------------------------------
+    let colorBy = $state<string | null>(null);
+    const colorDim = $derived(PIE_DIMS.find((d) => d.key === colorBy) ?? null);
+    const colorCategories = $derived(
+        colorBy && colorDim
+            ? (pieSlices[colorBy] ?? []).map((s) => ({
+                  value: s.value,
+                  color: stickyColor(colorBy as string, s.value),
+              }))
+            : []
     );
+
+    function constellationTooltip(m: Record<string, unknown>) {
+        const taken = new Date(String(m.taken).replace(' ', 'T'));
+        const lines = [
+            `${m.kind} · ${Number.isNaN(taken.getTime()) ? m.taken : taken.toLocaleString()}`,
+        ];
+        const names = (m.people as string[]) ?? [];
+        if (names.length) lines.push(names.join(', '));
+        return { title: (m.filename as string) ?? '', lines };
+    }
+
+    // --- Recompute ----------------------------------------------------------------
+    function computeMatched() {
+        markMatched(basePoints, filterTests());
+        matchVersion += 1;
+    }
+
+    function computeBreakdowns() {
+        const tests = filterTests();
+        const window = { time: viewTimeDomain, hour: viewHourDomain };
+        let photos = 0;
+        let videos = 0;
+        let favourites = 0;
+        const matched: PhotoBasePoint[] = [];
+
+        const totals = breakdowns(basePoints, {
+            tests,
+            dimensions: PIE_DIMS,
+            window,
+            onMatch: (p) => {
+                if (p.fKind === 'Video' || p.fKind === 'Screen recording') videos += 1;
+                else photos += 1;
+                if (p.metadata.favorite) favourites += 1;
+                matched.push(p);
+            },
+        });
+        // Evenly through the selection, which is in time order.
+        const step = matched.length / PREVIEWS;
+        previews =
+            matched.length <= PREVIEWS
+                ? matched
+                : Array.from({ length: PREVIEWS }, (_, k) => matched[Math.floor((k + 0.5) * step)]);
+        pieSlices = Object.fromEntries(
+            PIE_DIMS.map((d) => [d.key, topNSlices(totals[d.key], TOP_N)])
+        );
+
+        // The histograms, in one more pass: like the pies, each ignores its
+        // own range, so a point counts for one if it passes every other test.
+        const bins = measures.map((m) => new Array<number>(m.edges.length - 1).fill(0));
+        const base = measures.map((m) => new Array<number>(m.edges.length - 1).fill(0));
+        for (const p of basePoints) {
+            const failed = soleFailure(p, tests);
+            const visible = inWindow(p, window);
+            measures.forEach((measure, k) => {
+                const value = measure.get(p);
+                if (Number.isNaN(value)) return;
+                const b = binIndex(value, measure.edges);
+                base[k][b] += 1;
+                if (!visible || failed === false) return;
+                if (failed === null || failed === RANGE_PREFIX + measure.id) bins[k][b] += 1;
+            });
+        }
+        void themeStore.theme;
+        histogramRows = measures.map((measure, k) => {
+            const range = ranges.get(measure.id);
+            return {
+                id: measure.id,
+                label: measure.label,
+                color: measure.color(),
+                family: measure.family,
+                bins: bins[k],
+                base: base[k],
+                edges: measure.edges,
+                picked: range ? rangeToBins(range, measure.edges) : null,
+            };
+        });
+        tiles = { photos, videos, favourites };
+    }
+
+    let raf = 0;
+    function scheduleBreakdowns() {
+        if (raf) return;
+        raf = requestAnimationFrame(() => {
+            raf = 0;
+            computeBreakdowns();
+        });
+    }
+    onDestroy(() => raf && cancelAnimationFrame(raf));
+
+    let seq = 0;
+    async function load() {
+        const run = ++seq;
+        try {
+            const [points, domain] = await Promise.all([
+                getPhotoBasePoints(),
+                getPhotoTimeDomain(),
+            ]);
+            if (run !== seq) return;
+            timeDomain = domain;
+            prepareMeasures(points);
+            basePoints = points;
+            prevSig = matchSig();
+            computeMatched();
+        } catch (error) {
+            console.error('Error loading the photos:', error);
+        } finally {
+            if (run === seq) initialLoad = false;
+        }
+    }
 
     let readFor = -1;
     $effect(() => {
         const rows = stored;
-        if (!dbReady || readFor === rows) return;
+        if (!dbReady) {
+            readFor = -1;
+            return;
+        }
+        if (readFor === rows) return;
         readFor = rows;
-        void loadAll();
+        void load();
     });
 
-    const share = (part: number, total: number) =>
-        total > 0 ? `${Math.round((part / total) * 100).toLocaleString()}%` : '–';
+    const matchSig = () =>
+        JSON.stringify([
+            ...PIE_DIMS.map((d) => activeFilters[d.key] ?? null),
+            [...ranges.entries()],
+        ]);
+    let prevSig = '';
+    $effect(() => {
+        if (!dbReady) return;
+        const sig = matchSig();
+        untrack(() => {
+            if (sig === prevSig || basePoints.length === 0) return;
+            prevSig = sig;
+            computeMatched();
+        });
+    });
 
-    const fullDay = (day: string | null) =>
-        day
-            ? new Date(`${day}T00:00:00`).toLocaleDateString(undefined, {
-                  day: 'numeric',
-                  month: 'short',
-                  year: 'numeric',
-              })
-            : '–';
+    $effect(() => {
+        void basePoints;
+        void matchVersion;
+        void viewTimeDomain;
+        void viewHourDomain;
+        void themeStore.theme;
+        if (!dbReady) return;
+        scheduleBreakdowns();
+    });
+
+    const indicators = $derived<Indicator[]>([
+        { value: tiles.photos.toLocaleString(), label: 'photos' },
+        { value: tiles.videos.toLocaleString(), label: 'videos' },
+        { value: tiles.favourites.toLocaleString(), label: 'favourites' },
+    ]);
 </script>
 
-<div class="page">
+<svelte:window bind:innerHeight={viewportHeight} />
+
+<div class="explorer-page">
     {#if !dbReady}
         <ModuleEmptyState {module} />
-    {:else if !summary}
-        <p class="note">Reading your photos…</p>
     {:else}
-        <section class="figures" aria-label="The library at a glance">
-            <div>
-                <b>{summary.total.toLocaleString()}</b>
-                <span>photos and videos</span>
+        <div class="header-bar">
+            <ExplorerIndicators items={indicators} />
+            <div class="header-tools">
+                {#if photosExplorerFilters.hasActiveFilters}
+                    <ClearFiltersButton onclick={() => photosExplorerFilters.clearAll()} />
+                {/if}
             </div>
-            <div>
-                <b>{fullDay(summary.firstDay)}</b>
-                <span>to {fullDay(summary.lastDay)}</span>
-            </div>
-            <div>
-                <b>{share(summary.located, summary.total)}</b>
-                <span>with a place</span>
-            </div>
-            <div>
-                <b>{share(summary.withPeople, summary.total)}</b>
-                <span>with a named person</span>
-            </div>
-            <div>
-                <b>{summary.videos.toLocaleString()}</b>
-                <span>videos</span>
-            </div>
-            <div>
-                <b>{summary.screenshots.toLocaleString()}</b>
-                <span>screenshots</span>
-            </div>
-            <div>
-                <b>{summary.selfies.toLocaleString()}</b>
-                <span>selfies</span>
-            </div>
-            <div>
-                <b>{summary.favorites.toLocaleString()}</b>
-                <span>favourites</span>
-            </div>
-        </section>
+        </div>
 
-        <section class="panel wide">
-            <h2>Every month</h2>
-            <p class="note">Photos and videos taken each month. Hover a month for the split.</p>
-            <MonthBars {months} />
-        </section>
-
-        <section class="panel">
-            <h2>Through the week</h2>
-            <p class="note">
-                By the clock where each photo was taken. The strongest colour marks the busiest
-                hours of this library.
-            </p>
-            <WeekHours cells={week} />
-        </section>
-
-        <section class="panel">
-            <h2>People</h2>
-            {#if people.length === 0}
-                <p class="note">
-                    No face in this library has a name yet. Photos names people once you tell it who
-                    they are, in its People album.
-                </p>
-            {:else}
-                <ol class="people">
-                    {#each people as person (person.name)}
-                        <li title="{fullDay(person.firstDay)} – {fullDay(person.lastDay)}">
-                            <span class="name">{person.name}</span>
-                            <span class="bar" style:width="{(person.photos / topPeople) * 100}%"
-                            ></span>
-                            <span class="count">{person.photos.toLocaleString()}</span>
-                        </li>
-                    {/each}
-                </ol>
-            {/if}
-        </section>
-
-        <section class="panel wide">
-            <h2>Scores</h2>
-            {#if scores.length === 0}
-                <p class="note">This library carries none of the scores Photos computes.</p>
-            {:else}
-                <label class="picker">
-                    Score
-                    <select
-                        value={score}
-                        onchange={(event) =>
-                            loadScore(
-                                (event.currentTarget as HTMLSelectElement).value as PhotoScoreId
-                            )}
-                    >
-                        {#each scores as option (option.id)}
-                            <option value={option.id}>{option.label}</option>
-                        {/each}
-                    </select>
-                    {#if currentScore}
-                        <span class="note">
-                            {currentScore.scored.toLocaleString()} photos scored
-                        </span>
+        <section class="explorer-grid" aria-label="Photos explorer layout">
+            <article class="panel constellation" aria-label="Every photo, by day and hour">
+                <div
+                    class="constellation-host"
+                    bind:clientWidth={containerWidth}
+                    bind:clientHeight={containerHeight}
+                >
+                    {#if initialLoad}
+                        <div class="loading">
+                            <LoadingOverlay message="Laying out the photos..." />
+                        </div>
+                    {:else if containerWidth > 0 && containerHeight > 0}
+                        <ConstellationChart
+                            data={basePoints}
+                            {matchVersion}
+                            width={containerWidth}
+                            height={containerHeight}
+                            {timeDomain}
+                            colorField={colorDim?.field ?? null}
+                            {colorCategories}
+                            matchedColor={MATCHED_COLOR}
+                            formatTooltip={constellationTooltip}
+                            bind:viewTimeDomain
+                            bind:viewHourDomain
+                            onHover={(meta) => (hovered = meta ? String(meta.uuid) : null)}
+                        >
+                            {#snippet tooltipPreview(meta)}
+                                <PhotoThumb uuid={String(meta.uuid)} fit="contain" />
+                            {/snippet}
+                        </ConstellationChart>
                     {/if}
-                </label>
-                <p class="note">
-                    Photos scores every picture with its own models and does not say how. The line
-                    is the month's median photo, the band the middle half of them.
-                </p>
-                <ScoreBand months={scoreMonths} label={currentScore?.label ?? ''} />
-            {/if}
+                </div>
+            </article>
+
+            <div class="side">
+                <aside class="panel scores" aria-label="Scores">
+                    {#if !initialLoad}
+                        <ScoreHistograms rows={histogramRows} {markers} onPick={pickRange} />
+                    {/if}
+                </aside>
+                {#if !initialLoad && previews.length}
+                    <aside class="panel previews" aria-label="Photos of the selection">
+                        <h3>In the selection</h3>
+                        <div class="preview-grid">
+                            {#each previews as point (point.uuid)}
+                                <span
+                                    class="preview"
+                                    role="presentation"
+                                    onmouseenter={() => (hovered = point.uuid)}
+                                    onmouseleave={() => (hovered = null)}
+                                >
+                                    <PhotoThumb
+                                        uuid={point.uuid}
+                                        label={String(point.metadata.filename ?? '')}
+                                    />
+                                </span>
+                            {/each}
+                        </div>
+                        {#if !photoPreviews.available}
+                            <p class="note">
+                                Drop the whole Photos library, not its database alone, to see the
+                                pictures.
+                            </p>
+                        {/if}
+                    </aside>
+                {/if}
+            </div>
         </section>
+
+        {#if !initialLoad}
+            <section class="dimensions-row" aria-label="Breakdowns">
+                {#each PIE_DIMS as pd (pd.key)}
+                    <DimensionPie
+                        title={pd.label}
+                        filterKey={pd.key}
+                        slices={pieSlices[pd.key] ?? []}
+                        size={pieSize}
+                        format={pd.format}
+                        sliceValue={(s) => s.plays}
+                        formatValue={(v) => `${Math.round(v).toLocaleString()} photos`}
+                        selectedValue={firstFilterValue(activeFilters, pd.key)}
+                        onSelect={(v) =>
+                            v === null
+                                ? photosExplorerFilters.removeFilter(pd.key, 'pie')
+                                : photosExplorerFilters.setFilter(pd.key, v, 'pie')}
+                        colorByEnabled
+                        colorByActive={colorBy === pd.key}
+                        onToggleColorBy={() => (colorBy = colorBy === pd.key ? null : pd.key)}
+                    />
+                {/each}
+            </section>
+        {/if}
     {/if}
 </div>
 
 <style>
-    .page {
-        padding: 1rem;
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        align-content: start;
-        gap: 1rem;
-        color: hsl(var(--foreground));
-        background: var(--bg-primary, hsl(var(--background)));
-        min-height: 100%;
-    }
-
-    .page > :global(*:not(.panel)) {
-        grid-column: 1 / -1;
-    }
-
-    .figures {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.75rem 2rem;
-    }
-
-    .figures div {
+    .explorer-page {
+        height: 100%;
+        box-sizing: border-box;
         display: flex;
         flex-direction: column;
+        gap: 0.75rem;
+        padding: 1rem;
+        background: var(--bg-primary, hsl(var(--background)));
+        color: hsl(var(--foreground));
     }
 
-    .figures b {
-        font-family: var(--font-display);
-        font-size: var(--text-figure);
-        font-weight: 600;
-        color: var(--module-accent);
-        font-variant-numeric: tabular-nums;
+    .header-bar {
+        flex: none;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.65rem 1.25rem;
     }
 
-    .figures span {
-        font-size: var(--text-label);
-        color: hsl(var(--muted-foreground));
+    .header-tools {
+        margin-left: auto;
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+    }
+
+    .explorer-grid {
+        flex: 1;
+        min-height: 0;
+        display: grid;
+        gap: 1rem;
+        /* The histograms keep a narrow column whatever the screen: stretched
+           wide, they flatten into lines. */
+        grid-template-columns: minmax(0, 1fr) clamp(21rem, 28vw, 27rem);
+        grid-template-rows: minmax(0, 1fr);
+        grid-template-areas: 'constellation side';
     }
 
     .panel {
+        min-height: 0;
+        border: 1px solid var(--border, hsl(var(--border)));
+        border-radius: var(--radius-lg);
+        background: var(--bg-secondary, hsl(var(--card)));
+        padding: 1rem;
         display: flex;
         flex-direction: column;
-        gap: 0.5rem;
-        padding: 0.9rem 1rem;
-        border: 1px solid hsl(var(--border));
-        border-radius: var(--radius-md);
-        background: hsl(var(--card));
+        gap: 0.75rem;
+    }
+
+    .constellation {
+        grid-area: constellation;
         min-width: 0;
     }
 
-    .panel.wide {
-        grid-column: 1 / -1;
+    .constellation-host {
+        width: 100%;
+        flex: 1;
+        min-height: 0;
     }
 
-    h2 {
-        margin: 0;
-        font-family: var(--font-display);
-        font-size: var(--text-subheading);
+    .loading {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .side {
+        grid-area: side;
+        min-width: 0;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+    }
+
+    .scores {
+        flex: 1;
+        min-height: 0;
+        overflow: hidden;
+    }
+
+    .previews {
+        flex: none;
+        gap: 0.5rem;
+        padding: 0.75rem 1rem;
+    }
+
+    .previews h3 {
+        font-size: 0.875rem;
         font-weight: 600;
-        color: hsl(var(--heading));
+    }
+
+    .preview-grid {
+        display: grid;
+        grid-template-columns: repeat(8, minmax(0, 1fr));
+        gap: 4px;
+    }
+
+    .preview {
+        display: block;
+        aspect-ratio: 1;
+        border-radius: 4px;
+        overflow: hidden;
+    }
+
+    .preview:hover {
+        outline: 2px solid var(--module-peak);
+        outline-offset: 1px;
     }
 
     .note {
-        margin: 0;
-        font-size: var(--text-label);
-        line-height: 1.4;
+        font-size: 0.75rem;
         color: hsl(var(--muted-foreground));
     }
 
-    .people {
-        list-style: none;
-        margin: 0;
-        padding: 0;
-        display: grid;
-        grid-template-columns: minmax(6rem, max-content) 1fr auto;
-        align-items: center;
-        gap: 0.3rem 0.6rem;
-        font-size: var(--text-small);
-    }
-
-    .people li {
-        display: contents;
-    }
-
-    .people .name {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
-
-    .people .bar {
-        height: 0.6rem;
-        border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
-        background: var(--module-fill);
-    }
-
-    .people .count {
-        font-variant-numeric: tabular-nums;
-        color: hsl(var(--muted-foreground));
-    }
-
-    .picker {
+    .dimensions-row {
+        flex: none;
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
-        gap: 0.5rem;
-        font-size: var(--text-label);
-        color: hsl(var(--muted-foreground));
+        justify-content: space-between;
+        gap: 0.75rem 1.25rem;
+        padding: 0.75rem 1rem;
+        border: 1px solid var(--border, hsl(var(--border)));
+        border-radius: var(--radius-lg);
+        background: var(--bg-secondary, hsl(var(--card)));
     }
 
-    .picker select {
-        font: inherit;
-        font-size: var(--text-small);
-        color: hsl(var(--foreground));
-        background: hsl(var(--background));
-        border: 1px solid hsl(var(--border));
-        border-radius: var(--radius-sm);
-        padding: 0.15rem 0.35rem;
-    }
+    @media (max-width: 1023px) {
+        .explorer-page {
+            height: auto;
+            min-height: 100%;
+        }
 
-    @media (max-width: 900px) {
-        .page {
-            grid-template-columns: minmax(0, 1fr);
+        .explorer-grid {
+            grid-template-columns: 1fr;
+            grid-template-rows: auto auto;
+            grid-template-areas:
+                'constellation'
+                'side';
+        }
+
+        .constellation-host {
+            min-height: 26rem;
+        }
+
+        .scores {
+            min-height: 34rem;
         }
     }
 </style>

@@ -1,4 +1,4 @@
-import { PHOTO_SCORES, type PhotoRow } from '#lib/types/photos.ts';
+import { FACE_ATTRIBUTES, PHOTO_SCORES, type PhotoFace, type PhotoRow } from '#lib/types/photos.ts';
 import { insertStaged } from './client';
 import type { StagedTable } from './staging';
 
@@ -20,10 +20,22 @@ export const PHOTOS_COLUMNS = [
     'lat',
     'lon',
     'favorite',
-    'hidden',
     'selfie',
     'portrait',
     'burst',
+    'burst_frames',
+    'orientation',
+    'edited',
+    'duration_s',
+    'camera_make',
+    'camera_model',
+    'lens',
+    'imported_by_app',
+    'imported_by_name',
+    'imported_by',
+    'views',
+    'plays',
+    'shares',
     'faces',
     'people',
     ...SCORE_COLUMNS,
@@ -64,10 +76,22 @@ export const PHOTOS_TABLE: StagedTable<PhotoRow> = {
         lat DOUBLE,
         lon DOUBLE,
         favorite BOOLEAN,
-        hidden BOOLEAN,
         selfie BOOLEAN,
         portrait BOOLEAN,
         burst BOOLEAN,
+        burst_frames INTEGER,
+        orientation INTEGER,
+        edited BOOLEAN,
+        duration_s DOUBLE,
+        camera_make VARCHAR,
+        camera_model VARCHAR,
+        lens VARCHAR,
+        imported_by_app VARCHAR,
+        imported_by_name VARCHAR,
+        imported_by INTEGER,
+        views INTEGER,
+        plays INTEGER,
+        shares INTEGER,
         faces INTEGER,
         people VARCHAR[],
         ${SCORE_COLUMNS.map((column) => `${column} DOUBLE`).join(',\n        ')}
@@ -87,10 +111,22 @@ export const PHOTOS_TABLE: StagedTable<PhotoRow> = {
         lat: row.lat,
         lon: row.lon,
         favorite: row.favorite,
-        hidden: row.hidden,
         selfie: row.selfie,
         portrait: row.portrait,
         burst: row.burst,
+        burst_frames: row.burstFrames,
+        orientation: row.orientation,
+        edited: row.edited,
+        duration_s: row.durationSeconds,
+        camera_make: row.cameraMake,
+        camera_model: row.cameraModel,
+        lens: row.lens,
+        imported_by_app: row.importedByApp,
+        imported_by_name: row.importedByName,
+        imported_by: row.importedBy,
+        views: row.views,
+        plays: row.plays,
+        shares: row.shares,
         faces: row.faces,
         people: row.people,
         ...Object.fromEntries(
@@ -108,4 +144,75 @@ export const PHOTOS_TABLE: StagedTable<PhotoRow> = {
  */
 export async function insertPhotos(rows: PhotoRow[]): Promise<void> {
     await insertStaged(PHOTOS_TABLE, rows);
+}
+
+/** One column per guess Photos makes about a face, `attr_<id>`. */
+const ATTRIBUTE_COLUMNS = FACE_ATTRIBUTES.map(({ id }) => `attr_${id}`);
+
+/** Columns of `photo_faces`, in schema order. */
+export const PHOTO_FACES_COLUMNS = [
+    'source',
+    'uuid',
+    'asset',
+    'person_key',
+    'person',
+    'key_face',
+    'center_x',
+    'center_y',
+    'size',
+    ...ATTRIBUTE_COLUMNS,
+].join(', ');
+
+/** Faces are keyed like photos: the library's own id, within its source. */
+export function photoFacesDedupeSql(target: string, staging: string): string {
+    return `
+        INSERT INTO ${target} (${PHOTO_FACES_COLUMNS})
+        SELECT ${PHOTO_FACES_COLUMNS} FROM ${staging} t
+        WHERE NOT EXISTS (
+            SELECT 1 FROM ${target} f WHERE f.source = t.source AND f.uuid = t.uuid
+        )
+        QUALIFY ROW_NUMBER() OVER (PARTITION BY t.source, t.uuid) = 1
+    `;
+}
+
+/**
+ * The faces in the photos, beside the `photos` table rather than in it: a
+ * photo can hold a dozen, and each carries where it sits and what Photos
+ * guessed about it.
+ */
+export const PHOTO_FACES_TABLE: StagedTable<PhotoFace> = {
+    table: 'photo_faces',
+    schema: `
+        source VARCHAR,
+        uuid VARCHAR,
+        asset VARCHAR,
+        person_key VARCHAR,
+        person VARCHAR,
+        key_face BOOLEAN,
+        center_x DOUBLE,
+        center_y DOUBLE,
+        size DOUBLE,
+        ${ATTRIBUTE_COLUMNS.map((column) => `${column} INTEGER`).join(',\n        ')}
+    `,
+    columns: PHOTO_FACES_COLUMNS,
+    toRecord: (face: PhotoFace) => ({
+        source: face.source,
+        uuid: face.uuid,
+        asset: face.asset,
+        person_key: face.personKey,
+        person: face.person,
+        key_face: face.keyFace,
+        center_x: face.centerX,
+        center_y: face.centerY,
+        size: face.size,
+        ...Object.fromEntries(
+            FACE_ATTRIBUTES.map(({ id }) => [`attr_${id}`, face.attributes[id] ?? null])
+        ),
+    }),
+    dedupeSql: photoFacesDedupeSql,
+};
+
+/** Insert faces, appending like {@link insertPhotos}. */
+export async function insertPhotoFaces(faces: PhotoFace[]): Promise<void> {
+    await insertStaged(PHOTO_FACES_TABLE, faces);
 }

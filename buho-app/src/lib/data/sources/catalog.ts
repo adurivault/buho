@@ -666,16 +666,16 @@ export const CATALOG_SOURCES: CatalogSource[] = [
         parserIds: ['apple-photos'],
         request: 'Nothing to request: the library itself, on your Mac',
         format: 'Photos Library.photoslibrary, in Pictures',
-        size: 'Only its database is read, a few hundred MB at most',
+        size: 'The database is read whole; pictures only as you look at them',
         delay: 'Immediate',
         wait: 'instant',
         fills: ['photos'],
         local: {
             name: 'Photos Library',
-            where: 'From the Pictures folder on your Mac. Only its database is read, never the pictures.',
+            where: 'From the Pictures folder on your Mac. The pictures stay in this tab, read one preview at a time.',
         },
         guide: {
-            intro: 'Photos has no export of what it knows about your pictures. Buho reads the library itself: the dates, places and people Photos recorded, and the scores it gave each picture. The pictures themselves are not opened.',
+            intro: 'Photos has no export of what it knows about your pictures. Buho reads the library itself: the dates, places and people Photos recorded, and the scores it gave each picture. Of the pictures, only the small previews Photos made are read, one at a time as they come on screen, and nothing leaves this tab.',
             get: 'Find the library on your Mac',
             steps: [
                 'Open the <strong>Pictures</strong> folder in the Finder.',
@@ -683,10 +683,10 @@ export const CATALOG_SOURCES: CatalogSource[] = [
             ],
             wait: {
                 title: 'Nothing to wait for',
-                body: 'The library is already on your disk. If Photos is set to keep originals in iCloud only, the database is still on the Mac, and that is all Buho reads.',
+                body: 'The library is already on your disk. If Photos is set to keep originals in iCloud only, the database and the previews are still on the Mac, and that is all Buho reads.',
             },
             dropNote:
-                'Drag <strong>Photos Library</strong> onto Buho. If it is refused, macOS is keeping the library closed: right-click it, choose <strong>Show Package Contents</strong>, open <strong>database</strong> and drop <code>Photos.sqlite</code> instead.',
+                'Drag <strong>Photos Library</strong> onto Buho. If it is refused, macOS is keeping the library closed: right-click it, choose <strong>Show Package Contents</strong>, open <strong>database</strong> and drop <code>Photos.sqlite</code> instead — everything but the pictures themselves.',
         },
     },
 ];

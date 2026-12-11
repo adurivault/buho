@@ -29,4 +29,5 @@ export type IconName =
     | 'folded-map'
     | 'circles-overlap'
     | 'layout-dashboard'
-    | 'book-open';
+    | 'book-open'
+    | 'trophy';

@@ -88,17 +88,113 @@ export interface PhotoRow {
     lat: number | null;
     lon: number | null;
     favorite: boolean;
-    hidden: boolean;
     /** Taken with the front camera. */
     selfie: boolean;
     /** Carries depth data — Portrait mode. */
     portrait: boolean;
     /** The kept frame of a burst. */
     burst: boolean;
+    /** Frames shot in its burst, the kept one included; null outside a burst. */
+    burstFrames: number | null;
+    /** EXIF orientation of the original (1–8), which face boxes are measured in. */
+    orientation: number | null;
+    /** Edited in Photos (or another app) since it was taken. */
+    edited: boolean;
+    /** A video's length, in seconds. */
+    durationSeconds: number | null;
+    /** The device that took it, from the file's EXIF, e.g. `Apple` / `iPhone 12`. */
+    cameraMake: string | null;
+    cameraModel: string | null;
+    lens: string | null;
+    /**
+     * The app that put it in the library — the Camera, a screenshot, WhatsApp,
+     * Safari… Photos 7+ keeps its bundle id and its name as shown then.
+     */
+    importedByApp: string | null;
+    importedByName: string | null;
+    /**
+     * How it came in, as Photos codes it (`ZIMPORTEDBY`), kept for the
+     * pictures older than the app's name. Undocumented; on a real library 1
+     * and 2 are the Camera (back and front), 3 another app saving a picture.
+     */
+    importedBy: number | null;
+    /** How often it was opened, played and shared, where Photos keeps count. */
+    views: number | null;
+    plays: number | null;
+    shares: number | null;
     /** People's faces Photos detected, named or not — not pets'. */
     faces: number;
     /** The names given to those faces, without repeats. */
     people: string[];
     /** Missing where this version of Photos does not compute that score. */
     scores: Partial<Record<PhotoScoreId, number | null>>;
+}
+
+/**
+ * What Photos guesses about each face it detects, without saying so anywhere
+ * in its interface: one estimate per face, not per person, so the same person
+ * gets as many guesses as photos. `column` is `ZDETECTEDFACE`'s; each holds a
+ * small integer code that Apple documents nowhere, read where the column
+ * exists and decoded (or not) by whoever shows it.
+ *
+ * In the codes, 0 is "not guessed": the faces Photos never analysed (a third
+ * of a real library's) hold 0 in every one. The flags are yes/no instead, and
+ * only mean something on a face Photos analysed.
+ */
+export const FACE_ATTRIBUTES = [
+    { id: 'age', column: 'ZAGETYPE' },
+    { id: 'gender', column: 'ZGENDERTYPE' },
+    { id: 'ethnicity', column: 'ZETHNICITYTYPE' },
+    { id: 'skin_tone', column: 'ZSKINTONETYPE' },
+    { id: 'hair_color', column: 'ZHAIRCOLORTYPE' },
+    { id: 'hair_type', column: 'ZHAIRTYPE' },
+    { id: 'bald', column: 'ZBALDTYPE' },
+    { id: 'facial_hair', column: 'ZFACIALHAIRTYPE' },
+    { id: 'glasses', column: 'ZGLASSESTYPE' },
+    { id: 'eye_makeup', column: 'ZEYEMAKEUPTYPE' },
+    { id: 'lip_makeup', column: 'ZLIPMAKEUPTYPE' },
+    { id: 'headgear', column: 'ZHEADGEARTYPE' },
+    { id: 'expression', column: 'ZFACEEXPRESSIONTYPE' },
+    { id: 'smile', column: 'ZSMILETYPE' },
+    { id: 'eyes', column: 'ZEYESSTATE' },
+    { id: 'gaze', column: 'ZGAZETYPE' },
+    { id: 'pose', column: 'ZPOSETYPE' },
+    { id: 'has_smile', column: 'ZHASSMILE', flag: true },
+    { id: 'left_eye_closed', column: 'ZISLEFTEYECLOSED', flag: true },
+    { id: 'right_eye_closed', column: 'ZISRIGHTEYECLOSED', flag: true },
+    /** Named for masks, set for any face partly covered. */
+    { id: 'face_mask', column: 'ZHASFACEMASK', flag: true },
+] as const;
+
+export type FaceAttributeId = (typeof FACE_ATTRIBUTES)[number]['id'];
+
+/** One person's face in one photo, as the photo_faces table stores it. */
+export interface PhotoFace {
+    source: string;
+    /** The library's id for the face. */
+    uuid: string;
+    /** The photo it is in — `PhotoRow.uuid`. */
+    asset: string;
+    /** The person Photos grouped it under, named or not; null if none yet. */
+    personKey: string | null;
+    /** That person's name, when someone gave one. */
+    person: string | null;
+    /** The face Photos shows for its person. */
+    keyFace: boolean;
+    /**
+     * Where the face is, as fractions of the original in Photos' own frame
+     * (origin bottom-left, before `orientation`), and its diameter as a
+     * fraction of the longer side.
+     */
+    centerX: number | null;
+    centerY: number | null;
+    size: number | null;
+    /** Photos' guesses, by attribute, as the raw codes it stores. */
+    attributes: Partial<Record<FaceAttributeId, number>>;
+}
+
+/** What reading one library yields. */
+export interface PhotoLibrary {
+    photos: PhotoRow[];
+    faces: PhotoFace[];
 }

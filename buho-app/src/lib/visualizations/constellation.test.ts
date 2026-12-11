@@ -12,6 +12,7 @@ import {
     nearestMatched,
     pointPasses,
     resolveTimeDomain,
+    sparseSizing,
     timeAxisTicks,
     type BarWeighting,
     type ScaledPoint,
@@ -232,5 +233,20 @@ describe('timeAxisTicks', () => {
         const scale = scaleOver(at(2026, 0, 1), at(2026, 10, 22), 600);
         const labels = timeAxisTicks(scale, measure).map((tick) => tick.label);
         expect(labels.some((label) => /^[A-Z][a-z]{2} 2026$/.test(label))).toBe(true);
+    });
+});
+
+describe('sparseSizing', () => {
+    const area = 1000 * 500;
+
+    it('keeps the fine grain and the short reach on a dense cloud', () => {
+        expect(sparseSizing(100_000, area, 1)).toEqual({ pointSize: 1, hitRadius: 12 });
+    });
+
+    it('grows the dots and the reach as the points thin out, within bounds', () => {
+        const few = sparseSizing(500, area, 1);
+        expect(few.pointSize).toBeGreaterThan(2);
+        expect(few.hitRadius).toBeGreaterThan(20);
+        expect(sparseSizing(3, area, 1)).toEqual({ pointSize: 5, hitRadius: 48 });
     });
 });

@@ -15,6 +15,8 @@ export interface Tick {
     /** For messages: how many of them you sent; the rest you received. */
     sent?: number;
     tip: string;
+    /** For photos: the ones landing in the minute, a few, to preview in the tooltip. */
+    photos?: string[];
 }
 
 export interface TickRow {
@@ -34,7 +36,12 @@ interface Event {
     sent?: boolean;
     /** For a message, the line its tooltip quotes: who wrote, and how it starts. */
     line?: string;
+    /** For a photo, its id in the library. */
+    photo?: string;
 }
+
+/** How many photos of one minute its tooltip previews. */
+export const PREVIEWED_PHOTOS = 3;
 
 /** A tick's tooltip, from its minute and the events landing in it. */
 type TipOf = (minute: number, inMinute: Event[]) => string;
@@ -55,6 +62,8 @@ function ticksOf(events: Event[], tipOf: TipOf): Tick[] {
             if (inMinute.some((event) => event.sent !== undefined)) {
                 tick.sent = inMinute.filter((event) => event.sent).length;
             }
+            const photos = inMinute.flatMap((event) => (event.photo ? [event.photo] : []));
+            if (photos.length) tick.photos = photos.slice(0, PREVIEWED_PHOTOS);
             return tick;
         });
 }
@@ -180,7 +189,7 @@ export function photoRows(events: PhotoEvent[], keep = ROWS_KEPT): TickRow[] {
     for (const event of events) {
         const group = photoGroup(event);
         const list = byGroup.get(group) ?? [];
-        list.push({ minute: event.minute, what: event.filename });
+        list.push({ minute: event.minute, what: event.filename, photo: event.uuid });
         byGroup.set(group, list);
     }
     return foldRows(
