@@ -189,6 +189,14 @@ export interface PhotoFace {
     centerX: number | null;
     centerY: number | null;
     size: number | null;
+    /**
+     * How far the head is tilted in the picture (`ZROLL`) and turned away
+     * from the camera (`ZPOSEYAW`), in radians, where Photos measured them:
+     * enough to level faces cropped side by side, which a newer library does
+     * without the eye positions older ones kept.
+     */
+    roll: number | null;
+    yaw: number | null;
     /** Photos' guesses, by attribute, as the raw codes it stores. */
     attributes: Partial<Record<FaceAttributeId, number>>;
 }

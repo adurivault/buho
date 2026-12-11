@@ -78,6 +78,9 @@ export interface InventedFace {
     detectionType?: number;
     center?: [number, number];
     size?: number;
+    /** Head tilt and turn, in radians; photos8 only. */
+    roll?: number;
+    yaw?: number;
     /** Photos' guesses, by column name, e.g. `ZAGETYPE`. */
     attributes?: Record<string, number>;
 }
@@ -146,7 +149,7 @@ export async function inventLibrary(
             Z_PK INTEGER PRIMARY KEY, ZUUID VARCHAR, ${toAsset} INTEGER, ${toPerson} INTEGER,
             ZHIDDEN INTEGER, ZCENTERX FLOAT, ZCENTERY FLOAT, ZSIZE FLOAT,
             ${FACE_ATTRIBUTE_COLUMNS.map((c) => `${c} INTEGER`).join(', ')}
-            ${photos8 ? ', ZDETECTIONTYPE INTEGER' : ''}
+            ${photos8 ? ', ZDETECTIONTYPE INTEGER, ZROLL FLOAT, ZPOSEYAW FLOAT' : ''}
         );
         -- Present in every real library and read by nothing here.
         CREATE TABLE ZGENERICALBUM (Z_PK INTEGER PRIMARY KEY, ZTITLE VARCHAR);
@@ -236,7 +239,7 @@ export async function inventLibrary(
             // Photos writes 0, not NULL, where it guessed nothing.
             ...FACE_ATTRIBUTE_COLUMNS.map((c) => f.attributes?.[c] ?? 0),
         ];
-        if (photos8) values.push(f.detectionType ?? 1);
+        if (photos8) values.push(f.detectionType ?? 1, f.roll ?? 0, f.yaw ?? 0);
         db.run(`INSERT INTO ZDETECTEDFACE VALUES (${values.map(() => '?').join(', ')})`, values);
     });
     return db;

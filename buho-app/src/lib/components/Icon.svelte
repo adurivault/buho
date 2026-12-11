@@ -13,6 +13,7 @@
     import Music from '@lucide/svelte/icons/music';
     import Triangle from '@lucide/svelte/icons/triangle';
     import Trophy from '@lucide/svelte/icons/trophy';
+    import ScanFace from '@lucide/svelte/icons/scan-face';
     import type { IconName } from './icons';
 
     /**
@@ -68,6 +69,9 @@
 {:else if name === 'trophy'}
     <!-- Photos' scores: its pictures ranked, the first of each score shown. -->
     <Trophy {size} />
+{:else if name === 'scan-face'}
+    <!-- Photos' faces: each one a face it found, not a person. -->
+    <ScanFace {size} />
 {:else if name === 'garmin'}
     <!-- Garmin's mark is a triangle; the footprints are the step data, which is
          only one of the two things its export carries. -->

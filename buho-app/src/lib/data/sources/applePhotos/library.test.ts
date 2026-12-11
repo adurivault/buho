@@ -125,6 +125,8 @@ const FACES: InventedFace[] = [
         person: 1,
         center: [0.25, 0.75] as [number, number],
         size: 0.12,
+        roll: 0.25,
+        yaw: -0.5,
         attributes: { ZAGETYPE: 3, ZGENDERTYPE: 2, ZSMILETYPE: 1 },
     },
     { asset: 1, person: 1 },
@@ -282,6 +284,9 @@ describe.each(['photos5', 'photos8'] as const)('readPhotosLibrary on a %s librar
             centerX: 0.25,
             centerY: 0.75,
             size: 0.12,
+            // Photos 5 keeps no head pose here.
+            roll: layout === 'photos8' ? 0.25 : null,
+            yaw: layout === 'photos8' ? -0.5 : null,
             attributes: { age: 3, gender: 2, smile: 1 },
         });
         const key = faces.find((f) => f.asset === 'D-SELFIE');

@@ -138,6 +138,12 @@ const MODULE_PAGES: Record<ModuleId, NavPage[]> = {
             description: EXPLORE_DESCRIPTION,
         },
         {
+            label: 'Faces',
+            href: 'photos/faces',
+            icon: 'scan-face',
+            description: 'Every face Photos found, run through one person at a time',
+        },
+        {
             label: 'Scores',
             href: 'photos/scores',
             icon: 'trophy',

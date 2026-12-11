@@ -15,6 +15,8 @@ import { PHOTO_FACES_TABLE, PHOTOS_TABLE } from './photos';
 import { stageAndMerge } from './staging';
 import {
     getFaceGuesses,
+    getFlipFaces,
+    getFrames,
     getGuessedAttributes,
     getGuessesOverTime,
     getLibraryFacts,
@@ -24,6 +26,7 @@ import {
     getPhotoTimeDomain,
     getScoreCounts,
     getScoreField,
+    getSeenOnceCount,
 } from '../queries/photosQueries';
 import { getDayTimeline, getYearData, type LoadedModules } from '../queries/calendarQueries';
 
@@ -127,6 +130,8 @@ function face(uuid: string, asset: string, extra: Partial<PhotoFace> = {}): Phot
         centerX: 0.5,
         centerY: 0.5,
         size: 0.1,
+        roll: null,
+        yaw: null,
         attributes: {},
         ...extra,
     };
@@ -381,6 +386,97 @@ describe('the guide’s reads', () => {
             { date: '2019-06-01', code: 4, asset: 'B', face: spot('B') },
             { date: '2022-02-01', code: 4, asset: 'C', face: spot('C') },
         ]);
+    });
+});
+
+describe('the faces page’s reads', () => {
+    beforeEach(async () => {
+        await store([
+            photo('A', '2019-05-01 10:00:00'),
+            photo('B', '2019-06-01 10:00:00'),
+            photo('C', '2022-02-01 10:00:00'),
+        ]);
+        await storeFaces([
+            face('F1', 'A', {
+                personKey: 'P-ALEX',
+                person: 'Alex Example',
+                size: 0.2,
+                roll: 0.3,
+                yaw: -0.1,
+                attributes: { age: 3, glasses: 3, face_mask: 0 },
+            }),
+            // Too small to enlarge: counted, not flipped through.
+            face('F2', 'B', { personKey: 'P-ALEX', person: 'Alex Example', size: 0.03 }),
+            face('F3', 'C', {
+                personKey: 'P-ALEX',
+                person: 'Alex Example',
+                size: 0.15,
+                attributes: { age: 4 },
+            }),
+            face('F4', 'A', { personKey: 'P-SAM', person: 'Sam', size: 0.1 }),
+            face('F5', 'C', { personKey: 'P-SAM', person: 'Sam', size: 0.1 }),
+            // Met once: a person of one face, and a face of nobody.
+            face('F6', 'A', { personKey: 'P-PASSERBY', size: 0.12 }),
+            face('F7', 'B', { size: 0.09 }),
+        ]);
+    });
+
+    it('runs through a person’s faces in time, keeping the ones large enough', async () => {
+        const { faces, total } = await getFlipFaces({ personKey: 'P-ALEX' }, 0.07);
+        expect(total).toBe(3);
+        expect(faces.map((f) => [f.uuid, f.asset, f.taken])).toEqual([
+            ['F1', 'A', '2019-05-01 10:00:00'],
+            ['F3', 'C', '2022-02-01 10:00:00'],
+        ]);
+        expect(faces[0]).toMatchObject({
+            personKey: 'P-ALEX',
+            size: 0.2,
+            roll: 0.3,
+            yaw: -0.1,
+            attributes: { age: 3, glasses: 3, face_mask: 0 },
+        });
+        expect(faces[1].attributes).toEqual({ age: 4 });
+    });
+
+    it('gathers the faces Photos met only once as a group of their own', async () => {
+        expect(await getSeenOnceCount()).toBe(2);
+        const { faces, total } = await getFlipFaces({ seenOnce: true }, 0.07);
+        expect(total).toBe(2);
+        expect(faces.map((f) => [f.uuid, f.personKey])).toEqual([
+            ['F6', 'P-PASSERBY'],
+            ['F7', null],
+        ]);
+    });
+
+    it('gives every face in the photos of a group, with how often its person was met', async () => {
+        const frames = await getFrames({ personKey: 'P-ALEX' });
+        expect([...frames.keys()].sort()).toEqual(['A', 'B', 'C']);
+        expect(
+            frames
+                .get('A')!
+                .map((f) => [f.uuid, f.personKey, f.person, f.personFaces])
+                .sort()
+        ).toEqual([
+            ['F1', 'P-ALEX', 'Alex Example', 3],
+            ['F4', 'P-SAM', 'Sam', 2],
+            ['F6', 'P-PASSERBY', null, 1],
+        ]);
+        expect(
+            frames
+                .get('B')!
+                .map((f) => [f.uuid, f.personFaces])
+                .sort()
+        ).toEqual([
+            ['F2', 3],
+            ['F7', 1],
+        ]);
+    });
+
+    it('reads nothing before a library with faces is dropped', async () => {
+        conn.query('DROP TABLE photo_faces');
+        expect(await getFlipFaces({ personKey: 'P-ALEX' }, 0.07)).toEqual({ faces: [], total: 0 });
+        expect((await getFrames({ seenOnce: true })).size).toBe(0);
+        expect(await getSeenOnceCount()).toBe(0);
     });
 });
 

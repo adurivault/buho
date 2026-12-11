@@ -546,3 +546,177 @@ export async function getGuessesOverTime(
                 : null,
     }));
 }
+
+// --- Faces --------------------------------------------------------------------
+
+/**
+ * Whose faces the faces page runs through: a person Photos grouped faces
+ * under, or every face it never met again — a person of one face, or of none.
+ */
+export type FaceGroup = { personKey: string } | { seenOnce: true };
+
+/** The faces of a group, as a SQL condition on `photo_faces` aliased `f`, with its parameter. */
+function groupCondition(group: FaceGroup): { sql: string; params: unknown[] } {
+    if ('personKey' in group) return { sql: 'f.person_key = ?', params: [group.personKey] };
+    return {
+        sql: `(f.person_key IS NULL OR f.person_key IN (
+                  SELECT person_key FROM photo_faces
+                  WHERE person_key IS NOT NULL
+                  GROUP BY person_key HAVING COUNT(*) = 1))`,
+        params: [],
+    };
+}
+
+/** One face, to flip through: where it is, when, and what Photos guessed from it. */
+export interface FlipFace {
+    uuid: string;
+    asset: string;
+    /** Wall-clock "YYYY-MM-DD HH:MM:SS" of its photo. */
+    taken: string;
+    personKey: string | null;
+    centerX: number;
+    centerY: number;
+    size: number;
+    roll: number | null;
+    yaw: number | null;
+    /** The codes Photos stored, by attribute; missing where it guessed nothing. */
+    attributes: Partial<Record<FaceAttributeId, number>>;
+}
+
+export interface FlipFaces {
+    /** The faces at least `minSize` across, in the order they were taken. */
+    faces: FlipFace[];
+    /** All of the group's faces, the small ones included. */
+    total: number;
+}
+
+/**
+ * A group's faces, in time, keeping those large enough to be seen: Photos
+ * measures a face's size as a share of the picture's longer side, and a
+ * preview is only a thousand pixels across.
+ */
+export async function getFlipFaces(group: FaceGroup, minSize: number): Promise<FlipFaces> {
+    if (!(await hasFaces())) return { faces: [], total: 0 };
+    const where = groupCondition(group);
+    const attributes = FACE_ATTRIBUTES.map(({ id }) => attributeColumn(id));
+    const rows = await query<{
+        uuid: string;
+        asset: string;
+        taken: string;
+        personKey: SqlText;
+        centerX: SqlNumber;
+        centerY: SqlNumber;
+        size: SqlNumber;
+        roll: SqlNumber;
+        yaw: SqlNumber;
+        big: boolean;
+        [attribute: string]: unknown;
+    }>(
+        `SELECT f.uuid, f.asset, CAST(p.timestamp AS VARCHAR) AS taken,
+                f.person_key AS personKey, f.center_x AS centerX, f.center_y AS centerY,
+                f.size, f.roll, f.yaw,
+                (f.center_x IS NOT NULL AND f.center_y IS NOT NULL AND f.size >= ?) AS big,
+                ${attributes.map((c, i) => `f.${c} AS a${i}`).join(', ')}
+         FROM photo_faces f JOIN photos p ON p.source = f.source AND p.uuid = f.asset
+         WHERE ${where.sql}
+         ORDER BY p.timestamp, f.uuid`,
+        [minSize, ...where.params]
+    );
+    const faces: FlipFace[] = [];
+    for (const row of rows) {
+        if (!row.big) continue;
+        const guessed: FlipFace['attributes'] = {};
+        FACE_ATTRIBUTES.forEach(({ id }, i) => {
+            const code = row[`a${i}`];
+            if (code != null) guessed[id] = Number(code);
+        });
+        faces.push({
+            uuid: row.uuid,
+            asset: row.asset,
+            taken: row.taken,
+            personKey: row.personKey,
+            centerX: Number(row.centerX),
+            centerY: Number(row.centerY),
+            size: Number(row.size),
+            roll: num(row.roll),
+            yaw: num(row.yaw),
+            attributes: guessed,
+        });
+    }
+    return { faces, total: rows.length };
+}
+
+/** A face in a photo, beside the one being looked at. */
+export interface FrameFace {
+    uuid: string;
+    asset: string;
+    personKey: string | null;
+    person: string | null;
+    /** How many faces Photos grouped under that person in the whole library. */
+    personFaces: number;
+    centerX: number | null;
+    centerY: number | null;
+    size: number | null;
+}
+
+/**
+ * Every face in the photos a group's faces are in, the group's own included:
+ * a photo holds several faces, and each of them a person with faces in other
+ * photos. Keyed by photo.
+ */
+export async function getFrames(group: FaceGroup): Promise<Map<string, FrameFace[]>> {
+    const frames = new Map<string, FrameFace[]>();
+    if (!(await hasFaces())) return frames;
+    const where = groupCondition(group);
+    const rows = await query<{
+        uuid: string;
+        asset: string;
+        personKey: SqlText;
+        person: SqlText;
+        personFaces: SqlNumber;
+        centerX: SqlNumber;
+        centerY: SqlNumber;
+        size: SqlNumber;
+    }>(
+        `WITH counts AS (
+            SELECT person_key, CAST(COUNT(*) AS DOUBLE) AS n FROM photo_faces
+            WHERE person_key IS NOT NULL GROUP BY person_key
+         ),
+         shots AS (SELECT DISTINCT f.source, f.asset FROM photo_faces f WHERE ${where.sql})
+         SELECT o.uuid, o.asset, o.person_key AS personKey, o.person,
+                COALESCE(c.n, 1) AS personFaces,
+                o.center_x AS centerX, o.center_y AS centerY, o.size
+         FROM photo_faces o
+         JOIN shots s ON s.source = o.source AND s.asset = o.asset
+         LEFT JOIN counts c ON c.person_key = o.person_key
+         ORDER BY o.asset, o.center_x`,
+        where.params
+    );
+    for (const row of rows) {
+        const face: FrameFace = {
+            uuid: row.uuid,
+            asset: row.asset,
+            personKey: row.personKey,
+            person: row.person,
+            personFaces: Number(row.personFaces),
+            centerX: num(row.centerX),
+            centerY: num(row.centerY),
+            size: num(row.size),
+        };
+        const list = frames.get(row.asset);
+        if (list) list.push(face);
+        else frames.set(row.asset, [face]);
+    }
+    return frames;
+}
+
+/** How many faces Photos met only once: the people of one face, and the faces of nobody. */
+export async function getSeenOnceCount(): Promise<number> {
+    if (!(await hasFaces())) return 0;
+    const where = groupCondition({ seenOnce: true });
+    const [row] = await query<{ n: SqlNumber }>(
+        `SELECT CAST(COUNT(*) AS DOUBLE) AS n FROM photo_faces f WHERE ${where.sql}`,
+        where.params
+    );
+    return Number(row?.n ?? 0);
+}

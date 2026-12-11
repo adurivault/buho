@@ -276,6 +276,8 @@ function readFaces(db: SqliteReader, schema: Schema): FaceRead[] {
         `${f('ZCENTERX')} AS center_x`,
         `${f('ZCENTERY')} AS center_y`,
         `${f('ZSIZE')} AS size`,
+        `${f('ZROLL')} AS roll`,
+        `${f('ZPOSEYAW')} AS yaw`,
         ...FACE_ATTRIBUTES.map(({ id, column }) => `${f(column)} AS attr_${id}`),
     ];
     const rows = sqliteRows<Record<string, unknown>>(
@@ -310,6 +312,8 @@ function readFaces(db: SqliteReader, schema: Schema): FaceRead[] {
             centerX: numberOrNull(row.center_x),
             centerY: numberOrNull(row.center_y),
             size: numberOrNull(row.size),
+            roll: numberOrNull(row.roll),
+            yaw: numberOrNull(row.yaw),
             attributes,
         };
         return { assetPk: Number(row.asset), face };
