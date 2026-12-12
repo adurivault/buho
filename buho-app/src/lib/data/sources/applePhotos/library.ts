@@ -278,6 +278,8 @@ function readFaces(db: SqliteReader, schema: Schema): FaceRead[] {
         `${f('ZSIZE')} AS size`,
         `${f('ZROLL')} AS roll`,
         `${f('ZPOSEYAW')} AS yaw`,
+        `${f('ZQUALITY')} AS quality`,
+        `${f('ZBLURSCORE')} AS blur`,
         ...FACE_ATTRIBUTES.map(({ id, column }) => `${f(column)} AS attr_${id}`),
     ];
     const rows = sqliteRows<Record<string, unknown>>(
@@ -314,6 +316,9 @@ function readFaces(db: SqliteReader, schema: Schema): FaceRead[] {
             size: numberOrNull(row.size),
             roll: numberOrNull(row.roll),
             yaw: numberOrNull(row.yaw),
+            // Photos writes -1 where it did not measure the capture.
+            quality: numberOrNull(row.quality) === -1 ? null : numberOrNull(row.quality),
+            blur: numberOrNull(row.blur),
             attributes,
         };
         return { assetPk: Number(row.asset), face };

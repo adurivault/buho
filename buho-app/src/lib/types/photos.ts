@@ -197,6 +197,13 @@ export interface PhotoFace {
      */
     roll: number | null;
     yaw: number | null;
+    /**
+     * Photos' own measures of the face as captured, from 0 to 1, where it
+     * took them: how good a capture of a face it is (`ZQUALITY`), and how
+     * blurred (`ZBLURSCORE`). Apple explains neither.
+     */
+    quality: number | null;
+    blur: number | null;
     /** Photos' guesses, by attribute, as the raw codes it stores. */
     attributes: Partial<Record<FaceAttributeId, number>>;
 }

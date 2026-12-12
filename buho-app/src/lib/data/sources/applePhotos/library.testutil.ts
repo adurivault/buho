@@ -81,6 +81,9 @@ export interface InventedFace {
     /** Head tilt and turn, in radians; photos8 only. */
     roll?: number;
     yaw?: number;
+    /** Capture quality (-1 where not measured) and blur, 0 to 1; photos8 only. */
+    quality?: number;
+    blur?: number;
     /** Photos' guesses, by column name, e.g. `ZAGETYPE`. */
     attributes?: Record<string, number>;
 }
@@ -149,7 +152,7 @@ export async function inventLibrary(
             Z_PK INTEGER PRIMARY KEY, ZUUID VARCHAR, ${toAsset} INTEGER, ${toPerson} INTEGER,
             ZHIDDEN INTEGER, ZCENTERX FLOAT, ZCENTERY FLOAT, ZSIZE FLOAT,
             ${FACE_ATTRIBUTE_COLUMNS.map((c) => `${c} INTEGER`).join(', ')}
-            ${photos8 ? ', ZDETECTIONTYPE INTEGER, ZROLL FLOAT, ZPOSEYAW FLOAT' : ''}
+            ${photos8 ? ', ZDETECTIONTYPE INTEGER, ZROLL FLOAT, ZPOSEYAW FLOAT, ZQUALITY FLOAT, ZBLURSCORE FLOAT' : ''}
         );
         -- Present in every real library and read by nothing here.
         CREATE TABLE ZGENERICALBUM (Z_PK INTEGER PRIMARY KEY, ZTITLE VARCHAR);
@@ -239,7 +242,15 @@ export async function inventLibrary(
             // Photos writes 0, not NULL, where it guessed nothing.
             ...FACE_ATTRIBUTE_COLUMNS.map((c) => f.attributes?.[c] ?? 0),
         ];
-        if (photos8) values.push(f.detectionType ?? 1, f.roll ?? 0, f.yaw ?? 0);
+        if (photos8) {
+            values.push(
+                f.detectionType ?? 1,
+                f.roll ?? 0,
+                f.yaw ?? 0,
+                f.quality ?? -1,
+                f.blur ?? 0
+            );
+        }
         db.run(`INSERT INTO ZDETECTEDFACE VALUES (${values.map(() => '?').join(', ')})`, values);
     });
     return db;

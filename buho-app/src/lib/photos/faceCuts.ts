@@ -52,11 +52,18 @@ export function cutRegion(
     };
 }
 
+/**
+ * Who wants a cut: the faces of the group on screen, dropped when another
+ * group is shown, or the people's faces, which stay whatever the group.
+ */
+export type CutScope = 'group' | 'people';
+
 interface Task {
     key: string;
     face: CutFace;
     size: PreviewSize;
     priority: number;
+    scope: CutScope;
 }
 
 const cuts: Record<PreviewSize, Map<string, FaceCut | null>> = {
@@ -108,19 +115,28 @@ export function peekCut(uuid: string, size: PreviewSize): FaceCut | null | undef
  * Ask for a face's cut. The highest priority is made first; asking again
  * raises a waiting face's priority, never lowers it.
  */
-export function wantCut(face: CutFace, size: PreviewSize, priority = 0): void {
+export function wantCut(
+    face: CutFace,
+    size: PreviewSize,
+    priority = 0,
+    scope: CutScope = 'group'
+): void {
     if (!photoPreviews.available) return;
     const key = keyOf(face.uuid, size);
     if (cuts[size].has(face.uuid) || running.has(key)) return;
     const task = queued.get(key);
-    if (task) task.priority = Math.max(task.priority, priority);
-    else queued.set(key, { key, face, size, priority });
+    if (task) {
+        task.priority = Math.max(task.priority, priority);
+        if (scope === 'people') task.scope = scope;
+    } else {
+        queued.set(key, { key, face, size, priority, scope });
+    }
     pump();
 }
 
-/** Forget every face still waiting, for when another set of faces is shown. */
-export function dropWanted(): void {
-    queued.clear();
+/** Forget the group's faces still waiting, for when another group is shown. */
+export function dropWanted(scope: CutScope = 'group'): void {
+    for (const [key, task] of queued) if (task.scope === scope) queued.delete(key);
 }
 
 function pump() {

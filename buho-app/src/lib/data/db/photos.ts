@@ -162,6 +162,8 @@ export const PHOTO_FACES_COLUMNS = [
     'size',
     'roll',
     'yaw',
+    'quality',
+    'blur',
     ...ATTRIBUTE_COLUMNS,
 ].join(', ');
 
@@ -196,6 +198,8 @@ export const PHOTO_FACES_TABLE: StagedTable<PhotoFace> = {
         size DOUBLE,
         roll DOUBLE,
         yaw DOUBLE,
+        quality DOUBLE,
+        blur DOUBLE,
         ${ATTRIBUTE_COLUMNS.map((column) => `${column} INTEGER`).join(',\n        ')}
     `,
     columns: PHOTO_FACES_COLUMNS,
@@ -211,6 +215,8 @@ export const PHOTO_FACES_TABLE: StagedTable<PhotoFace> = {
         size: face.size,
         roll: face.roll,
         yaw: face.yaw,
+        quality: face.quality,
+        blur: face.blur,
         ...Object.fromEntries(
             FACE_ATTRIBUTES.map(({ id }) => [`attr_${id}`, face.attributes[id] ?? null])
         ),

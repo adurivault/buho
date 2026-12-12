@@ -551,13 +551,15 @@ export async function getGuessesOverTime(
 
 /**
  * Whose faces the faces page runs through: a person Photos grouped faces
- * under, or every face it never met again — a person of one face, or of none.
+ * under, every face it never met again — a person of one face, or of none —
+ * or every face there is.
  */
-export type FaceGroup = { personKey: string } | { seenOnce: true };
+export type FaceGroup = { personKey: string } | { seenOnce: true } | { everyone: true };
 
 /** The faces of a group, as a SQL condition on `photo_faces` aliased `f`, with its parameter. */
 function groupCondition(group: FaceGroup): { sql: string; params: unknown[] } {
     if ('personKey' in group) return { sql: 'f.person_key = ?', params: [group.personKey] };
+    if ('everyone' in group) return { sql: 'TRUE', params: [] };
     return {
         sql: `(f.person_key IS NULL OR f.person_key IN (
                   SELECT person_key FROM photo_faces
@@ -579,6 +581,8 @@ export interface FlipFace {
     size: number;
     roll: number | null;
     yaw: number | null;
+    quality: number | null;
+    blur: number | null;
     /** The codes Photos stored, by attribute; missing where it guessed nothing. */
     attributes: Partial<Record<FaceAttributeId, number>>;
 }
@@ -609,12 +613,14 @@ export async function getFlipFaces(group: FaceGroup, minSize: number): Promise<F
         size: SqlNumber;
         roll: SqlNumber;
         yaw: SqlNumber;
+        quality: SqlNumber;
+        blur: SqlNumber;
         big: boolean;
         [attribute: string]: unknown;
     }>(
         `SELECT f.uuid, f.asset, CAST(p.timestamp AS VARCHAR) AS taken,
                 f.person_key AS personKey, f.center_x AS centerX, f.center_y AS centerY,
-                f.size, f.roll, f.yaw,
+                f.size, f.roll, f.yaw, f.quality, f.blur,
                 (f.center_x IS NOT NULL AND f.center_y IS NOT NULL AND f.size >= ?) AS big,
                 ${attributes.map((c, i) => `f.${c} AS a${i}`).join(', ')}
          FROM photo_faces f JOIN photos p ON p.source = f.source AND p.uuid = f.asset
@@ -640,6 +646,8 @@ export async function getFlipFaces(group: FaceGroup, minSize: number): Promise<F
             size: Number(row.size),
             roll: num(row.roll),
             yaw: num(row.yaw),
+            quality: num(row.quality),
+            blur: num(row.blur),
             attributes: guessed,
         });
     }
@@ -710,6 +718,15 @@ export async function getFrames(group: FaceGroup): Promise<Map<string, FrameFace
     return frames;
 }
 
+/** How many faces Photos found, people's only. */
+export async function getFaceCount(): Promise<number> {
+    if (!(await hasFaces())) return 0;
+    const [row] = await query<{ n: SqlNumber }>(
+        `SELECT CAST(COUNT(*) AS DOUBLE) AS n FROM photo_faces`
+    );
+    return Number(row?.n ?? 0);
+}
+
 /** How many faces Photos met only once: the people of one face, and the faces of nobody. */
 export async function getSeenOnceCount(): Promise<number> {
     if (!(await hasFaces())) return 0;
@@ -719,4 +736,137 @@ export async function getSeenOnceCount(): Promise<number> {
         where.params
     );
     return Number(row?.n ?? 0);
+}
+
+/**
+ * What the faces page ranks people by. Some are Photos' guesses, counted
+ * face by face (the share of a person's faces it guessed smiling); others
+ * what it measured (how far the head was turned, on a typical face).
+ */
+export const PERSON_TRAITS = [
+    'smile',
+    'camera',
+    'tilt',
+    'close',
+    'eyes',
+    'glasses',
+    'covered',
+    'age',
+] as const;
+
+export type PersonTraitId = (typeof PERSON_TRAITS)[number];
+
+/** Each trait as SQL over one person's rows of `photo_faces`: its value, and the faces it rests on. */
+function traitSql(trait: PersonTraitId): { value: string; faces: string } {
+    const share = (attribute: FaceAttributeId, codes: number[]) => {
+        const column = attributeColumn(attribute);
+        return {
+            value: `AVG(CASE WHEN ${column} IN (${codes.join(', ')}) THEN 1.0
+                             WHEN ${column} IS NOT NULL THEN 0.0 END)`,
+            faces: `COUNT(${column})`,
+        };
+    };
+    switch (trait) {
+        case 'smile':
+            return share('smile', [2]);
+        case 'eyes':
+            return share('eyes', [1]);
+        case 'glasses':
+            return share('glasses', [1, 2]);
+        case 'covered':
+            return share('face_mask', [1]);
+        case 'age': {
+            const column = attributeColumn('age');
+            return { value: `AVG(${column})`, faces: `COUNT(${column})` };
+        }
+        // The typical face, not the mean: a photo turned on its side puts a
+        // tilt of half a turn on every face in it.
+        case 'camera':
+            return { value: 'MEDIAN(ABS(yaw))', faces: 'COUNT(yaw)' };
+        case 'tilt':
+            return { value: 'MEDIAN(ABS(roll))', faces: 'COUNT(roll)' };
+        case 'close':
+            return { value: 'MEDIAN(size)', faces: 'COUNT(size)' };
+    }
+}
+
+/** A face to cut out and show: where it is, and its tilt. */
+export interface FaceCutSpot extends FaceSpot {
+    uuid: string;
+    roll: number | null;
+}
+
+export interface PersonTraits {
+    personKey: string;
+    name: string | null;
+    faces: number;
+    /** The face to show for them: Photos' own pick, or their largest. */
+    face: FaceCutSpot | null;
+    /** Each trait, with the faces it rests on; missing where none carries it. */
+    traits: Partial<Record<PersonTraitId, { value: number; faces: number }>>;
+}
+
+/** The people of the library — named, or met often enough — trait by trait. */
+export async function getPeopleTraits(minFaces = UNNAMED_MIN_FACES): Promise<PersonTraits[]> {
+    if (!(await hasFaces())) return [];
+    const traits = PERSON_TRAITS.map((id) => ({ id, ...traitSql(id) }));
+    const rows = await query<Record<string, unknown>>(
+        `WITH grouped AS (
+            SELECT * FROM photo_faces WHERE person_key IS NOT NULL
+         ),
+         avatar AS (
+            SELECT person_key, uuid, asset, center_x, center_y, size, roll
+            FROM grouped
+            WHERE center_x IS NOT NULL AND size > 0
+            QUALIFY ROW_NUMBER() OVER (
+                PARTITION BY person_key ORDER BY key_face DESC, size DESC
+            ) = 1
+         ),
+         summed AS (
+            SELECT person_key, ANY_VALUE(person) AS name, CAST(COUNT(*) AS DOUBLE) AS faces,
+                   ${traits
+                       .map(
+                           (t, i) => `CAST(${t.value} AS DOUBLE) AS v${i},
+                                      CAST(${t.faces} AS DOUBLE) AS n${i}`
+                       )
+                       .join(', ')}
+            FROM grouped
+            GROUP BY person_key
+            HAVING ANY_VALUE(person) IS NOT NULL OR COUNT(*) >= ?
+         )
+         SELECT s.*, a.uuid AS faceUuid, a.asset AS faceAsset,
+                a.center_x AS faceX, a.center_y AS faceY, a.size AS faceSize, a.roll AS faceRoll
+         FROM summed s LEFT JOIN avatar a ON a.person_key = s.person_key
+         ORDER BY s.faces DESC, s.person_key`,
+        [Math.max(1, Math.floor(minFaces))]
+    );
+    return rows.map((row) => {
+        const out: PersonTraits['traits'] = {};
+        traits.forEach(({ id }, i) => {
+            const value = row[`v${i}`];
+            const faces = Number(row[`n${i}`] ?? 0);
+            if (value != null && faces > 0) out[id] = { value: Number(value), faces };
+        });
+        const n = (key: string) => num(row[key] as SqlNumber);
+        const x = n('faceX');
+        const y = n('faceY');
+        const size = n('faceSize');
+        return {
+            personKey: String(row.personKey),
+            name: row.name == null ? null : String(row.name),
+            faces: Number(row.faces),
+            face:
+                row.faceUuid != null && x != null && y != null && size != null
+                    ? {
+                          uuid: String(row.faceUuid),
+                          asset: String(row.faceAsset),
+                          centerX: x,
+                          centerY: y,
+                          size,
+                          roll: n('faceRoll'),
+                      }
+                    : null,
+            traits: out,
+        };
+    });
 }

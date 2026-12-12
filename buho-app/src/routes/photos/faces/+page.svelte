@@ -1,47 +1,48 @@
 <script lang="ts">
     import { dataStore } from '#lib/stores/dataStore.svelte.ts';
     import { photoPreviews } from '#lib/stores/photoPreviewsStore.svelte.ts';
-    import { themeStore } from '#lib/stores/themeStore.svelte.ts';
     import { moduleById } from '#lib/data/modules.ts';
     import {
+        getFaceCount,
         getFlipFaces,
         getFrames,
         getPeople,
+        getPeopleTraits,
         getSeenOnceCount,
         type FaceGroup,
         type FlipFaces,
         type FrameFace,
         type PersonSummary,
+        type PersonTraits,
     } from '#lib/data/queries/photosQueries.ts';
-    import type { FaceAttributeId } from '#lib/types/photos.ts';
     import { storedPhotos } from '#lib/photos/scores.ts';
-    import { ATTRIBUTE_LABELS, codeLabel, codeText } from '#lib/photos/faces.ts';
+    import { MIN_FLIP_SIZE } from '#lib/photos/flipbook.ts';
     import {
-        MIN_FLIP_SIZE,
-        codeSlot,
-        companions,
-        faceCounts,
-        guessTracks,
-        type Companion,
-    } from '#lib/photos/flipbook.ts';
+        AXES,
+        ORDERS,
+        availableMeasures,
+        measureById,
+        orderFaces,
+        type MeasureId,
+    } from '#lib/photos/faceMeasures.ts';
     import { dropWanted } from '#lib/photos/faceCuts.ts';
-    import { categoricalColor, otherColor } from '#lib/utils/dimensionColors.ts';
     import ModuleEmptyState from '#lib/components/ModuleEmptyState.svelte';
     import LoadingOverlay from '#lib/components/LoadingOverlay.svelte';
     import InfoHint from '#lib/components/InfoHint.svelte';
     import FacePeople from '#lib/components/photos/FacePeople.svelte';
     import FaceFlip from '#lib/components/photos/FaceFlip.svelte';
     import FaceFrame from '#lib/components/photos/FaceFrame.svelte';
-    import FaceWall from '#lib/components/photos/FaceWall.svelte';
-    import FaceTracks, { type TrackHover } from '#lib/components/photos/FaceTracks.svelte';
+    import FaceField, { type FieldHover } from '#lib/components/photos/FaceField.svelte';
+    import FaceTraits from '#lib/components/photos/FaceTraits.svelte';
     import FaceHoverCard from '#lib/components/photos/FaceHoverCard.svelte';
 
     /**
      * The face as the unit: not a person, not a photo. One person's faces —
-     * or every face Photos met only once — run through like a flipbook, with
-     * what Photos guessed from each one laid out under it face by face, the
-     * photo the face is in and the other faces there, a click away from their
-     * own flipbook. Shown as Photos stored it; nothing is read into it.
+     * or every face, or those Photos met only once — run through like a
+     * flipbook in the order picked, a head turning from one profile to the
+     * other; laid out on two of Photos' measures, the way the scores page lays
+     * out photos; and the people compared trait by trait. Shown as Photos
+     * measured or guessed it; nothing is read into it.
      */
 
     const module = moduleById('photos');
@@ -49,16 +50,26 @@
     const stored = $derived(storedPhotos(dataStore.inventory));
 
     let people = $state.raw<PersonSummary[]>([]);
+    let traits = $state.raw<PersonTraits[]>([]);
     let seenOnce = $state(0);
+    let allFaces = $state(0);
     let loading = $state(true);
     let group = $state.raw<FaceGroup | null>(null);
     let flip = $state.raw<FlipFaces>({ faces: [], total: 0 });
     let frames = $state.raw(new Map<string, FrameFace[]>());
     let flipLoading = $state(false);
+    let order = $state<MeasureId>('turn');
+    let blend = $state(false);
     let index = $state(0);
-    let colourBy = $state<FaceAttributeId | null>('age');
-    let hover = $state<TrackHover | null>(null);
+    let axisX = $state<MeasureId>('turn');
+    let axisY = $state<MeasureId>('tilt');
+    /** Which axis the next measure picked goes to. */
+    let armed = $state<'x' | 'y'>('x');
+    let hover = $state<FieldHover | null>(null);
     let rightHeight = $state(0);
+
+    /** How many people the traits put side by side: enough to compare, few enough to see. */
+    const TRAIT_PEOPLE = 40;
 
     /** Where to land once the next group is read: a face, or failing that the nearest moment. */
     let landing: { uuid: string; taken: string } | null = null;
@@ -73,18 +84,22 @@
         if (readFor === rows) return;
         readFor = rows;
         loading = true;
-        void Promise.all([getPeople(), getSeenOnceCount()]).then(([found, once]) => {
-            people = found;
-            seenOnce = once;
-            loading = false;
-            if (!group || ('personKey' in group && !found.length)) {
-                group = found[0]
-                    ? { personKey: found[0].personKey }
-                    : once
-                      ? { seenOnce: true }
-                      : null;
+        void Promise.all([getPeople(), getPeopleTraits(), getSeenOnceCount(), getFaceCount()]).then(
+            ([found, summed, once, count]) => {
+                people = found;
+                traits = summed;
+                seenOnce = once;
+                allFaces = count;
+                loading = false;
+                if (!group) {
+                    group = found[0]
+                        ? { personKey: found[0].personKey }
+                        : once
+                          ? { seenOnce: true }
+                          : null;
+                }
             }
-        });
+        );
     });
 
     let flipSeq = 0;
@@ -99,7 +114,9 @@
                 if (run !== flipSeq) return;
                 flip = found;
                 frames = shots;
-                index = land(found);
+                const usable = availableMeasures(found.faces);
+                if (!usable.includes(order)) order = usable.includes('date') ? 'date' : usable[0];
+                index = land(orderFaces(found.faces, measureById(order)));
                 landing = null;
                 flipLoading = false;
             }
@@ -108,58 +125,53 @@
 
     const time = (taken: string) => new Date(taken.replace(' ', 'T')).getTime();
 
-    function land(found: FlipFaces): number {
-        if (!landing || !found.faces.length) return 0;
-        const exact = found.faces.findIndex((f) => f.uuid === landing!.uuid);
+    function land(ordered: FlipFaces['faces']): number {
+        if (!landing || !ordered.length) return 0;
+        const exact = ordered.findIndex((f) => f.uuid === landing!.uuid);
         if (exact >= 0) return exact;
-        // Too small to flip through: the face nearest it in time instead.
+        // Too small to enlarge: the face nearest it in time instead.
         const at = time(landing.taken);
         let best = 0;
-        found.faces.forEach((f, i) => {
-            if (Math.abs(time(f.taken) - at) < Math.abs(time(found.faces[best].taken) - at)) {
-                best = i;
-            }
+        ordered.forEach((f, i) => {
+            if (Math.abs(time(f.taken) - at) < Math.abs(time(ordered[best].taken) - at)) best = i;
         });
         return best;
     }
 
-    const faces = $derived(flip.faces);
+    const measure = $derived(measureById(order));
+    const faces = $derived(orderFaces(flip.faces, measure));
     const face = $derived(faces[index] ?? null);
-    const tracks = $derived(guessTracks(faces));
-    const companionsOf = $derived(companions(faces, frames));
-    const crowd = $derived(faceCounts(faces, frames));
-    const colourTrack = $derived(tracks.find((t) => t.attribute === colourBy) ?? tracks[0] ?? null);
-    const rings = $derived.by(() => {
-        void themeStore.theme;
-        const track = colourTrack;
-        if (!track) return faces.map(() => null);
-        return track.values.map((code) => {
-            if (code == null) return null;
-            const slot = codeSlot(track.attribute, code);
-            return slot == null ? otherColor() : categoricalColor(slot);
-        });
-    });
-    const legend = $derived.by(() => {
-        void themeStore.theme;
-        const track = colourTrack;
-        if (!track) return [];
-        return track.codes.map((code) => {
-            const slot = codeSlot(track.attribute, code);
-            return {
-                code,
-                label: codeText(track.attribute, code),
-                known: codeLabel(track.attribute, code) != null,
-                color: slot == null ? otherColor() : categoricalColor(slot),
-            };
-        });
-    });
+    const usable = $derived(new Set(availableMeasures(flip.faces)));
+
+    /** Another order, the same face shown. */
+    function reorder(id: MeasureId) {
+        const uuid = face?.uuid;
+        const next = orderFaces(flip.faces, measureById(id));
+        order = id;
+        index = Math.max(
+            0,
+            next.findIndex((f) => f.uuid === uuid)
+        );
+    }
+
+    function pickAxis(id: MeasureId) {
+        if (armed === 'x') {
+            if (id === axisY) axisY = axisX;
+            axisX = id;
+            armed = 'y';
+        } else {
+            if (id === axisX) axisX = axisY;
+            axisY = id;
+            armed = 'x';
+        }
+    }
 
     const selectedKey = $derived(group && 'personKey' in group ? group.personKey : null);
     const listedPerson = $derived(people.find((p) => p.personKey === selectedKey) ?? null);
     /** Someone reached from a photo who has too few faces to be listed. */
     const extra = $derived.by((): PersonSummary | null => {
         if (!selectedKey || listedPerson) return null;
-        const first = faces[0];
+        const first = flip.faces[0];
         const named = [...frames.values()].flat().find((f) => f.personKey === selectedKey);
         return {
             personKey: selectedKey,
@@ -176,16 +188,24 @@
         };
     });
     const name = $derived(
-        group && 'seenOnce' in group ? null : (listedPerson?.name ?? extra?.name ?? null)
+        group && 'personKey' in group ? (listedPerson?.name ?? extra?.name ?? null) : null
     );
     const title = $derived(
-        group && 'seenOnce' in group ? 'Seen once' : (name ?? 'Someone not named')
+        !group
+            ? ''
+            : 'seenOnce' in group
+              ? 'Seen once'
+              : 'everyone' in group
+                ? 'All faces'
+                : (name ?? 'Someone not named')
     );
-    const span = $derived(
-        faces.length
-            ? `${faces[0].taken.slice(0, 4)} → ${faces[faces.length - 1].taken.slice(0, 4)}`
-            : ''
-    );
+
+    /** The people the traits compare: those met most, and whoever is picked. */
+    const compared = $derived.by(() => {
+        const top = traits.slice(0, TRAIT_PEOPLE);
+        const picked = traits.find((p) => p.personKey === selectedKey);
+        return picked && !top.includes(picked) ? [...top, picked] : top;
+    });
 
     function hop(other: FrameFace) {
         if (!face) return;
@@ -208,33 +228,11 @@
         group = next;
     }
 
-    /** To a companion, in the shared photo nearest the face shown. */
-    function hopTo(companion: Companion) {
-        let best = -1;
-        companion.present.forEach((here, i) => {
-            if (here && (best < 0 || Math.abs(i - index) < Math.abs(best - index))) best = i;
-        });
-        if (best < 0) return;
-        const shot = frames.get(faces[best].asset) ?? [];
-        const other = shot.find((f) => f.personKey === companion.personKey);
-        if (!other) return;
-        landing = { uuid: other.uuid, taken: faces[best].taken };
-        group = { personKey: companion.personKey };
-    }
-
-    function describe(i: number): string {
-        const track = colourTrack;
-        const code = track?.values[i];
-        if (!track) return '';
-        const label = ATTRIBUTE_LABELS[track.attribute];
-        return code == null
-            ? `${label}: Photos made no guess`
-            : `${label}, as Photos guessed: ${codeText(track.attribute, code)}`;
-    }
-
-    const hovered = $derived(hover ? (faces[hover.index] ?? null) : null);
-    /** The tracks take what they need, up to a little over half the column; the wall the rest. */
-    const tracksRoom = $derived(Math.max(160, Math.round(rightHeight * 0.56) - 24));
+    const hovered = $derived(
+        hover ? (flip.faces.find((f) => f.uuid === hover!.uuid) ?? null) : null
+    );
+    /** The traits take what they need, up to two fifths of the column; the field the rest. */
+    const traitsRoom = $derived(Math.max(120, Math.round(rightHeight * 0.42) - 48));
 </script>
 
 <div class="faces-page" class:ready={dbReady && !loading && (people.length > 0 || seenOnce > 0)}>
@@ -252,6 +250,7 @@
             <FacePeople
                 {people}
                 {extra}
+                {allFaces}
                 {seenOnce}
                 {group}
                 onPick={(next) => {
@@ -264,21 +263,55 @@
         <div class="left">
             <section class="panel flip" aria-label="One face at a time">
                 <header>
-                    <h2 class:unnamed={!name && !(group && 'seenOnce' in group)}>{title}</h2>
+                    <h2 class:unnamed={!name && group != null && 'personKey' in group}>
+                        {title}
+                    </h2>
                     <span class="sub">
-                        {faces.length.toLocaleString()}
-                        {faces.length === 1 ? 'face' : 'faces'}
-                        {#if flip.total > faces.length}
+                        {flip.faces.length.toLocaleString()}
+                        {flip.faces.length === 1 ? 'face' : 'faces'}
+                        {#if flip.total > flip.faces.length}
                             of {flip.total.toLocaleString()}
                         {/if}
-                        {#if span}· {span}{/if}
                     </span>
                     <InfoHint
-                        text="Only the faces large enough to be seen once enlarged are kept. Each is turned so the head stands level, and sized so every face lands in the same place: drag the slider, or across the tracks, to watch them change."
+                        text="Only the faces large enough to be seen once enlarged are kept, each sized so it lands in the same place, and levelled unless they are ordered by tilt. Drag along the bars to run through them: each bar is a face, as tall as what they are ordered by."
                     />
                 </header>
+                <div class="controls">
+                    <div class="chips" role="group" aria-label="Order the faces by">
+                        {#each ORDERS.filter((id) => usable.has(id)) as id (id)}
+                            <button
+                                type="button"
+                                class="chip"
+                                class:on={order === id}
+                                title={measureById(id).hint}
+                                onclick={() => reorder(id)}
+                            >
+                                {measureById(id).short}
+                            </button>
+                        {/each}
+                    </div>
+                    <button
+                        type="button"
+                        class="chip blend"
+                        class:on={blend}
+                        aria-pressed={blend}
+                        title="Lay the faces nearest in this order over one another"
+                        onclick={() => (blend = !blend)}
+                    >
+                        Blend
+                    </button>
+                </div>
                 {#if faces.length}
-                    <FaceFlip {faces} {index} {name} onIndex={(i) => (index = i)} />
+                    <FaceFlip
+                        {faces}
+                        {index}
+                        {measure}
+                        {blend}
+                        level={order !== 'tilt'}
+                        {name}
+                        onIndex={(i) => (index = i)}
+                    />
                 {:else if !flipLoading}
                     <p class="empty">None of these faces is large enough to enlarge.</p>
                 {/if}
@@ -289,57 +322,83 @@
         </div>
 
         <div class="right" bind:clientHeight={rightHeight}>
-            <section class="panel wall" aria-label="Every face, in time">
+            <section class="panel field" aria-label="Faces on two axes">
                 <header>
-                    <h3>Every face, stacked by when it was taken</h3>
-                    {#if colourTrack}
-                        <ul
-                            class="legend"
-                            aria-label="Rings: {ATTRIBUTE_LABELS[colourTrack.attribute]}"
+                    <h3>Faces on two axes</h3>
+                    <div class="axes" role="group" aria-label="Axes">
+                        <button
+                            type="button"
+                            class="slot"
+                            class:armed={armed === 'x'}
+                            onclick={() => (armed = 'x')}
                         >
-                            <li class="what">
-                                {ATTRIBUTE_LABELS[colourTrack.attribute]}, as Photos guessed
-                            </li>
-                            {#each legend as item (item.code)}
-                                <li>
-                                    <span class="swatch" style:background={item.color}
-                                    ></span>{item.label}
-                                    {#if item.known}<span class="code">{item.code}</span>{/if}
-                                </li>
-                            {/each}
-                        </ul>
-                    {/if}
+                            ↔ {measureById(axisX).label}
+                        </button>
+                        <button
+                            type="button"
+                            class="slot"
+                            class:armed={armed === 'y'}
+                            onclick={() => (armed = 'y')}
+                        >
+                            ↕ {measureById(axisY).label}
+                        </button>
+                    </div>
+                    <div class="chips" role="group" aria-label="Measures">
+                        {#each AXES.filter((id) => usable.has(id)) as id (id)}
+                            <button
+                                type="button"
+                                class="chip"
+                                class:on={id === axisX || id === axisY}
+                                title={measureById(id).hint}
+                                onclick={() => pickAxis(id)}
+                            >
+                                {measureById(id).short}{id === axisX
+                                    ? ' ↔'
+                                    : id === axisY
+                                      ? ' ↕'
+                                      : ''}
+                            </button>
+                        {/each}
+                    </div>
+                    <InfoHint
+                        text="Each face takes a tile, as close as it can get to where its two measures put it, drawn as it was in its photo. Pick an axis, then a measure. A click shows that face in the flipbook."
+                    />
                 </header>
-                <div class="wall-body">
-                    {#if faces.length}
-                        <FaceWall
-                            {faces}
-                            {index}
-                            {rings}
-                            {describe}
-                            onIndex={(i) => (index = i)}
+                <div class="field-body">
+                    {#if flip.faces.length}
+                        <FaceField
+                            faces={flip.faces}
+                            x={measureById(axisX)}
+                            y={measureById(axisY)}
+                            current={face?.uuid ?? null}
+                            onPick={(uuid) => {
+                                const there = faces.findIndex((f) => f.uuid === uuid);
+                                if (there >= 0) index = there;
+                            }}
                             onHover={(h) => (hover = h)}
                         />
                     {/if}
                 </div>
             </section>
-            <section class="panel tracks" aria-label="Face by face">
-                {#if faces.length}
-                    <FaceTracks
-                        {faces}
-                        {tracks}
-                        companions={companionsOf}
-                        {crowd}
-                        {index}
-                        colourBy={colourTrack?.attribute ?? null}
-                        maxHeight={tracksRoom}
-                        onIndex={(i) => (index = i)}
-                        onHover={(h) => (hover = h)}
-                        onColourBy={(attribute) => (colourBy = attribute)}
-                        onHop={hopTo}
+            {#if compared.length > 1}
+                <section class="panel traits" aria-label="People, trait by trait">
+                    <header>
+                        <h3>Who smiles most, faces the camera, tilts the head…</h3>
+                        <InfoHint
+                            text="Each row puts the people Photos met most side by side, from the least to the most: some rows count Photos’ guesses face by face, others what it measured on a typical face. Hover someone to find them on every row; click to run through their faces."
+                        />
+                    </header>
+                    <FaceTraits
+                        people={compared}
+                        selected={selectedKey}
+                        maxHeight={traitsRoom}
+                        onPick={(personKey) => {
+                            landing = null;
+                            group = { personKey };
+                        }}
                     />
-                {/if}
-            </section>
+                </section>
+            {/if}
         </div>
 
         {#if !photoPreviews.available}
@@ -372,7 +431,7 @@
        take the whole page. */
     .faces-page.ready {
         display: grid;
-        grid-template-columns: clamp(18rem, 25vw, 24rem) minmax(0, 1fr);
+        grid-template-columns: clamp(18rem, 26vw, 25rem) minmax(0, 1fr);
         grid-template-rows: auto minmax(0, 1fr) auto;
         gap: 0.75rem;
     }
@@ -417,19 +476,19 @@
     }
 
     .flip {
-        flex: 1 1 58%;
+        flex: 1 1 66%;
     }
 
     .photo {
-        flex: 1 1 42%;
+        flex: 1 1 34%;
     }
 
-    .wall {
+    .field {
         flex: 1 1 auto;
-        min-height: 8rem;
+        min-height: 12rem;
     }
 
-    .tracks {
+    .traits {
         flex: none;
     }
 
@@ -437,8 +496,8 @@
         flex: none;
         display: flex;
         flex-wrap: wrap;
-        align-items: baseline;
-        gap: 0.25rem 0.6rem;
+        align-items: center;
+        gap: 0.35rem 0.6rem;
     }
 
     h2 {
@@ -467,39 +526,69 @@
         font-variant-numeric: tabular-nums;
     }
 
-    .legend {
+    .controls {
+        flex: none;
         display: flex;
-        flex-wrap: wrap;
-        gap: 0.2rem 0.75rem;
-        margin: 0 0 0 auto;
-        padding: 0;
-        list-style: none;
-        font-size: 0.7rem;
+        align-items: center;
+        gap: 0.5rem;
     }
 
-    .legend li {
-        display: inline-flex;
-        align-items: center;
+    .chips {
+        display: flex;
+        flex-wrap: wrap;
         gap: 0.3rem;
     }
 
-    .legend .what {
-        color: hsl(var(--muted-foreground));
-    }
-
-    .legend .code {
-        font-family: var(--font-mono);
-        font-size: 0.62rem;
-        color: hsl(var(--muted-foreground));
-    }
-
-    .swatch {
-        width: 0.6rem;
-        height: 0.6rem;
+    .chip {
+        height: 1.6rem;
+        padding: 0 0.6rem;
         border-radius: 999px;
+        border: 1px solid hsl(var(--border));
+        background: hsl(var(--card));
+        font-size: 0.72rem;
+        white-space: nowrap;
+        cursor: pointer;
+        transition:
+            background 120ms,
+            border-color 120ms;
     }
 
-    .wall-body {
+    .chip:hover {
+        border-color: var(--module-peak);
+    }
+
+    .chip.on {
+        border-color: var(--module-peak);
+        background: var(--module-soft);
+        color: var(--module-accent);
+        font-weight: 600;
+    }
+
+    .chip.blend {
+        margin-left: auto;
+    }
+
+    .axes {
+        display: flex;
+        gap: 0.35rem;
+    }
+
+    .slot {
+        height: 1.75rem;
+        padding: 0 0.7rem;
+        border-radius: 999px;
+        border: 2px solid hsl(var(--border));
+        background: hsl(var(--card));
+        font-size: 0.75rem;
+        font-weight: 600;
+        cursor: pointer;
+    }
+
+    .slot.armed {
+        border-color: hsl(var(--foreground));
+    }
+
+    .field-body {
         flex: 1;
         min-height: 0;
     }
@@ -511,7 +600,7 @@
         }
 
         .flip {
-            min-height: 24rem;
+            min-height: 28rem;
         }
 
         .photo {
@@ -519,7 +608,7 @@
         }
 
         .right {
-            min-height: 40rem;
+            min-height: 48rem;
         }
     }
 </style>

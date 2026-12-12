@@ -1,34 +1,57 @@
 <script lang="ts">
     import { onDestroy } from 'svelte';
     import type { FlipFace } from '#lib/data/queries/photosQueries.ts';
+    import type { FaceAttributeId } from '#lib/types/photos.ts';
     import { drawCut, onCuts, peekCut, wantCut } from '#lib/photos/faceCuts.ts';
+    import type { FaceMeasure } from '#lib/photos/faceMeasures.ts';
+    import { BLEND, blendWindow } from '#lib/photos/flipbook.ts';
+    import { ATTRIBUTE_LABELS, codeLabel, codeText, initials } from '#lib/photos/faces.ts';
     import { photoPreviews } from '#lib/stores/photoPreviewsStore.svelte.ts';
     import { themeStore } from '#lib/stores/themeStore.svelte.ts';
     import { accentSoftColor } from '#lib/visualizations/themeColors.ts';
-    import { initials } from '#lib/photos/faces.ts';
+    import FaceScrub from './FaceScrub.svelte';
 
     /**
-     * One face at a time, enlarged and levelled, every face of the group in
-     * the same place: dragging the slider runs through them like the pages
-     * of a flipbook. Nothing plays by itself.
+     * One face at a time, enlarged, every face of the group in the same
+     * place: dragging along the bars under it runs through them like the
+     * pages of a flipbook, in the order picked — a head turning from one
+     * profile to the other, leaning, coming closer. Nothing plays by itself.
+     * Blended, it shows the faces nearest in that order laid over one
+     * another, a ghost that turns as they do.
      */
     interface Props {
         faces: FlipFace[];
         index: number;
         onIndex: (index: number) => void;
+        measure: FaceMeasure;
+        /** Turn each face so its head stands level. */
+        level: boolean;
+        /** Lay the nearest faces over one another. */
+        blend: boolean;
         /** For the placeholder when the pictures can't be read. */
         name: string | null;
     }
 
-    let { faces, index, onIndex, name }: Props = $props();
+    let { faces, index, onIndex, measure, level, blend, name }: Props = $props();
 
     /** How much of the square the face itself takes across. */
     const FILL = 0.46;
-    /** Faces cut ahead and behind the one shown, so the slider never waits. */
+    /** Faces cut ahead and behind the one shown, so the bars never wait. */
     const AHEAD_LARGE = 14;
     const AHEAD_SMALL = 60;
+    /** The guesses shown under the face, as they change from one face to the next. */
+    const GUESSES: FaceAttributeId[] = [
+        'age',
+        'gender',
+        'smile',
+        'eyes',
+        'glasses',
+        'facial_hair',
+        'face_mask',
+        'headgear',
+        'expression',
+    ];
 
-    let stage = $state<HTMLDivElement>();
     let canvas = $state<HTMLCanvasElement>();
     let stageWidth = $state(0);
     let stageHeight = $state(0);
@@ -41,7 +64,7 @@
     const unsubscribe = onCuts(() => (cutsVersion += 1));
     onDestroy(unsubscribe);
 
-    // The neighbours first, the nearest most: the large cuts for the slider,
+    // The neighbours first, the nearest most: the large cuts for the bars,
     // small ones further out to stand in while a large one is made.
     $effect(() => {
         const list = faces;
@@ -63,6 +86,7 @@
         const target = canvas;
         const current = face;
         const px = side;
+        const levelled = level;
         if (!target || px <= 0) return;
         const ratio = window.devicePixelRatio || 1;
         target.width = Math.round(px * ratio);
@@ -73,18 +97,28 @@
         context.fillStyle = accentSoftColor('photos');
         context.fillRect(0, 0, px, px);
         if (!current) return;
+        if (blend) {
+            // A running mean: each face laid over the ones before at 1/k.
+            let drawn = 0;
+            let allSharp = true;
+            for (const i of blendWindow(index, faces.length, BLEND)) {
+                const large = peekCut(faces[i].uuid, 'large');
+                const cut = large ?? peekCut(faces[i].uuid, 'small');
+                if (!cut) continue;
+                allSharp &&= !!large;
+                context.globalAlpha = 1 / (drawn + 1);
+                drawCut(context, cut, 0, 0, px, FILL, levelled);
+                drawn += 1;
+            }
+            context.globalAlpha = 1;
+            sharp = allSharp;
+            return;
+        }
         const large = peekCut(current.uuid, 'large');
         const cut = large ?? peekCut(current.uuid, 'small');
         sharp = !!large;
-        if (cut) drawCut(context, cut, 0, 0, px, FILL);
+        if (cut) drawCut(context, cut, 0, 0, px, FILL, levelled);
     });
-
-    function step(event: KeyboardEvent) {
-        if (event.key === 'Home') onIndex(0);
-        else if (event.key === 'End') onIndex(faces.length - 1);
-        else return;
-        event.preventDefault();
-    }
 
     const when = (taken: string) =>
         new Date(taken.replace(' ', 'T')).toLocaleDateString(undefined, {
@@ -92,40 +126,52 @@
             month: 'short',
             year: 'numeric',
         });
+
+    /** Photos' guesses about the face shown, the flags only when they fired. */
+    const guesses = $derived.by(() => {
+        if (!face) return [];
+        return GUESSES.flatMap((attribute): { attribute: FaceAttributeId; text: string }[] => {
+            const code = face.attributes[attribute];
+            if (code == null) return [];
+            if (attribute === 'face_mask') return code ? [{ attribute, text: 'Face covered' }] : [];
+            const known = codeLabel(attribute, code);
+            return [
+                {
+                    attribute,
+                    text: known ?? `${ATTRIBUTE_LABELS[attribute]} · ${codeText(attribute, code)}`,
+                },
+            ];
+        });
+    });
 </script>
 
 <div class="flip">
-    <div
-        class="stage"
-        bind:this={stage}
-        bind:clientWidth={stageWidth}
-        bind:clientHeight={stageHeight}
-    >
+    <div class="stage" bind:clientWidth={stageWidth} bind:clientHeight={stageHeight}>
         <div class="frame" style:width="{side}px" style:height="{side}px">
             <canvas bind:this={canvas} class:soft={!sharp} aria-hidden="true"></canvas>
             {#if !photoPreviews.available}
                 <span class="initials">{name ? initials(name) : '?'}</span>
             {/if}
             {#if face}
-                <span class="date">{when(face.taken)}</span>
+                <span class="date">
+                    {blend ? `${Math.min(BLEND, faces.length)} faces blended` : when(face.taken)}
+                </span>
             {/if}
         </div>
     </div>
-    <label class="scrub">
-        <span class="count">
-            Face <strong>{(index + 1).toLocaleString()}</strong> of {faces.length.toLocaleString()}
-        </span>
-        <input
-            type="range"
-            min="0"
-            max={Math.max(0, faces.length - 1)}
-            value={index}
-            oninput={(event) => onIndex(Number(event.currentTarget.value))}
-            onkeydown={step}
-            disabled={faces.length < 2}
-            aria-label="Which face"
-        />
-    </label>
+    <FaceScrub {faces} {index} {measure} {onIndex} />
+    <ul class="guesses" aria-label="What Photos guessed from this face">
+        <li class="what">Photos guessed</li>
+        {#each guesses as guess (guess.attribute)}
+            <!-- Keyed on the words: a guess that changes from one face to the
+                 next flashes as it does. -->
+            {#key guess.text}
+                <li class="guess">{guess.text}</li>
+            {/key}
+        {:else}
+            <li class="what">nothing about this face</li>
+        {/each}
+    </ul>
 </div>
 
 <style>
@@ -189,25 +235,46 @@
         color: hsl(var(--foreground));
     }
 
-    .scrub {
+    .guesses {
         flex: none;
         display: flex;
-        flex-direction: column;
-        gap: 0.15rem;
+        flex-wrap: wrap;
+        gap: 0.25rem;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        min-height: 1.3rem;
+        max-height: 2.7rem;
+        overflow: hidden;
     }
 
-    .count {
-        font-size: 0.75rem;
+    .what {
+        align-self: center;
+        font-size: 0.68rem;
         color: hsl(var(--muted-foreground));
-        font-variant-numeric: tabular-nums;
     }
 
-    .count strong {
-        color: hsl(var(--foreground));
+    .guess {
+        padding: 0.05rem 0.5rem;
+        border-radius: 999px;
+        background: var(--module-soft);
+        color: var(--module-accent);
+        font-size: 0.7rem;
+        font-weight: 600;
+        animation: changed 600ms ease-out;
     }
 
-    input[type='range'] {
-        width: 100%;
-        accent-color: var(--module-peak);
+    /* Photos changing its mind: the guess lights up as it changes. */
+    @keyframes changed {
+        from {
+            background: var(--module-peak);
+            color: hsl(var(--card));
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .guess {
+            animation: none;
+        }
     }
 </style>

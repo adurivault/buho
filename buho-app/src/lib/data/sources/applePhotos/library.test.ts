@@ -127,6 +127,8 @@ const FACES: InventedFace[] = [
         size: 0.12,
         roll: 0.25,
         yaw: -0.5,
+        quality: 0.4,
+        blur: 0.25,
         attributes: { ZAGETYPE: 3, ZGENDERTYPE: 2, ZSMILETYPE: 1 },
     },
     { asset: 1, person: 1 },
@@ -287,12 +289,16 @@ describe.each(['photos5', 'photos8'] as const)('readPhotosLibrary on a %s librar
             // Photos 5 keeps no head pose here.
             roll: layout === 'photos8' ? 0.25 : null,
             yaw: layout === 'photos8' ? -0.5 : null,
+            quality: layout === 'photos8' ? 0.4 : null,
+            blur: layout === 'photos8' ? 0.25 : null,
             attributes: { age: 3, gender: 2, smile: 1 },
         });
         const key = faces.find((f) => f.asset === 'D-SELFIE');
         expect(key).toMatchObject({ personKey: alex, keyFace: true, attributes: { age: 5 } });
         // A face Photos never analysed: 0 in every code, so no guess at all.
         expect(faces.find((f) => f.uuid === 'FACE-2')?.attributes).toEqual({});
+        // Photos writes -1 for a capture it did not measure.
+        expect(faces.find((f) => f.uuid === 'FACE-2')?.quality).toBeNull();
         // Grouped under a person nobody named yet.
         expect(faces.filter((f) => f.person === null && f.personKey !== null)).toHaveLength(1);
     });

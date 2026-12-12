@@ -14,10 +14,12 @@ import {
 import { PHOTO_FACES_TABLE, PHOTOS_TABLE } from './photos';
 import { stageAndMerge } from './staging';
 import {
+    getFaceCount,
     getFaceGuesses,
     getFlipFaces,
     getFrames,
     getGuessedAttributes,
+    getPeopleTraits,
     getGuessesOverTime,
     getLibraryFacts,
     getPeople,
@@ -132,6 +134,8 @@ function face(uuid: string, asset: string, extra: Partial<PhotoFace> = {}): Phot
         size: 0.1,
         roll: null,
         yaw: null,
+        quality: null,
+        blur: null,
         attributes: {},
         ...extra,
     };
@@ -403,7 +407,9 @@ describe('the faces page’s reads', () => {
                 size: 0.2,
                 roll: 0.3,
                 yaw: -0.1,
-                attributes: { age: 3, glasses: 3, face_mask: 0 },
+                quality: 0.4,
+                blur: 0.6,
+                attributes: { age: 3, glasses: 3, face_mask: 0, smile: 2 },
             }),
             // Too small to enlarge: counted, not flipped through.
             face('F2', 'B', { personKey: 'P-ALEX', person: 'Alex Example', size: 0.03 }),
@@ -411,7 +417,7 @@ describe('the faces page’s reads', () => {
                 personKey: 'P-ALEX',
                 person: 'Alex Example',
                 size: 0.15,
-                attributes: { age: 4 },
+                attributes: { age: 4, smile: 1 },
             }),
             face('F4', 'A', { personKey: 'P-SAM', person: 'Sam', size: 0.1 }),
             face('F5', 'C', { personKey: 'P-SAM', person: 'Sam', size: 0.1 }),
@@ -433,13 +439,54 @@ describe('the faces page’s reads', () => {
             size: 0.2,
             roll: 0.3,
             yaw: -0.1,
-            attributes: { age: 3, glasses: 3, face_mask: 0 },
+            quality: 0.4,
+            blur: 0.6,
+            attributes: { age: 3, glasses: 3, face_mask: 0, smile: 2 },
         });
-        expect(faces[1].attributes).toEqual({ age: 4 });
+        expect(faces[1].attributes).toEqual({ age: 4, smile: 1 });
+    });
+
+    it('runs through every face there is, the small ones left out', async () => {
+        const { faces, total } = await getFlipFaces({ everyone: true }, 0.07);
+        expect(total).toBe(7);
+        expect(faces.map((f) => f.uuid)).toEqual(['F1', 'F4', 'F6', 'F7', 'F3', 'F5']);
+    });
+
+    it('sums each person up trait by trait, as Photos guessed or measured', async () => {
+        expect((await getPeopleTraits()).map((p) => p.name)).toEqual(['Alex Example', 'Sam']);
+        const people = await getPeopleTraits(1);
+        expect(people.map((p) => [p.personKey, p.faces])).toEqual([
+            ['P-ALEX', 3],
+            ['P-SAM', 2],
+            ['P-PASSERBY', 1],
+        ]);
+        const alex = people[0];
+        expect(alex.face).toEqual({
+            uuid: 'F1',
+            asset: 'A',
+            centerX: 0.5,
+            centerY: 0.5,
+            size: 0.2,
+            roll: 0.3,
+        });
+        // Smiling on one of the two faces Photos judged; glasses on none of
+        // one; ages 3 and 4. The head, on its one measured face.
+        expect(alex.traits).toEqual({
+            smile: { value: 0.5, faces: 2 },
+            glasses: { value: 0, faces: 1 },
+            covered: { value: 0, faces: 1 },
+            age: { value: 3.5, faces: 2 },
+            camera: { value: 0.1, faces: 1 },
+            tilt: { value: 0.3, faces: 1 },
+            close: { value: 0.15, faces: 3 },
+        });
+        // No guess about anyone's eyes: no trait at all, rather than a zero.
+        expect(people[1].traits.eyes).toBeUndefined();
     });
 
     it('gathers the faces Photos met only once as a group of their own', async () => {
         expect(await getSeenOnceCount()).toBe(2);
+        expect(await getFaceCount()).toBe(7);
         const { faces, total } = await getFlipFaces({ seenOnce: true }, 0.07);
         expect(total).toBe(2);
         expect(faces.map((f) => [f.uuid, f.personKey])).toEqual([
@@ -477,6 +524,8 @@ describe('the faces page’s reads', () => {
         expect(await getFlipFaces({ personKey: 'P-ALEX' }, 0.07)).toEqual({ faces: [], total: 0 });
         expect((await getFrames({ seenOnce: true })).size).toBe(0);
         expect(await getSeenOnceCount()).toBe(0);
+        expect(await getFaceCount()).toBe(0);
+        expect(await getPeopleTraits()).toEqual([]);
     });
 });
 

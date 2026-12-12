@@ -3,25 +3,28 @@
     import FaceAvatar from './FaceAvatar.svelte';
 
     /**
-     * Whose faces to run through: the people Photos met most, one chip each
-     * on a single line, every one of them a click away under "Everyone", and
-     * the faces it met only once as a group of their own.
+     * Whose faces to run through: every face there is, the faces Photos met
+     * only once, and the people it met most, one chip each on a single line —
+     * every one of them a click away under "All people".
      */
     interface Props {
         people: PersonSummary[];
         /** Someone reached from a photo who is not among `people`. */
         extra: PersonSummary | null;
+        /** Faces in all, and those met only once. */
+        allFaces: number;
         seenOnce: number;
         group: FaceGroup | null;
         onPick: (group: FaceGroup) => void;
     }
 
-    let { people, extra, seenOnce, group, onPick }: Props = $props();
+    let { people, extra, allFaces, seenOnce, group, onPick }: Props = $props();
 
     let open = $state(false);
     let panel = $state<HTMLDivElement>();
     const selectedKey = $derived(group && 'personKey' in group ? group.personKey : null);
     const once = $derived(!!group && 'seenOnce' in group);
+    const everyone = $derived(!!group && 'everyone' in group);
     const listed = $derived(extra ? [extra, ...people] : people);
 
     function pick(next: FaceGroup) {
@@ -43,6 +46,16 @@
 
 <div class="people" bind:this={panel}>
     <div class="row" role="group" aria-label="Whose faces">
+        <button
+            type="button"
+            class="chip once"
+            class:on={everyone}
+            title="Every face Photos found, whoever it is"
+            onclick={() => pick({ everyone: true })}
+        >
+            <span class="ghost all" aria-hidden="true">∗</span>
+            All faces <span class="n">{allFaces.toLocaleString()}</span>
+        </button>
         {#if seenOnce > 0}
             <button
                 type="button"
@@ -75,11 +88,11 @@
         aria-expanded={open}
         onclick={() => (open = !open)}
     >
-        Everyone · {people.length.toLocaleString()}
+        All people · {people.length.toLocaleString()}
     </button>
 
     {#if open}
-        <div class="all" role="dialog" aria-label="Everyone">
+        <div class="all" role="dialog" aria-label="All people">
             {#each people as person (person.personKey)}
                 <button
                     type="button"
@@ -165,6 +178,11 @@
         font-size: 0.62rem;
         font-weight: 700;
         color: var(--module-accent);
+    }
+
+    .once .ghost.all {
+        border-style: solid;
+        font-size: 0.85rem;
     }
 
     .unnamed {
