@@ -3,17 +3,15 @@
     import PhotoThumb from '../PhotoThumb.svelte';
 
     /**
-     * Every burst in the library, one column each in the order they were shot:
-     * at its foot the frame the library shows, stacked above it the frames
-     * Photos keeps out of sight. Hover a column to see the kept frame, click it
-     * to open its day.
+     * Every burst in the library, one column each, in the order they were
+     * taken: at the bottom the frame the library shows, above it the frames
+     * kept inside the burst. Hover a column to see the frame shown.
      */
     interface Props {
         bursts: BurstShot[];
-        onPick?: (date: string) => void;
     }
 
-    let { bursts, onPick }: Props = $props();
+    let { bursts }: Props = $props();
 
     const HEIGHT = 240;
     const AXIS = 22;
@@ -47,7 +45,7 @@
         });
     });
 
-    function indexAt(event: PointerEvent | MouseEvent): number | null {
+    function indexAt(event: PointerEvent): number | null {
         const box = (event.currentTarget as SVGElement).getBoundingClientRect();
         const i = Math.floor((event.clientX - box.left - left) / column);
         return i >= 0 && i < bursts.length ? i : null;
@@ -62,23 +60,6 @@
         });
 
     const shown = $derived(hovered === null ? null : bursts[hovered]);
-
-    /** Left and right walk the bursts; Enter opens the day of the one shown. */
-    function onKeyDown(event: KeyboardEvent) {
-        if (bursts.length === 0) return;
-        if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-            event.preventDefault();
-            const step = event.key === 'ArrowRight' ? 1 : -1;
-            hovered =
-                hovered === null
-                    ? step > 0
-                        ? 0
-                        : bursts.length - 1
-                    : Math.max(0, Math.min(bursts.length - 1, hovered + step));
-        } else if (event.key === 'Enter' && hovered !== null) {
-            onPick?.(bursts[hovered].date);
-        }
-    }
 </script>
 
 <div class="skyline" bind:clientWidth={width}>
@@ -88,23 +69,10 @@
             {width}
             height={HEIGHT}
             viewBox="0 0 {width} {HEIGHT}"
-            role="slider"
-            tabindex="0"
-            aria-label="Bursts, one column each: the kept frame at the foot, the frames out of sight above"
-            aria-valuemin={0}
-            aria-valuemax={Math.max(0, bursts.length - 1)}
-            aria-valuenow={hovered ?? 0}
-            aria-valuetext={shown
-                ? `${formatDay(shown.date)}, ${shown.frames} frames`
-                : 'No burst picked'}
+            role="img"
+            aria-label="Bursts, one column each: the frame shown at the bottom, the frames kept inside the burst above"
             onpointermove={(event) => (hovered = indexAt(event))}
             onpointerleave={() => (hovered = null)}
-            onblur={() => (hovered = null)}
-            onkeydown={onKeyDown}
-            onclick={(event) => {
-                const i = indexAt(event);
-                if (i !== null) onPick?.(bursts[i].date);
-            }}
         >
             <line class="ground" x1={left} x2={left + plotWidth} y1={base + 0.5} y2={base + 0.5} />
             {#each bursts as burst, i (burst.uuid)}
@@ -156,8 +124,7 @@
             >
                 <div class="frame"><PhotoThumb uuid={shown.uuid} label={shown.time} /></div>
                 <strong>{formatDay(shown.date)}, {shown.time}</strong>
-                <span>1 frame shown of {shown.frames.toLocaleString()} shot</span>
-                <span class="hint">Click to open the day</span>
+                <span>Shown: 1 frame. Not shown: {(shown.frames - 1).toLocaleString()}.</span>
             </div>
         {/if}
     {/if}
@@ -170,13 +137,7 @@
     }
 
     svg {
-        cursor: pointer;
-        outline: none;
-    }
-
-    svg:focus-visible .ground {
-        stroke: var(--module-accent);
-        stroke-width: 2;
+        cursor: crosshair;
     }
 
     .ground {

@@ -25,6 +25,10 @@ export interface RecordLine {
     note?: string;
     /** In the file, but not what the guide follows: drawn faded. */
     muted?: boolean;
+    /** A word before the note, set apart: "Hidden", "Read". */
+    badge?: string;
+    /** `accent` for the values the guide is about, `muted` for the others. */
+    badgeTone?: 'accent' | 'muted';
 }
 
 /** A scalar as JSON prints it, with the tone it is drawn in. */

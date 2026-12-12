@@ -1,8 +1,10 @@
 <script lang="ts">
     import { resolve } from '$app/paths';
+    import Shuffle from '@lucide/svelte/icons/shuffle';
     import { dataStore } from '#lib/stores/dataStore.svelte.ts';
     import { photoPreviews } from '#lib/stores/photoPreviewsStore.svelte.ts';
     import { moduleById } from '#lib/data/modules.ts';
+    import { moduleGroup } from '#lib/navigation.ts';
     import { SITE_URL } from '#lib/seo.ts';
     import { storedPhotos } from '#lib/photos/scores.ts';
     import type { PhotoScoreId } from '#lib/types/photos.ts';
@@ -15,80 +17,81 @@
     import GuideNote from '#lib/components/guide/GuideNote.svelte';
     import GuideStart from '#lib/components/guide/GuideStart.svelte';
     import JsonListing from '#lib/components/guide/JsonListing.svelte';
-    import DayLine from '#lib/components/guide/DayLine.svelte';
-    import DayPicker from '#lib/components/guide/DayPicker.svelte';
-    import DaySheet from '#lib/components/photos/guide/DaySheet.svelte';
-    import YearRings from '#lib/components/photos/guide/YearRings.svelte';
-    import OriginStream from '#lib/components/photos/guide/OriginStream.svelte';
-    import CameraLanes from '#lib/components/photos/guide/CameraLanes.svelte';
-    import BurstSkyline from '#lib/components/photos/guide/BurstSkyline.svelte';
+    import PhotoThumb from '#lib/components/photos/PhotoThumb.svelte';
     import OpenedMosaic from '#lib/components/photos/guide/OpenedMosaic.svelte';
+    import BurstSkyline from '#lib/components/photos/guide/BurstSkyline.svelte';
+    import FaceCardView from '#lib/components/photos/guide/FaceCard.svelte';
+    import GuessCensus from '#lib/components/photos/guide/GuessCensus.svelte';
+    import ScoreAxis from '#lib/components/photos/guide/ScoreAxis.svelte';
     import ScoreWall from '#lib/components/photos/guide/ScoreWall.svelte';
 
     import {
         getBursts,
-        getCamerasByMonth,
-        getDayPhotos,
+        getFaceCard,
+        getFaceSummary,
+        getGuessCensus,
         getOpened,
-        getOriginsByMonth,
-        getPhotoDays,
+        getOverallLadder,
+        getOverallSpread,
         getPhotoGuideSummary,
+        getRandomPhotoUuid,
         getScoreSample,
         getScoresPresent,
         getStoredPhotoRow,
+        getTopPhotoUuid,
         type BurstShot,
-        type CameraMonth,
-        type DayPhoto,
+        type FaceCard,
+        type FaceSummary,
+        type GuessCount,
+        type LadderPhoto,
         type OpenedCounts,
-        type OriginMonth,
-        type PhotoDay,
         type PhotoGuideSummary,
+        type ScoreSpread,
         type ScoredPhoto,
         type StoredPhotoRow,
     } from '#lib/data/queries/photosGuideQueries.ts';
-    import type { RecordLine } from '#lib/visualizations/jsonListing.ts';
     import {
         EXAMPLE_PHOTO,
         LIBRARY_LINES,
         assetListing,
-        cameraLanes,
-        originSeries,
+        censusRows,
         percent,
-        photoMarks,
-        pickPhotoDay,
     } from '#lib/visualizations/photosGuide.ts';
 
     /**
-     * What an Apple Photos library holds, read the way it is built: the
-     * package, one photo's row, one day of pictures, then what the whole
-     * library adds up to, ending on the scores Photos gives every picture.
+     * What the Photos app writes down about every picture and never shows,
+     * read from the library's database: first the file and one picture's row,
+     * then, across the whole library, view counts, burst frames, faces and
+     * the guesses about them, and the scores.
      *
-     * Every sentence holds for any library and is rendered on the server for
-     * whoever arrives from a search; the reader's own figures sit apart, in
-     * the notes. It shows and counts, and draws no conclusion about the person.
-     *
-     * The faces and what Photos guesses about them have a page of their own.
+     * Every paragraph opens on what it is about and closes on what to take
+     * from it, so the page can be skimmed. "The Photos app" or "the app" is
+     * the app; "pictures" and "photos" are the pictures. The text holds for
+     * any library and is rendered on the server; the reader's own figures sit
+     * apart, in the notes. It shows and counts, and reads nothing into it.
      */
 
     const photosModule = moduleById('photos');
 
     const STEPS = [
-        { id: 'photos-library', title: 'The library', part: 'The library' },
-        { id: 'photos-row', title: 'One photo, one row' },
-        { id: 'photos-day', title: 'One day, rebuilt', part: 'Zoom in' },
-        { id: 'photos-years', title: 'Every day, year by year', part: 'Zoom out' },
-        { id: 'photos-apps', title: 'The apps that added them' },
-        { id: 'photos-cameras', title: 'The cameras that took them' },
-        { id: 'photos-bursts', title: 'The frames Photos keeps out of sight' },
-        { id: 'photos-opened', title: 'The ones you open' },
-        { id: 'photos-scores', title: 'How Photos ranks them' },
+        { id: 'photos-library', title: 'A database inside your library', part: 'The database' },
+        { id: 'photos-row', title: 'One picture in the database' },
+        {
+            id: 'photos-views',
+            title: 'How many times each picture was viewed',
+            part: 'Not shown in the app',
+        },
+        { id: 'photos-bursts', title: 'The other frames of a burst' },
+        { id: 'photos-faces', title: 'The faces the app finds' },
+        { id: 'photos-score', title: 'A score for every picture' },
+        { id: 'photos-scores', title: 'About twenty more scores' },
     ].map((step, index) => ({ ...step, number: index + 1 }));
 
     const step = (id: string) => STEPS.find((candidate) => candidate.id === id)!;
 
-    const TITLE = 'Inside an Apple Photos library';
+    const TITLE = 'What Apple Photos knows about your pictures';
     const DESCRIPTION =
-        'What an Apple Photos library holds: Photos.sqlite and its ZASSET table, dates counted from 2001, the apps and cameras behind each picture, hidden burst frames, view counts and the scores Photos computes.';
+        'What the Apple Photos app stores about your pictures and never shows: a score for every picture, view counts, the faces it finds and its guesses about each person. Read from the Photos.sqlite database in your library.';
 
     const articleLd = {
         '@context': 'https://schema.org',
@@ -96,20 +99,24 @@
         headline: TITLE,
         description: DESCRIPTION,
         url: `${SITE_URL}/photos/guide`,
-        about: { '@type': 'Thing', name: 'Apple Photos library (Photos.sqlite)' },
+        about: { '@type': 'Thing', name: 'Apple Photos library database (Photos.sqlite)' },
         isPartOf: { '@type': 'WebSite', name: 'Buho', url: SITE_URL },
     };
 
-    /** The scores the last step ranks by, in the order offered. */
+    /** The scores the last step sorts by, in the order offered. */
     const WALL_SCORES: PhotoScoreId[] = [
-        'overall',
-        'curation',
         'pleasant_composition',
         'pleasant_lighting',
         'sharply_focused_subject',
         'well_timed_shot',
+        'interesting_subject',
         'failure',
+        'curation',
+        'overall',
     ];
+
+    /** The page that goes through one person's faces, once the module has one. */
+    const facesPage = moduleGroup('photos').pages.find((page) => page.label === 'Faces');
 
     /* --- the library, once there is one ----------------------------------- */
 
@@ -119,16 +126,19 @@
 
     let loaded = $state(false);
     let summary = $state<PhotoGuideSummary | null>(null);
-    let days = $state.raw<PhotoDay[]>([]);
-    let origins = $state.raw<OriginMonth[]>([]);
-    let cameras = $state.raw<CameraMonth[]>([]);
-    let bursts = $state.raw<BurstShot[]>([]);
     let opened = $state.raw<OpenedCounts | null>(null);
+    let bursts = $state.raw<BurstShot[]>([]);
+    let faceSummary = $state<FaceSummary | null>(null);
+    let census = $state.raw<GuessCount[]>([]);
+    let face = $state.raw<FaceCard | null>(null);
+    let spread = $state.raw<ScoreSpread | null>(null);
+    let ladder = $state.raw<LadderPhoto[]>([]);
     let wallScores = $state.raw<PhotoScoreId[]>([]);
     let sample = $state.raw<ScoredPhoto[]>([]);
+    let topUuid = $state<string | null>(null);
 
-    // One pass over a table the import has finished building, read again
-    // when the number of stored photos changes: another library, or one gone.
+    // One pass over the tables the import has finished building, read again
+    // when the number of stored pictures changes: another library, or one gone.
     let readFor = -1;
     $effect(() => {
         const rows = stored;
@@ -141,18 +151,24 @@
         readFor = rows;
         void (async () => {
             const present = await getScoresPresent(WALL_SCORES);
-            const [s, d, o, c, b, v, w] = await Promise.all([
+            const [s, o, b, fs, c, f, sp, l, w, t] = await Promise.all([
                 getPhotoGuideSummary(),
-                getPhotoDays(),
-                getOriginsByMonth(),
-                getCamerasByMonth(),
-                getBursts(),
                 getOpened(30),
+                getBursts(),
+                getFaceSummary(),
+                getGuessCensus(),
+                getFaceCard('top'),
+                getOverallSpread(40),
+                getOverallLadder(12),
                 getScoreSample(present, 100),
+                getTopPhotoUuid(),
             ]);
             if (readFor !== rows) return;
-            [summary, days, origins, cameras, bursts, opened, sample] = [s, d, o, c, b, v, w];
+            [summary, opened, bursts, faceSummary, census, face] = [s, o, b, fs, c, f];
+            [spread, ladder, sample, topUuid] = [sp, l, w, t];
             wallScores = present;
+            rowUuid = t;
+            rowIsTop = true;
             loaded = true;
         })();
     });
@@ -164,53 +180,15 @@
             : 'Drawn from your library, in this tab, once it is loaded.'
     );
 
-    /* --- one day, one photo ----------------------------------------------- */
+    /* --- one picture ------------------------------------------------------- */
 
-    const dayList = $derived(days.map((entry) => entry.date));
-    let picked = $state<string | null>(null);
-    /** The day on screen: the one picked, or a busy but ordinary one. */
-    const day = $derived(picked && dayList.includes(picked) ? picked : pickPhotoDay(days));
-
-    function openDay(date: string) {
-        picked = date;
-        document.getElementById('photos-day')?.scrollIntoView({ behavior: 'smooth' });
-    }
-
-    let dayPhotos = $state.raw<DayPhoto[]>([]);
-    let selectedIndex = $state<number | null>(null);
-    let hoveredIndex = $state<number | null>(null);
-    let photosFor: string | null = null;
-    $effect(() => {
-        const current = ready ? day : null;
-        if (!current) {
-            photosFor = null;
-            dayPhotos = [];
-            return;
-        }
-        if (current === photosFor) return;
-        photosFor = current;
-        void getDayPhotos(current).then((rows) => {
-            if (photosFor !== current) return;
-            dayPhotos = rows;
-            // Open on the first photo that is not a screenshot, if there is one.
-            const first = rows.findIndex(
-                (photo) => photo.subtype !== 'screenshot' && photo.subtype !== 'screen-recording'
-            );
-            selectedIndex = rows.length === 0 ? null : Math.max(0, first);
-        });
-    });
-
-    const marks = $derived(photoMarks(dayPhotos));
-    const selectedUuid = $derived(
-        selectedIndex === null ? null : (dayPhotos[selectedIndex]?.uuid ?? null)
-    );
-    const dayVideos = $derived(dayPhotos.filter((photo) => photo.kind === 'video').length);
-    const dayScreens = $derived(dayPhotos.filter((photo) => photo.subtype === 'screenshot').length);
-
+    let rowUuid = $state<string | null>(null);
+    /** Whether the row shows the picture with the highest score, as it does at first. */
+    let rowIsTop = $state(true);
     let storedRow = $state<StoredPhotoRow | null>(null);
     let rowFor: string | null = null;
     $effect(() => {
-        const uuid = selectedUuid;
+        const uuid = ready ? rowUuid : null;
         if (!uuid) {
             rowFor = null;
             storedRow = null;
@@ -224,42 +202,35 @@
     });
 
     const ownRow = $derived(ready && storedRow !== null);
-    const rowLines = $derived<RecordLine[]>(
-        assetListing(ownRow && storedRow ? storedRow : EXAMPLE_PHOTO)
-    );
+    const rowLines = $derived(assetListing(ownRow && storedRow ? storedRow : EXAMPLE_PHOTO));
 
-    /* --- zooming out ------------------------------------------------------- */
+    async function anotherPicture() {
+        const uuid = await getRandomPhotoUuid();
+        if (uuid) {
+            rowUuid = uuid;
+            rowIsTop = uuid === topUuid;
+        }
+    }
 
-    const busiest = $derived(
-        days.reduce<PhotoDay | null>(
-            (best, entry) => (!best || entry.items > best.items ? entry : best),
-            null
-        )
-    );
-    const spanDays = $derived(
-        summary?.firstDate && summary.lastDate
-            ? Math.round(
-                  (Date.parse(`${summary.lastDate}T00:00:00Z`) -
-                      Date.parse(`${summary.firstDate}T00:00:00Z`)) /
-                      86_400_000
-              ) + 1
-            : 0
-    );
+    function topPicture() {
+        rowUuid = topUuid;
+        rowIsTop = true;
+    }
 
-    const streams = $derived(originSeries(origins, 6));
-    const totalItems = $derived(summary ? summary.photos + summary.videos : 0);
-    const topOrigin = $derived(streams.totals.find((entry) => entry.origin !== 'Other') ?? null);
-    const screenshots = $derived(
-        origins
-            .filter((entry) => entry.origin === 'Screenshot')
-            .reduce((sum, entry) => sum + entry.items, 0)
-    );
+    /* --- faces ------------------------------------------------------------- */
 
-    const lanes = $derived(cameraLanes(cameras, 8));
-    const cameraCount = $derived(new Set(cameras.map((entry) => entry.camera)).size);
+    let faceBusy = $state(false);
+    async function anotherFace() {
+        faceBusy = true;
+        try {
+            const next = await getFaceCard('random');
+            if (next) face = next;
+        } finally {
+            faceBusy = false;
+        }
+    }
 
-    const framesShot = $derived(bursts.reduce((sum, burst) => sum + burst.frames, 0));
-    const biggestBurst = $derived(bursts.reduce((most, burst) => Math.max(most, burst.frames), 0));
+    const censusList = $derived(censusRows(census));
 
     /* --- wording ----------------------------------------------------------- */
 
@@ -274,19 +245,52 @@
         });
     }
 
+    /** A stored time, worded: "14 July 2023, 18:42", on the clock where it was taken. */
+    function formatMoment(stamp: string): string {
+        const parsed = new Date(`${stamp.replace(' ', 'T')}Z`);
+        if (Number.isNaN(parsed.getTime())) return stamp;
+        return parsed.toLocaleString(undefined, {
+            day: 'numeric',
+            month: 'long',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+            timeZone: 'UTC',
+        });
+    }
+
     const plural = (n: number, one: string, many: string) =>
         `${n.toLocaleString()} ${n === 1 ? one : many}`;
+
+    const formatScore = (value: number) =>
+        value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    const framesTaken = $derived(bursts.reduce((sum, burst) => sum + burst.frames, 0));
+    const longestBurst = $derived(bursts.reduce((most, burst) => Math.max(most, burst.frames), 0));
 </script>
 
-<Seo title="Apple Photos library, explained — Buho" description={DESCRIPTION} jsonLd={articleLd} />
+<Seo
+    title="What Apple Photos knows about your pictures — Buho"
+    description={DESCRIPTION}
+    jsonLd={articleLd}
+/>
 
 <GuideArticle contents={STEPS}>
     <GuideHero kicker="Photos guide" title={TITLE}>
         {#snippet lede()}
             <p>
-                Photos keeps what it knows about your pictures in a database inside the library.
-                This guide opens the library, reads one photo's row, rebuilds one day, then counts
-                what the whole library holds, up to the scores Photos gives every picture.
+                You know your pictures through the Photos app. It sorts them by day, by place and by
+                the people in them.
+            </p>
+            <p>
+                The app keeps a database inside your library. For each picture, it writes down when
+                and where it was taken. It also writes down things it never shows you: a score for
+                how good the picture looks, how many times it was viewed, the faces in it and a
+                guess at each person's age.
+            </p>
+            <p>
+                This guide reads that database and shows you what is in it. Nothing leaves this
+                browser tab.
             </p>
         {/snippet}
 
@@ -311,40 +315,36 @@
     <GuideStep {...step('photos-library')} kicker="Photos Library.photoslibrary">
         <div class="guide-prose">
             <p>
-                Photos has no export. What it knows about your pictures is in the library itself, in
-                the Pictures folder of your Mac. The Finder shows the library as one file; it is a
-                folder, and Buho reads two files in it.
+                Your library looks like one file in the Finder, but it is a folder. It contains your
+                pictures at full size, small copies of them, and the database. The database is a
+                single file called <code>Photos.sqlite</code>.
             </p>
         </div>
 
-        <JsonListing lines={LIBRARY_LINES} label="Inside a Photos library, folded" />
+        <JsonListing lines={LIBRARY_LINES} label="What is in the library folder" />
 
         <div class="guide-prose">
             <p>
-                <code>Photos.sqlite</code> is read whole, with its write-ahead log, the
-                <code>-wal</code> file: Photos writes changes there first and folds them into the database
-                later, so the two together are the library as it stands. The previews are read one at
-                a time, when a page shows a picture.
-            </p>
-            <p>
-                The rest is left alone. The originals make up most of the library's size and are not
-                needed to count anything. The search index and the analysis caches are Photos' own
-                working files, which Apple documents no more than the database. The journals repeat
-                what the database already holds.
+                This guide reads the database, and the small copies when it shows you a picture. It
+                never opens your pictures at full size.
             </p>
         </div>
 
         {#if ready && summary}
             <GuideNote label="In your library">
-                Buho kept <strong>{plural(totalItems, 'row', 'rows')}</strong> of
-                <code>ZASSET</code>{#if summary.faces > 0}
-                    and <strong>{plural(summary.faces, 'face', 'faces')}</strong> of
-                    <code>ZDETECTEDFACE</code>{/if}.
+                The database lists <strong>
+                    {plural(
+                        summary.photos + summary.videos,
+                        'picture or video',
+                        'pictures and videos'
+                    )}
+                </strong>{#if faceSummary}
+                    and <strong>{plural(faceSummary.faces, 'face', 'faces')}</strong>{/if}.
                 {#if previews}
-                    The library was dropped whole, so the pictures below are its previews.
+                    The small copies are there too, so pictures appear below.
                 {:else}
-                    Only the database was dropped, so the figures below go without pictures. Drop
-                    the whole library to see them.
+                    Only the database was dropped, so no picture can be shown. Drop the whole
+                    library to see them.
                 {/if}
             </GuideNote>
         {/if}
@@ -353,170 +353,101 @@
     <GuideStep {...step('photos-row')} kicker="ZASSET">
         <div class="guide-prose">
             <p>
-                <code>Photos.sqlite</code> is a SQLite database written by Core Data, Apple's
-                storage framework. Its table and column names start with a Z, and Apple documents
-                none of them. A photo is one row of <code>ZASSET</code>, and a row in each of the
-                tables beside it.
+                The database has one row for each picture, in a table called <code>ZASSET</code>.
+                Other tables add more rows about the same picture. Apple named every table and
+                column with a Z at the start, and has never documented them.
             </p>
             <p>
-                {#if ownRow}This is the photo picked in the next step, put back into the columns it
-                    came from.{:else}This one is invented.{/if}
+                {#if ownRow && rowIsTop}
+                    Below is the picture in your library with the highest overall score, and the
+                    values the database holds for it.
+                {:else if ownRow}
+                    Below is a picture from your library, and the values the database holds for it.
+                {:else}
+                    Below is an invented picture, and the values the database would hold for it.
+                {/if}
             </p>
         </div>
 
-        <JsonListing
-            lines={rowLines}
-            syntax="sqlite"
-            label={ownRow ? 'The photo you picked, as the library stores it' : 'An example photo'}
-        />
+        <div class="row-card">
+            <div class="row-head">
+                <div class="frame">
+                    {#if ownRow && storedRow}
+                        <PhotoThumb
+                            uuid={storedRow.uuid}
+                            size="large"
+                            fit="contain"
+                            label="No preview"
+                        />
+                    {:else}
+                        <span class="invented">An invented picture</span>
+                    {/if}
+                </div>
+                <div class="row-info">
+                    {#if ownRow && storedRow}
+                        <strong>{formatMoment(storedRow.timestamp)}</strong>
+                        <span>
+                            {rowIsTop
+                                ? 'The highest overall score in your library'
+                                : 'A picture picked at random'}
+                        </span>
+                    {:else}
+                        <strong>14 July 2023, 18:42</strong>
+                        <span>Invented, with values of the kind a real picture has</span>
+                    {/if}
+                    {#if ready}
+                        <div class="row-buttons">
+                            <button type="button" onclick={anotherPicture}>
+                                <Shuffle size={14} strokeWidth={1.75} aria-hidden="true" />
+                                Another picture
+                            </button>
+                            {#if !rowIsTop}
+                                <button type="button" onclick={topPicture}>Highest score</button>
+                            {/if}
+                        </div>
+                    {/if}
+                </div>
+            </div>
+            <JsonListing
+                lines={rowLines}
+                syntax="sqlite"
+                label={ownRow ? 'This picture, as the database stores it' : 'An example picture'}
+            />
+        </div>
 
         <div class="guide-prose">
             <p>
-                <code>ZDATECREATED</code> counts seconds from 1 January 2001 in UTC, Core Data's
-                starting point, rather than from 1970. <code>ZTIMEZONEOFFSET</code> holds the offset
-                where the picture was taken; Buho adds it to get the time on the clock there, the
-                one every page shows. A picture without a place carries −180 in
-                <code>ZLATITUDE</code>
-                and
-                <code>ZLONGITUDE</code>, not an empty value.
-            </p>
-            <p>
-                Rows in the trash, in the Hidden album and the burst frames Photos does not show are
-                skipped, so the counts match the library's. Faces and people are in tables of their
-                own, <code>ZDETECTEDFACE</code> and <code>ZPERSON</code>. Titles, captions,
-                keywords, albums and the place names Photos looked up are in the database too; Buho
-                does not read them.
+                Values marked Shown appear in the Photos app: the date, the place, the heart of a
+                favourite. Values marked Hidden appear nowhere in the app. The rest of this guide
+                looks at the hidden values across your whole library.
             </p>
         </div>
     </GuideStep>
 
-    <GuideStep {...step('photos-day')} kicker="ZDATECREATED + ZTIMEZONEOFFSET">
+    <GuideStep {...step('photos-views')} kicker="ZVIEWCOUNT">
         <div class="guide-prose">
             <p>
-                The pictures of one day, on the clock of the place they were taken. A tick is a
-                photo, a bar is a video as long as it lasted, pale marks are screenshots.
+                The app keeps a view count for every picture, in a column called
+                <code>ZVIEWCOUNT</code>. You cannot see this count anywhere in the app. Below are
+                the pictures with the highest counts, each drawn as large as its count.
             </p>
         </div>
 
         <GuideFigure
-            caption="Click a picture, on the line or in the sheet, to show its row in step 2. The arrows change the day."
-            ready={ready && day !== null}
-            {placeholder}
-            placeholderHeight={240}
+            caption="The 30 pictures with the highest view counts. Click one to see it larger."
+            ready={ready && (opened?.top.length ?? 0) > 0}
+            placeholder={ready ? 'This library keeps no view counts.' : placeholder}
+            placeholderHeight={420}
             bare
         >
-            {#if day}
-                <DayPicker days={dayList} {day} onChange={(next) => (picked = next)} />
-                <DayLine
-                    {marks}
-                    selected={selectedIndex === null ? null : String(selectedIndex)}
-                    label="Every picture of {formatDay(day)}"
-                    onSelect={(id) => (selectedIndex = Number(id))}
-                    onHover={(id) => (hoveredIndex = id === null ? null : Number(id))}
-                />
-                <DaySheet
-                    photos={dayPhotos}
-                    selected={selectedIndex}
-                    hovered={hoveredIndex}
-                    onSelect={(index) => (selectedIndex = index)}
-                />
-            {/if}
+            <OpenedMosaic photos={opened?.top ?? []} />
         </GuideFigure>
 
-        {#if ready && day && dayPhotos.length > 0}
+        {#if ready && opened && opened.counted > 0 && opened.top.length > 0}
             <GuideNote label="In your library">
-                <strong>{plural(dayPhotos.length - dayVideos, 'photo', 'photos')}</strong>
-                and <strong>{plural(dayVideos, 'video', 'videos')}</strong> that day, from
-                <strong>{dayPhotos[0].time.slice(0, 5)}</strong> to
-                <strong>
-                    {dayPhotos[dayPhotos.length - 1].time.slice(0, 5)}
-                </strong>{#if dayScreens > 0}, {plural(dayScreens, 'screenshot', 'screenshots')} among
-                    them{/if}.
-                {#if !previews}The sheet shows times in place of pictures: only the database was
-                    dropped.{/if}
-            </GuideNote>
-        {/if}
-    </GuideStep>
-
-    <GuideStep {...step('photos-years')} kicker="date">
-        <div class="guide-prose">
-            <p>
-                Every day of the library, one ring per year, the oldest in the middle. A day is as
-                dark as the pictures taken that day were many.
-            </p>
-        </div>
-
-        <GuideFigure
-            caption="January starts right of the top and the year turns clockwise. Hover a day to read it, click it to open it in step 3."
-            ready={ready && days.length > 0}
-            {placeholder}
-            placeholderHeight={520}
-        >
-            <YearRings {days} selected={day} onPick={openDay} />
-        </GuideFigure>
-
-        {#if ready && busiest && spanDays > 0}
-            <GuideNote label="In your library">
-                Pictures on <strong>{days.length.toLocaleString()}</strong> of the
-                <strong>{spanDays.toLocaleString()}</strong> days between the first and the last.
-                The most in one day: <strong>{busiest.items.toLocaleString()}</strong>, on
-                <strong>{formatDay(busiest.date)}</strong>.
-            </GuideNote>
-        {/if}
-    </GuideStep>
-
-    <GuideStep {...step('photos-apps')} kicker="ZIMPORTEDBYBUNDLEIDENTIFIER">
-        <div class="guide-prose">
-            <p>
-                Recent versions of Photos record the app that put each picture in the library, by
-                its bundle id: <code>com.apple.camera</code> for the Camera,
-                <code>net.whatsapp.WhatsApp</code> for a picture saved from WhatsApp. Older pictures
-                carry only a code, <code>ZIMPORTEDBY</code>, that tells the Camera from other apps.
-                Pictures with neither are counted as Unknown.
-            </p>
-        </div>
-
-        <GuideFigure
-            caption="One layer per app, as thick as the pictures it added that month. Hover a month to read it; click an app in the legend to keep it in front."
-            ready={ready && streams.months.length > 0}
-            {placeholder}
-            placeholderHeight={360}
-        >
-            <OriginStream series={streams} />
-        </GuideFigure>
-
-        {#if ready && topOrigin && totalItems > 0}
-            <GuideNote label="In your library">
-                <strong>{topOrigin.origin}</strong> added
-                <strong>{percent(topOrigin.items / totalItems)}</strong> of the pictures{#if screenshots > 0 && topOrigin.origin !== 'Screenshot'};
-                    screenshots are <strong>{percent(screenshots / totalItems)}</strong>{/if}.
-            </GuideNote>
-        {/if}
-    </GuideStep>
-
-    <GuideStep {...step('photos-cameras')} kicker="ZEXTENDEDATTRIBUTES.ZCAMERAMODEL">
-        <div class="guide-prose">
-            <p>
-                The camera comes from the picture's own file, its EXIF, copied into
-                <code>ZEXTENDEDATTRIBUTES</code>. Pictures saved from some messaging apps name none:
-                the app removed it before sending.
-            </p>
-        </div>
-
-        <GuideFigure
-            caption="One lane per camera, in the order they first appear, for the eight that took the most. The stronger a cell, the busier that month was for that camera."
-            ready={ready && lanes.length > 0}
-            placeholder={ready ? 'No picture in this library names a camera.' : placeholder}
-            placeholderHeight={260}
-        >
-            <CameraLanes {lanes} />
-        </GuideFigure>
-
-        {#if ready && summary && cameraCount > 0}
-            <GuideNote label="In your library">
-                <strong>{plural(cameraCount, 'camera', 'cameras')}</strong>;
-                <strong>{plural(summary.withoutCamera, 'picture', 'pictures')}</strong>
-                {summary.withoutCamera === 1 ? 'names' : 'name'} none.
+                <strong>{percent(opened.never / opened.counted)}</strong> of your pictures have a
+                view count of 0. The highest count is
+                <strong>{opened.top[0].views.toLocaleString()}</strong>.
             </GuideNote>
         {/if}
     </GuideStep>
@@ -524,102 +455,244 @@
     <GuideStep {...step('photos-bursts')} kicker="ZAVALANCHEUUID">
         <div class="guide-prose">
             <p>
-                A burst is a series of frames that share one <code>ZAVALANCHEUUID</code>. The
-                library shows one frame, the one Photos or you picked, and keeps the others out of
-                sight: they are still in the database and on the disk.
+                A burst is a series of pictures taken within a second or two. The library shows only
+                one of them. The other frames are still in the database, tied to the one shown by a
+                shared value in the column <code>ZAVALANCHEUUID</code>.
             </p>
         </div>
 
         <GuideFigure
-            caption="One column per burst, in the order shot. The dark foot is the frame shown, the column above it the frames out of sight. Click a column to open its day."
+            caption="One column per burst, in the order they were taken. The dark square at the bottom is the frame the library shows; above it are the other frames of the burst."
             ready={ready && bursts.length > 0}
-            placeholder={ready ? 'No bursts in this library.' : placeholder}
+            placeholder={ready ? 'There are no bursts in this library.' : placeholder}
             placeholderHeight={240}
         >
-            <BurstSkyline {bursts} onPick={openDay} />
+            <BurstSkyline {bursts} />
         </GuideFigure>
 
         {#if ready && bursts.length > 0}
-            <div class="guide-tiles" aria-label="Bursts, in your library">
+            <div class="guide-tiles" aria-label="Bursts in your library">
                 <div class="guide-tile">
                     <span class="guide-tile-value">{bursts.length.toLocaleString()}</span>
                     <span class="guide-tile-label">bursts</span>
                 </div>
                 <div class="guide-tile">
-                    <span class="guide-tile-value">{framesShot.toLocaleString()}</span>
-                    <span class="guide-tile-label">frames shot</span>
+                    <span class="guide-tile-value">{framesTaken.toLocaleString()}</span>
+                    <span class="guide-tile-label">frames taken</span>
                 </div>
                 <div class="guide-tile">
                     <span class="guide-tile-value">
-                        {(framesShot - bursts.length).toLocaleString()}
+                        {(framesTaken - bursts.length).toLocaleString()}
                     </span>
-                    <span class="guide-tile-label">frames out of sight</span>
+                    <span class="guide-tile-label">frames not shown in the library</span>
                 </div>
                 <div class="guide-tile">
-                    <span class="guide-tile-value">{biggestBurst.toLocaleString()}</span>
+                    <span class="guide-tile-value">{longestBurst.toLocaleString()}</span>
                     <span class="guide-tile-label">frames in the longest burst</span>
                 </div>
             </div>
         {/if}
     </GuideStep>
 
-    <GuideStep {...step('photos-opened')} kicker="ZVIEWCOUNT">
+    <GuideStep {...step('photos-faces')} kicker="ZDETECTEDFACE">
         <div class="guide-prose">
             <p>
-                Photos counts how often each picture was opened, in <code>ZVIEWCOUNT</code>, and
-                shows the count nowhere.
+                The app looks for faces in every picture. Each face it finds gets a row in a table
+                called <code>ZDETECTEDFACE</code>, with its position in the picture. The app then
+                groups faces that look alike as one person, even if you never named that person.
+            </p>
+        </div>
+
+        {#if ready && faceSummary}
+            <GuideNote label="In your library">
+                The app found <strong>{plural(faceSummary.faces, 'face', 'faces')}</strong> in
+                <strong>{plural(faceSummary.pictures, 'picture', 'pictures')}</strong>. It grouped
+                them into <strong>{plural(faceSummary.people, 'person', 'people')}</strong>, of whom
+                <strong>{faceSummary.seenOnce.toLocaleString()}</strong>
+                appear in only one picture. <strong>{faceSummary.named.toLocaleString()}</strong> of them
+                have a name.
+            </GuideNote>
+        {/if}
+
+        <div class="guide-prose">
+            <p>
+                For most faces, the app also stores guesses about the person: an age group, a
+                gender, a smile, glasses, a beard, a skin tone. None of these guesses appears in the
+                app. Here is one face and its row.
             </p>
         </div>
 
         <GuideFigure
-            caption="The pictures opened most often, each as large as its count. Click one to open its day."
-            ready={ready && (opened?.top.length ?? 0) > 0}
-            placeholder={ready ? 'This library keeps no count of opens.' : placeholder}
-            placeholderHeight={420}
-            bare
+            caption="The face is cut out of the picture it was found in. Codes the app gave are on the left of each line; the words, where known, are on the right."
+            ready={ready && face !== null}
+            placeholder={ready ? 'The app found no faces in this library.' : placeholder}
+            placeholderHeight={320}
         >
-            <OpenedMosaic photos={opened?.top ?? []} onPick={openDay} />
+            {#if face}
+                <FaceCardView {face} onAnother={anotherFace} busy={faceBusy} />
+            {/if}
         </GuideFigure>
 
-        {#if ready && opened && opened.counted > 0 && opened.top.length > 0}
+        <div class="guide-prose">
+            <p>
+                Apple does not say what the codes mean. The words next to some of them come from
+                people who studied the database; the other codes stay numbers. These are the app's
+                guesses, made face by face, and the same person can get different guesses from one
+                picture to the next.
+            </p>
+            <p>
+                The chart below counts the guesses across every face in your library. Each bar is
+                one kind of guess, split by the codes the app gave.
+            </p>
+        </div>
+
+        <GuideFigure
+            caption="Every guess the app made about the faces in your library, counted by code."
+            ready={ready && censusList.length > 0}
+            placeholder={ready
+                ? 'The app made no guesses about faces in this library.'
+                : placeholder}
+            placeholderHeight={360}
+        >
+            <GuessCensus rows={censusList} />
+        </GuideFigure>
+
+        {#if ready && facesPage}
+            <div class="guide-links">
+                <a class="guide-link" href={resolve(facesPage.href)}>
+                    Go through one person's faces, and the guesses about each, on the Faces page
+                </a>
+            </div>
+        {/if}
+    </GuideStep>
+
+    <GuideStep {...step('photos-score')} kicker="ZOVERALLAESTHETICSCORE">
+        <div class="guide-prose">
+            <p>
+                The app gives every picture an overall score from 0 to 1, stored as
+                <code>ZOVERALLAESTHETICSCORE</code>. The name means "overall aesthetic score": how
+                good the picture looks, as the app judges it. Apple does not say how the score is
+                computed, and the app never shows it.
+            </p>
+        </div>
+
+        <GuideFigure
+            caption="Top: how many pictures got each score. Bottom: pictures taken at even steps from the lowest score to the highest. Click one to see it larger."
+            ready={ready && spread !== null && spread.scored > 0}
+            placeholder={ready ? 'No picture in this library has this score.' : placeholder}
+            placeholderHeight={330}
+        >
+            {#if spread}
+                <ScoreAxis {spread} {ladder} />
+            {/if}
+        </GuideFigure>
+
+        {#if ready && spread && spread.scored > 0 && spread.median !== null}
             <GuideNote label="In your library">
-                <strong>{percent(opened.never / opened.counted)}</strong> of the pictures were never
-                opened. The most opened,
-                <strong>{plural(opened.top[0].views, 'time', 'times')}</strong>.
+                <strong>{plural(spread.scored, 'picture has', 'pictures have')}</strong> this score.
+                Half of them score below <strong>{formatScore(spread.median)}</strong>.
             </GuideNote>
         {/if}
     </GuideStep>
 
-    <GuideStep
-        {...step('photos-scores')}
-        kicker="ZOVERALLAESTHETICSCORE · ZCOMPUTEDASSETATTRIBUTES"
-    >
+    <GuideStep {...step('photos-scores')} kicker="ZCOMPUTEDASSETATTRIBUTES">
         <div class="guide-prose">
             <p>
-                Photos runs its own models over every picture and stores what they return: an
-                overall score from 0 to 1 on the asset, and about twenty more, from composition and
-                lighting to a failure score, most from −1 to 1. The names are Apple's. What each one
-                measures is not documented, and the app never shows the numbers.
+                The app stores about twenty other scores for each picture, in a table called
+                <code>ZCOMPUTEDASSETATTRIBUTES</code>. Each has a name, such as composition,
+                lighting, sharp subject, well-timed shot or failure. Most of them go from −1 to 1.
             </p>
             <p>
-                Below, up to a hundred photos, spread evenly through the years. Pick a score to rank
-                them by it, then another, and they move to their new places.
+                Below are up to a hundred of your photos, taken across the years. Pick a score to
+                sort them by it, highest first. Click a photo to see all its scores.
             </p>
         </div>
 
         <GuideFigure
-            caption="Ranked left to right, then down. The strip under each photo is its year. Photos without that score go last, faded. Click a photo to open its day."
+            caption="Sorted left to right, then down. The coloured strip under each photo is its year. Photos without the chosen score come last, faded."
             ready={ready && sample.length > 0 && wallScores.length > 0}
-            placeholder={ready ? 'This library carries none of these scores.' : placeholder}
+            placeholder={ready ? 'This library has none of these scores.' : placeholder}
             placeholderHeight={560}
             bare
         >
-            <ScoreWall {sample} scores={wallScores} onPick={openDay} />
+            <ScoreWall {sample} scores={wallScores} />
         </GuideFigure>
 
         <div class="guide-links">
             <a class="guide-cta" href={resolve('/photos/explore')}>Open the Explorer</a>
-            <a class="guide-link" href={resolve('/photos/scores')}>Every score, side by side</a>
+            <a class="guide-link" href={resolve('/photos/scores')}>Compare two scores</a>
         </div>
     </GuideStep>
 </GuideArticle>
+
+<style>
+    .row-card {
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+    }
+
+    .row-head {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+    }
+
+    .frame {
+        flex: none;
+        width: 9rem;
+        height: 9rem;
+        border-radius: var(--radius-lg);
+        overflow: hidden;
+    }
+
+    .row-info {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.35rem;
+        font-size: var(--text-small);
+        color: hsl(var(--muted-foreground));
+    }
+
+    .row-info strong {
+        font-size: var(--text-body);
+        color: hsl(var(--foreground));
+    }
+
+    .invented {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 100%;
+        border: 1px dashed hsl(var(--border-strong));
+        border-radius: var(--radius-lg);
+        background: var(--module-soft);
+        font-size: var(--text-small);
+        color: var(--module-accent);
+    }
+
+    .row-buttons {
+        display: flex;
+        margin-top: 0.25rem;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+    }
+
+    .row-buttons button {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        padding: 0.3rem 0.75rem;
+        border: 1px solid hsl(var(--border-strong));
+        border-radius: var(--radius-pill);
+        background: hsl(var(--background));
+        font-size: var(--text-small);
+        color: hsl(var(--foreground));
+        cursor: pointer;
+    }
+
+    .row-buttons button:hover {
+        border-color: var(--module-accent);
+    }
+</style>

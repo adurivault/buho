@@ -5,24 +5,29 @@
     import { themeStore } from '#lib/stores/themeStore.svelte.ts';
     import { isFlaw, scoreLabel } from '#lib/photos/scores.ts';
     import type { PhotoScoreId } from '#lib/types/photos.ts';
-    import { rankBy } from '#lib/visualizations/photosGuide.ts';
+    import { ordinal, rankBy } from '#lib/visualizations/photosGuide.ts';
     import { sequentialColors } from '#lib/visualizations/themeColors.ts';
     import PhotoThumb from '../PhotoThumb.svelte';
+    import PhotoPeek, { peekAt, type PeekAt, type PeekRow } from './PhotoPeek.svelte';
 
     /**
-     * The same photos, ranked by one of Photos' scores and then by another:
+     * The same photos, sorted by one of the app's scores and then by another:
      * pick a score and they move to their places, the highest first, reading
      * left to right and down. "Date taken" puts them back in time order. The
-     * strip under each photo is its year.
+     * strip under each photo is its year. A click opens the photo where it
+     * is, with its value and its place on every score offered.
      */
     interface Props {
         sample: ScoredPhoto[];
-        /** The scores to offer, in order; the first is ranked by first. */
+        /** The scores to offer, in order; the first is sorted by first. */
         scores: PhotoScoreId[];
-        onPick?: (date: string) => void;
     }
 
-    let { sample, scores, onPick }: Props = $props();
+    let { sample, scores }: Props = $props();
+
+    let frame = $state<HTMLElement | null>(null);
+    let width = $state(0);
+    let peek = $state<PeekAt | null>(null);
 
     type Order = PhotoScoreId | 'date';
 
@@ -48,6 +53,43 @@
     };
 
     const shown = $derived(hovered ? sample.find((photo) => photo.uuid === hovered) : null);
+
+    /** Every score offered, sorted once, to tell a photo's place on each. */
+    const places = $derived(
+        new Map(
+            scores.map((id) => [
+                id,
+                new Map(
+                    rankBy(sample, id)
+                        .filter((photo) => photo.scores[id] !== undefined)
+                        .map((photo, i) => [photo.uuid, i + 1])
+                ),
+            ])
+        )
+    );
+
+    const peeked = $derived(peek ? sample.find((photo) => photo.uuid === peek!.uuid) : null);
+    const peekRows = $derived<PeekRow[]>(
+        peeked
+            ? scores.map((id) => {
+                  const value = peeked.scores[id];
+                  const place = places.get(id)?.get(peeked.uuid);
+                  return {
+                      label: scoreLabel(id),
+                      value:
+                          value === undefined || place === undefined
+                              ? 'not scored'
+                              : `${formatScore(value)} · ${ordinal(place)}`,
+                      current: id === order,
+                  };
+              })
+            : []
+    );
+
+    function sortBy(next: Order) {
+        picked = next;
+        peek = null;
+    }
     const formatDay = (date: string) =>
         new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined, {
             day: 'numeric',
@@ -64,14 +106,14 @@
               });
 </script>
 
-<div class="wall">
+<div class="wall" bind:this={frame} bind:clientWidth={width}>
     <div class="orders" role="group" aria-label="Rank the photos by">
         {#each scores as id (id)}
             <button
                 type="button"
                 class:active={order === id}
                 aria-pressed={order === id}
-                onclick={() => (picked = id)}
+                onclick={() => sortBy(id)}
             >
                 {scoreLabel(id)}{#if isFlaw(id)}<span class="flaw">flaw</span>{/if}
             </button>
@@ -81,7 +123,7 @@
             class="date"
             class:active={order === 'date'}
             aria-pressed={order === 'date'}
-            onclick={() => (picked = 'date')}
+            onclick={() => sortBy('date')}
         >
             Date taken
         </button>
@@ -130,7 +172,10 @@
                     onpointerleave={() => (hovered = null)}
                     onfocus={() => (hovered = photo.uuid)}
                     onblur={() => (hovered = null)}
-                    onclick={() => onPick?.(photo.date)}
+                    aria-haspopup="dialog"
+                    onclick={(event) => {
+                        if (frame) peek = peekAt(photo.uuid, event.currentTarget, frame);
+                    }}
                 >
                     <PhotoThumb uuid={photo.uuid} label={String(photo.year)} />
                     <span class="year" style:background={yearColor(photo.year)}></span>
@@ -138,10 +183,22 @@
             </li>
         {/each}
     </ol>
+
+    {#if peek && peeked}
+        <PhotoPeek
+            at={peek}
+            {width}
+            title={formatDay(peeked.date)}
+            lines={[`Place among these ${sample.length.toLocaleString()} photos, highest first:`]}
+            rows={peekRows}
+            onClose={() => (peek = null)}
+        />
+    {/if}
 </div>
 
 <style>
     .wall {
+        position: relative;
         display: flex;
         flex-direction: column;
         gap: 0.6rem;

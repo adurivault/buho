@@ -48,7 +48,11 @@
                     {line.value}
                 </span>{line.comma && syntax === 'json' ? ',' : ''}
             </code>
-            <span class="note" class:muted={line.muted}>{line.note ?? ''}</span>
+            <span class="note" class:muted={line.muted}>
+                {#if line.badge}<span class="badge {line.badgeTone ?? 'muted'}">
+                        {line.badge}
+                    </span>{/if}{line.note ?? ''}
+            </span>
         {/each}
     </div>
 </div>
@@ -114,15 +118,44 @@
         font-style: italic;
     }
 
+    .badge {
+        display: inline-block;
+        margin-right: 0.5rem;
+        padding: 0 0.4rem;
+        border-radius: var(--radius-pill);
+        font-size: var(--text-label);
+        font-style: normal;
+        font-weight: 600;
+        line-height: 1.5;
+        vertical-align: 0.05em;
+    }
+
+    .badge.accent {
+        background: var(--module-soft);
+        color: var(--module-accent);
+        box-shadow: inset 0 0 0 1px var(--module-fill);
+    }
+
+    .badge.muted {
+        color: hsl(var(--muted-foreground));
+        box-shadow: inset 0 0 0 1px hsl(var(--border-strong));
+    }
+
     /* The width the listing has, not the window's, decides where the notes go. */
     .frame {
         container-type: inline-size;
     }
 
-    /* A row's column names are long: below this width its notes go under
-       their lines, as they do on a phone, rather than squeeze the code into
-       a scrollbar. */
-    @container (max-width: 52rem) {
+    /* A row's notes wrap rather than cut off: a few take two lines, and the
+       row grows with them. Only when the listing is too narrow for two
+       columns do the notes go under their lines, as on a phone. */
+    .sqlite .note {
+        white-space: normal;
+        line-height: 1.45;
+        padding: 0.15rem 0;
+    }
+
+    @container (max-width: 36rem) {
         .listing.sqlite {
             grid-template-columns: minmax(0, 1fr);
         }
@@ -130,7 +163,6 @@
         .sqlite .note {
             padding-left: 4ch;
             margin-bottom: 0.2rem;
-            white-space: normal;
             font-size: var(--text-label);
             line-height: 1.4;
         }

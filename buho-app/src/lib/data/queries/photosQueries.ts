@@ -80,7 +80,7 @@ const quote = (text: string) => `'${text.replace(/'/g, "''")}'`;
  * itself says, then Photos' import code — 1 and 2 are the Camera, 3 and 6
  * another app saving a picture, on the libraries looked at so far.
  */
-export function originSql(alias = ''): string {
+function originSql(alias = ''): string {
     const column = (name: string) => `${alias}${name}`;
     return `COALESCE(
         CASE ${column('imported_by_app')}

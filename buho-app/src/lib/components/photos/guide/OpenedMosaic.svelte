@@ -2,19 +2,22 @@
     import { hierarchy, treemap, treemapSquarify } from 'd3';
     import type { OpenedPhoto } from '#lib/data/queries/photosGuideQueries.ts';
     import PhotoThumb from '../PhotoThumb.svelte';
+    import PhotoPeek, { peekAt, type PeekAt } from './PhotoPeek.svelte';
 
     /**
-     * The pictures opened most often, each tile as large as Photos' count of
-     * its opens. Hover a tile to read it, click it to open its day.
+     * The pictures with the highest view counts, each tile as large as its
+     * count. A click opens the picture where it is.
      */
     interface Props {
         photos: OpenedPhoto[];
-        onPick?: (date: string) => void;
     }
 
-    let { photos, onPick }: Props = $props();
+    let { photos }: Props = $props();
 
     let width = $state(0);
+    let frame = $state<HTMLElement | null>(null);
+    let peek = $state<PeekAt | null>(null);
+    const peeked = $derived(peek ? photos.find((photo) => photo.uuid === peek!.uuid) : null);
     let hovered = $state<string | null>(null);
 
     const height = $derived(Math.round(Math.max(300, Math.min(520, width * 0.55))));
@@ -53,7 +56,7 @@
         });
 </script>
 
-<div class="mosaic" bind:clientWidth={width} style:height="{height}px">
+<div class="mosaic" bind:this={frame} bind:clientWidth={width} style:height="{height}px">
     {#each tiles as tile (tile.photo.uuid)}
         <button
             type="button"
@@ -63,17 +66,20 @@
             style:top="{tile.y}px"
             style:width="{tile.w}px"
             style:height="{tile.h}px"
-            aria-label="Opened {tile.photo.views.toLocaleString()} times, taken {formatDay(
+            aria-label="Viewed {tile.photo.views.toLocaleString()} times, taken {formatDay(
                 tile.photo.date
             )}"
+            aria-haspopup="dialog"
             onpointerenter={() => (hovered = tile.photo.uuid)}
             onpointerleave={() => (hovered = null)}
-            onclick={() => onPick?.(tile.photo.date)}
+            onclick={(event) => {
+                if (frame) peek = peekAt(tile.photo.uuid, event.currentTarget, frame);
+            }}
         >
             <PhotoThumb uuid={tile.photo.uuid} label={formatDay(tile.photo.date)} />
             {#if tile.w > 46 && tile.h > 30}
                 <span class="count">
-                    {tile.photo.views.toLocaleString()}{#if tile.rank === 0}&nbsp;opens{/if}
+                    {tile.photo.views.toLocaleString()}{#if tile.rank === 0}&nbsp;views{/if}
                 </span>
             {/if}
             {#if hovered === tile.photo.uuid && tile.w > 90 && tile.h > 54}
@@ -81,6 +87,18 @@
             {/if}
         </button>
     {/each}
+    {#if peek && peeked}
+        <PhotoPeek
+            at={peek}
+            {width}
+            title={formatDay(peeked.date)}
+            lines={[
+                `View count: ${peeked.views.toLocaleString()}`,
+                peeked.kind === 'video' ? 'A video' : 'A photo',
+            ]}
+            onClose={() => (peek = null)}
+        />
+    {/if}
 </div>
 
 <style>
