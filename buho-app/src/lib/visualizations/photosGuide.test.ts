@@ -5,7 +5,6 @@ import {
     EXAMPLE_PHOTO,
     LIBRARY_LINES,
     assetListing,
-    censusRows,
     coreDataSeconds,
     faceListing,
     guessWords,
@@ -151,42 +150,6 @@ describe('faceListing', () => {
     it('words a guess with its label', () => {
         expect(guessWords('glasses', 2)).toBe('Glasses: sunglasses');
         expect(guessWords('expression', 4)).toBe('Expression: code 4');
-    });
-});
-
-describe('censusRows', () => {
-    it('counts each guess by code, in the census order and in code order', () => {
-        const rows = censusRows([
-            { attribute: 'gender', code: 2, faces: 30 },
-            { attribute: 'gender', code: 1, faces: 10 },
-            { attribute: 'age', code: 5, faces: 3 },
-            { attribute: 'pose', code: 1, faces: 99 }, // not in the census
-            { attribute: 'smile', code: 1, faces: 0 },
-        ]);
-        expect(rows.map((row) => row.attribute)).toEqual(['age', 'gender']);
-        expect(rows[1]).toMatchObject({ label: 'Gender', faces: 40 });
-        expect(rows[1].segments).toEqual([
-            { code: 1, word: 'Male', faces: 10, share: 0.25 },
-            { code: 2, word: 'Female', faces: 30, share: 0.75 },
-        ]);
-    });
-
-    it('names a code without a known word by its number', () => {
-        const [row] = censusRows([{ attribute: 'skin_tone', code: 4, faces: 1 }]);
-        expect(row.segments[0].word).toBe('Code 4');
-    });
-
-    it('tells apart two codes that share a word', () => {
-        const [row] = censusRows([
-            { attribute: 'age', code: 1, faces: 1 },
-            { attribute: 'age', code: 2, faces: 1 },
-            { attribute: 'age', code: 5, faces: 1 },
-        ]);
-        expect(row.segments.map((segment) => segment.word)).toEqual([
-            'Baby or toddler (1)',
-            'Baby or toddler (2)',
-            'Adult',
-        ]);
     });
 });
 

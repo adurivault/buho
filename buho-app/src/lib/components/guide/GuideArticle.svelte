@@ -263,6 +263,20 @@
         color: hsl(var(--muted-foreground));
     }
 
+    /*
+     * A value read from the reader's own file, wherever the guide prints one:
+     * in the face the listings print values in, and the module's colour, so
+     * it stands apart from the text that holds for any file.
+     */
+    .guide-article :global(.guide-value) {
+        font-family: var(--font-mono);
+        font-size: 0.9em;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        color: var(--module-accent);
+        white-space: nowrap;
+    }
+
     /* The way on, at the end of a guide. */
     .guide-article :global(.guide-cta) {
         align-self: flex-start;

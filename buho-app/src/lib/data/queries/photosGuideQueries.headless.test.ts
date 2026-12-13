@@ -13,10 +13,8 @@ import {
 import { PHOTO_FACES_TABLE, PHOTOS_TABLE } from '../db/photos';
 import { stageAndMerge } from '../db/staging';
 import {
-    getBursts,
     getFaceCard,
     getFaceSummary,
-    getGuessCensus,
     getOpened,
     getOverallLadder,
     getOverallSpread,
@@ -187,7 +185,7 @@ describe('one picture', () => {
     });
 });
 
-describe('view counts and bursts', () => {
+describe('view counts', () => {
     it('counts the pictures at zero and lists the highest counts first', async () => {
         const opened = await getOpened(2);
         expect(opened).toMatchObject({ counted: 3, never: 1 });
@@ -196,19 +194,12 @@ describe('view counts and bursts', () => {
             { uuid: 'C', date: '2024-01-05', kind: 'photo', views: 3 },
         ]);
     });
-
-    it('lists the bursts with the frames each took', async () => {
-        expect(await getBursts()).toEqual([
-            { uuid: 'D', date: '2024-03-02', time: '10:00', frames: 7 },
-        ]);
-    });
 });
 
 describe('faces', () => {
     it('reads nothing while the library has no faces', async () => {
         expect(await getFaceSummary()).toBeNull();
         expect(await getFaceCard()).toBeNull();
-        expect(await getGuessCensus()).toEqual([]);
     });
 
     describe('with faces', () => {
@@ -245,8 +236,6 @@ describe('faces', () => {
                 pictures: 3,
                 people: 2,
                 named: 1,
-                seenOnce: 1,
-                analysed: 4,
             });
         });
 
@@ -268,18 +257,6 @@ describe('faces', () => {
             for (let i = 0; i < 5; i++) {
                 expect((await getFaceCard('random'))?.uuid).not.toBe('F5');
             }
-        });
-
-        it('counts every guess by code', async () => {
-            const census = await getGuessCensus();
-            expect(census.filter((row) => row.attribute === 'age')).toEqual([
-                { attribute: 'age', code: 4, faces: 1 },
-                { attribute: 'age', code: 5, faces: 2 },
-            ]);
-            expect(census.filter((row) => row.attribute === 'gender')).toEqual([
-                { attribute: 'gender', code: 1, faces: 2 },
-                { attribute: 'gender', code: 2, faces: 1 },
-            ]);
         });
     });
 });

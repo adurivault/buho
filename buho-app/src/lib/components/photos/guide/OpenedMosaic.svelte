@@ -92,10 +92,8 @@
             at={peek}
             {width}
             title={formatDay(peeked.date)}
-            lines={[
-                `View count: ${peeked.views.toLocaleString()}`,
-                peeked.kind === 'video' ? 'A video' : 'A photo',
-            ]}
+            lines={[peeked.kind === 'video' ? 'A video' : 'A photo']}
+            rows={[{ label: 'View count', value: peeked.views.toLocaleString() }]}
             onClose={() => (peek = null)}
         />
     {/if}

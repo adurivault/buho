@@ -99,7 +99,7 @@
             {#each rows as row (row.label)}
                 <div class:current={row.current}>
                     <dt>{row.label}</dt>
-                    <dd>{row.value}</dd>
+                    <dd class="guide-value">{row.value}</dd>
                 </div>
             {/each}
         </dl>

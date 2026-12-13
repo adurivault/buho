@@ -26,10 +26,12 @@
         centerY: face.centerY,
         size: face.size,
     });
-
-    const plural = (n: number, one: string, many: string) =>
-        `${n.toLocaleString()} ${n === 1 ? one : many}`;
 </script>
+
+{#snippet count(n: number, one: string, many: string)}
+    <data class="guide-value" value={n}>{n.toLocaleString()}</data>
+    {n === 1 ? one : many}
+{/snippet}
 
 <div class="face-card">
     <div class="who">
@@ -37,7 +39,7 @@
         <div class="info">
             <p class="person">
                 {#if face.person}
-                    Grouped under <strong>{face.person}</strong>
+                    Grouped under <span class="guide-value">{face.person}</span>
                 {:else if face.personKey}
                     Grouped under a person with no name
                 {:else}
@@ -46,9 +48,9 @@
             </p>
             {#if face.personKey && face.personFaces > 1}
                 <p class="spread">
-                    Across this person's {plural(face.personFaces, 'face', 'faces')}, the app
-                    guessed {plural(face.personAges, 'age group', 'age groups')} and
-                    {plural(face.personGenders, 'gender', 'genders')}.
+                    Across this person's {@render count(face.personFaces, 'face', 'faces')}, the app
+                    guessed {@render count(face.personAges, 'age group', 'age groups')} and
+                    {@render count(face.personGenders, 'gender', 'genders')}.
                 </p>
             {/if}
             {#if onAnother}
@@ -93,10 +95,6 @@
 
     .person {
         font-size: var(--text-body);
-    }
-
-    .person strong {
-        color: hsl(var(--foreground));
     }
 
     .another {

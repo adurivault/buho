@@ -188,30 +188,6 @@ export async function getOpened(limit = 30): Promise<OpenedCounts> {
     };
 }
 
-export interface BurstShot {
-    /** The frame the library shows. */
-    uuid: string;
-    date: string;
-    time: string;
-    /** Frames taken, the one shown included. */
-    frames: number;
-}
-
-export async function getBursts(): Promise<BurstShot[]> {
-    const rows = await query<{ uuid: string; date: string; time: string; frames: SqlNumber }>(`
-        SELECT uuid, CAST(date AS VARCHAR) AS date, strftime(timestamp, '%H:%M') AS time,
-               CAST(GREATEST(COALESCE(burst_frames, 1), 1) AS DOUBLE) AS frames
-        FROM photos WHERE burst
-        ORDER BY timestamp, uuid
-    `);
-    return rows.map((row) => ({
-        uuid: row.uuid,
-        date: row.date,
-        time: row.time,
-        frames: Number(row.frames),
-    }));
-}
-
 // --- Faces --------------------------------------------------------------------
 
 export interface FaceSummary {
@@ -222,26 +198,15 @@ export interface FaceSummary {
     people: number;
     /** Of those, the ones someone named. */
     named: number;
-    /** People with a single face: the app makes a person of every face it cannot match. */
-    seenOnce: number;
-    /** Faces the app made guesses about. */
-    analysed: number;
 }
 
 export async function getFaceSummary(): Promise<FaceSummary | null> {
     if (!(await hasFaces())) return null;
-    const [once] = await query<{ n: SqlNumber }>(`
-        SELECT CAST(COUNT(*) AS DOUBLE) AS n FROM (
-            SELECT person_key FROM photo_faces WHERE person_key IS NOT NULL
-            GROUP BY person_key HAVING COUNT(*) = 1
-        )
-    `);
     const [row] = await query<Record<string, SqlNumber>>(`
         SELECT CAST(COUNT(*) AS DOUBLE) AS faces,
                CAST(COUNT(DISTINCT asset) AS DOUBLE) AS pictures,
                CAST(COUNT(DISTINCT person_key) AS DOUBLE) AS people,
-               CAST(COUNT(DISTINCT person_key) FILTER (WHERE person IS NOT NULL) AS DOUBLE) AS named,
-               CAST(COUNT(*) FILTER (WHERE ${ANALYSED_SQL}) AS DOUBLE) AS analysed
+               CAST(COUNT(DISTINCT person_key) FILTER (WHERE person IS NOT NULL) AS DOUBLE) AS named
         FROM photo_faces
     `);
     const n = (key: string) => Number(row?.[key] ?? 0);
@@ -250,8 +215,6 @@ export async function getFaceSummary(): Promise<FaceSummary | null> {
         pictures: n('pictures'),
         people: n('people'),
         named: n('named'),
-        seenOnce: Number(once?.n ?? 0),
-        analysed: n('analysed'),
     };
 }
 
@@ -337,30 +300,6 @@ export async function getFaceCard(pick: 'top' | 'random' = 'top'): Promise<FaceC
         personAges: spread.ages,
         personGenders: spread.genders,
     };
-}
-
-export interface GuessCount {
-    attribute: FaceAttributeId;
-    code: number;
-    faces: number;
-}
-
-/** For every guess the app makes, how many faces got each code. */
-export async function getGuessCensus(): Promise<GuessCount[]> {
-    if (!(await hasFaces())) return [];
-    const parts = FACE_ATTRIBUTES.map(({ id }) => {
-        const column = attributeColumn(id);
-        return `SELECT '${id}' AS attribute, ${column} AS code, CAST(COUNT(*) AS DOUBLE) AS faces
-                FROM photo_faces WHERE ${column} IS NOT NULL GROUP BY ${column}`;
-    });
-    const rows = await query<{ attribute: string; code: SqlNumber; faces: SqlNumber }>(
-        `${parts.join(' UNION ALL ')} ORDER BY attribute, code`
-    );
-    return rows.map((row) => ({
-        attribute: row.attribute as FaceAttributeId,
-        code: Number(row.code),
-        faces: Number(row.faces),
-    }));
 }
 
 // --- Scores -------------------------------------------------------------------

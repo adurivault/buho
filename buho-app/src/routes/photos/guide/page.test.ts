@@ -32,10 +32,8 @@ vi.mock('#lib/data/queries/photosGuideQueries.ts', () => ({
     getTopPhotoUuid: vi.fn(),
     getRandomPhotoUuid: vi.fn(),
     getOpened: vi.fn(),
-    getBursts: vi.fn(),
     getFaceSummary: vi.fn(),
     getFaceCard: vi.fn(),
-    getGuessCensus: vi.fn(),
     getOverallSpread: vi.fn(),
     getOverallLadder: vi.fn(),
     getScoreSample: vi.fn(),
@@ -45,13 +43,12 @@ vi.mock('#lib/data/queries/photosGuideQueries.ts', () => ({
 import * as queries from '#lib/data/queries/photosGuideQueries.ts';
 
 const STEP_TITLES = [
-    'A database inside your library',
-    'One picture in the database',
-    'How many times each picture was viewed',
-    'The other frames of a burst',
-    'The faces the app finds',
-    'A score for every picture',
-    'About twenty more scores',
+    'The database',
+    'One picture',
+    'View counts',
+    'Faces',
+    'The overall score',
+    'The other scores',
 ];
 
 beforeEach(() => {
@@ -73,16 +70,11 @@ beforeEach(() => {
         never: 1,
         top: [{ uuid: 'A', date: '2024-01-05', kind: 'photo', views: 12 }],
     });
-    vi.mocked(queries.getBursts).mockResolvedValue([
-        { uuid: 'B', date: '2024-03-02', time: '10:00', frames: 7 },
-    ]);
     vi.mocked(queries.getFaceSummary).mockResolvedValue({
         faces: 9,
         pictures: 6,
         people: 3,
         named: 1,
-        seenOnce: 1,
-        analysed: 8,
     });
     vi.mocked(queries.getFaceCard).mockResolvedValue({
         uuid: 'F',
@@ -98,10 +90,6 @@ beforeEach(() => {
         personAges: 2,
         personGenders: 1,
     });
-    vi.mocked(queries.getGuessCensus).mockResolvedValue([
-        { attribute: 'age', code: 5, faces: 6 },
-        { attribute: 'age', code: 4, faces: 2 },
-    ]);
     vi.mocked(queries.getOverallSpread).mockResolvedValue({
         scored: 3,
         median: 0.5,
@@ -129,7 +117,7 @@ describe('Photos guide, before a library is dropped', () => {
         expect(
             screen.getByRole('heading', {
                 level: 1,
-                name: 'What Apple Photos knows about your pictures',
+                name: 'Inside an Apple Photos library',
             })
         ).toBeInTheDocument();
         for (const title of STEP_TITLES) {
@@ -155,6 +143,11 @@ describe('Photos guide, before a library is dropped', () => {
         const { container } = render(Page);
         expect(container.querySelector('.guide-article')?.textContent).not.toMatch(/Buho/);
     });
+
+    it('prints no value as if it came from a library: the example is invented', () => {
+        const { container } = render(Page);
+        expect(container.querySelectorAll('.guide-value')).toHaveLength(0);
+    });
 });
 
 describe('Photos guide, with a library', () => {
@@ -162,12 +155,27 @@ describe('Photos guide, with a library', () => {
         state.loaded = true;
     });
 
-    it('says what the library holds, apart from the prose', async () => {
+    it("says what the library holds in one sentence, the library's values set apart", async () => {
         render(Page);
-        await waitFor(() => expect(screen.getByText('4 photos')).toBeInTheDocument());
-        const hero = screen.getByText('4 photos').closest('aside')!;
-        expect(within(hero).getByText('1 video')).toBeInTheDocument();
+        const sentence = (await screen.findByText(/Your library holds/)).closest('p')!;
+        expect(sentence).toHaveTextContent(
+            /^Your library holds 4 photos and 1 video, taken between/
+        );
+        const values = [...sentence.querySelectorAll('.guide-value')];
+        expect(
+            values.map((value) => value.getAttribute('value') ?? value.getAttribute('datetime'))
+        ).toEqual(['4', '1', '2024-01-05', '2024-03-02']);
+        expect(screen.queryByText('In your library')).not.toBeInTheDocument();
         expect(screen.getByText(/Only the database was dropped/)).toBeInTheDocument();
+    });
+
+    it('sets the view counts in a sentence under the mosaic', async () => {
+        render(Page);
+        const sentence = (
+            await screen.findByText(/of your pictures have a view count of 0/)
+        ).closest('p')!;
+        expect(sentence).toHaveTextContent(/25\s?% of your pictures .* the highest count is 12\./);
+        expect(sentence.querySelectorAll('.guide-value')).toHaveLength(2);
     });
 
     it('opens on the picture with the highest score, and shows another on request', async () => {
@@ -188,15 +196,26 @@ describe('Photos guide, with a library', () => {
 
     it('counts the faces and shows one face with the guesses about it', async () => {
         render(Page);
-        const note = (await screen.findByText(/The app found/)).closest('aside')!;
-        expect(within(note).getByText('9 faces')).toBeInTheDocument();
-        expect(within(note).getByText('3 people')).toBeInTheDocument();
+        const sentence = (await screen.findByText(/The app found/)).closest('p')!;
+        expect(sentence).toHaveTextContent(
+            'The app found 9 faces in 6 pictures and grouped them into 3 people, 1 of them with a name.'
+        );
+        expect(sentence.querySelectorAll('.guide-value')).toHaveLength(4);
         const row = screen.getByRole('group', { name: 'This face, as the database stores it' });
         expect(within(row).getByText(/Age: adult/)).toBeInTheDocument();
-        expect(screen.getByText(/the app guessed 2 age groups and 1 gender/)).toBeInTheDocument();
-        expect(
-            screen.getByRole('list', { name: "The app's guesses about every face" })
-        ).toBeInTheDocument();
+        const spread = screen.getByText(/Across this person's/);
+        expect(spread).toHaveTextContent(
+            "Across this person's 5 faces, the app guessed 2 age groups and 1 gender."
+        );
+        expect(screen.getByText('Alex Example')).toHaveClass('guide-value');
+    });
+
+    it('gives the median score in a sentence', async () => {
+        render(Page);
+        const sentence = (await screen.findByText(/this score, and half/)).closest('p')!;
+        expect(sentence).toHaveTextContent(
+            /^3 pictures have this score, and half of them are below 0[.,]50\.$/
+        );
     });
 
     it('opens a picture of the wall where it is, without moving the page', async () => {

@@ -14,22 +14,17 @@
     import GuideHero from '#lib/components/guide/GuideHero.svelte';
     import GuideStep from '#lib/components/guide/GuideStep.svelte';
     import GuideFigure from '#lib/components/guide/GuideFigure.svelte';
-    import GuideNote from '#lib/components/guide/GuideNote.svelte';
     import GuideStart from '#lib/components/guide/GuideStart.svelte';
     import JsonListing from '#lib/components/guide/JsonListing.svelte';
     import PhotoThumb from '#lib/components/photos/PhotoThumb.svelte';
     import OpenedMosaic from '#lib/components/photos/guide/OpenedMosaic.svelte';
-    import BurstSkyline from '#lib/components/photos/guide/BurstSkyline.svelte';
     import FaceCardView from '#lib/components/photos/guide/FaceCard.svelte';
-    import GuessCensus from '#lib/components/photos/guide/GuessCensus.svelte';
     import ScoreAxis from '#lib/components/photos/guide/ScoreAxis.svelte';
     import ScoreWall from '#lib/components/photos/guide/ScoreWall.svelte';
 
     import {
-        getBursts,
         getFaceCard,
         getFaceSummary,
-        getGuessCensus,
         getOpened,
         getOverallLadder,
         getOverallSpread,
@@ -39,10 +34,8 @@
         getScoresPresent,
         getStoredPhotoRow,
         getTopPhotoUuid,
-        type BurstShot,
         type FaceCard,
         type FaceSummary,
-        type GuessCount,
         type LadderPhoto,
         type OpenedCounts,
         type PhotoGuideSummary,
@@ -54,42 +47,37 @@
         EXAMPLE_PHOTO,
         LIBRARY_LINES,
         assetListing,
-        censusRows,
         percent,
     } from '#lib/visualizations/photosGuide.ts';
 
     /**
      * What the Photos app writes down about every picture and never shows,
      * read from the library's database: first the file and one picture's row,
-     * then, across the whole library, view counts, burst frames, faces and
-     * the guesses about them, and the scores.
+     * then, across the whole library, view counts, faces and the scores.
      *
      * Every paragraph opens on what it is about and closes on what to take
      * from it, so the page can be skimmed. "The Photos app" or "the app" is
      * the app; "pictures" and "photos" are the pictures. The text holds for
-     * any library and is rendered on the server; the reader's own figures sit
-     * apart, in the notes. It shows and counts, and reads nothing into it.
+     * any library and is rendered on the server. A value read from the
+     * reader's own library, and only such a value, is printed as
+     * `.guide-value`: the invented example is not. It shows and counts, and
+     * reads nothing into it.
      */
 
     const photosModule = moduleById('photos');
 
     const STEPS = [
-        { id: 'photos-library', title: 'A database inside your library', part: 'The database' },
-        { id: 'photos-row', title: 'One picture in the database' },
-        {
-            id: 'photos-views',
-            title: 'How many times each picture was viewed',
-            part: 'Not shown in the app',
-        },
-        { id: 'photos-bursts', title: 'The other frames of a burst' },
-        { id: 'photos-faces', title: 'The faces the app finds' },
-        { id: 'photos-score', title: 'A score for every picture' },
-        { id: 'photos-scores', title: 'About twenty more scores' },
+        { id: 'photos-library', title: 'The database', part: 'The library' },
+        { id: 'photos-row', title: 'One picture' },
+        { id: 'photos-views', title: 'View counts', part: 'Not shown in the app' },
+        { id: 'photos-faces', title: 'Faces' },
+        { id: 'photos-score', title: 'The overall score' },
+        { id: 'photos-scores', title: 'The other scores' },
     ].map((step, index) => ({ ...step, number: index + 1 }));
 
     const step = (id: string) => STEPS.find((candidate) => candidate.id === id)!;
 
-    const TITLE = 'What Apple Photos knows about your pictures';
+    const TITLE = 'Inside an Apple Photos library';
     const DESCRIPTION =
         'What the Apple Photos app stores about your pictures and never shows: a score for every picture, view counts, the faces it finds and its guesses about each person. Read from the Photos.sqlite database in your library.';
 
@@ -127,9 +115,7 @@
     let loaded = $state(false);
     let summary = $state<PhotoGuideSummary | null>(null);
     let opened = $state.raw<OpenedCounts | null>(null);
-    let bursts = $state.raw<BurstShot[]>([]);
     let faceSummary = $state<FaceSummary | null>(null);
-    let census = $state.raw<GuessCount[]>([]);
     let face = $state.raw<FaceCard | null>(null);
     let spread = $state.raw<ScoreSpread | null>(null);
     let ladder = $state.raw<LadderPhoto[]>([]);
@@ -151,12 +137,10 @@
         readFor = rows;
         void (async () => {
             const present = await getScoresPresent(WALL_SCORES);
-            const [s, o, b, fs, c, f, sp, l, w, t] = await Promise.all([
+            const [s, o, fs, f, sp, l, w, t] = await Promise.all([
                 getPhotoGuideSummary(),
                 getOpened(30),
-                getBursts(),
                 getFaceSummary(),
-                getGuessCensus(),
                 getFaceCard('top'),
                 getOverallSpread(40),
                 getOverallLadder(12),
@@ -164,7 +148,7 @@
                 getTopPhotoUuid(),
             ]);
             if (readFor !== rows) return;
-            [summary, opened, bursts, faceSummary, census, face] = [s, o, b, fs, c, f];
+            [summary, opened, faceSummary, face] = [s, o, fs, f];
             [spread, ladder, sample, topUuid] = [sp, l, w, t];
             wallScores = present;
             rowUuid = t;
@@ -230,8 +214,6 @@
         }
     }
 
-    const censusList = $derived(censusRows(census));
-
     /* --- wording ----------------------------------------------------------- */
 
     function formatDay(date: string): string {
@@ -259,21 +241,25 @@
         });
     }
 
-    const plural = (n: number, one: string, many: string) =>
-        `${n.toLocaleString()} ${n === 1 ? one : many}`;
-
     const formatScore = (value: number) =>
         value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-    const framesTaken = $derived(bursts.reduce((sum, burst) => sum + burst.frames, 0));
-    const longestBurst = $derived(bursts.reduce((most, burst) => Math.max(most, burst.frames), 0));
 </script>
 
-<Seo
-    title="What Apple Photos knows about your pictures — Buho"
-    description={DESCRIPTION}
-    jsonLd={articleLd}
-/>
+<!-- Values read from the reader's library, each in the value face. -->
+{#snippet count(n: number, one: string, many: string)}
+    <data class="guide-value" value={n}>{n.toLocaleString()}</data>
+    {n === 1 ? one : many}
+{/snippet}
+
+{#snippet datum(value: number, text: string)}
+    <data class="guide-value" {value}>{text}</data>
+{/snippet}
+
+{#snippet day(date: string)}
+    <time class="guide-value" datetime={date}>{formatDay(date)}</time>
+{/snippet}
+
+<Seo title="{TITLE} — Buho" description={DESCRIPTION} jsonLd={articleLd} />
 
 <GuideArticle contents={STEPS}>
     <GuideHero kicker="Photos guide" title={TITLE}>
@@ -295,18 +281,19 @@
         {/snippet}
 
         {#if hasData}
-            <GuideNote label="In your library">
-                {#if summary && ready}
-                    <strong>{plural(summary.photos, 'photo', 'photos')}</strong> and
-                    <strong>
-                        {plural(summary.videos, 'video', 'videos')}
-                    </strong>{#if summary.firstDate && summary.lastDate}, from
-                        <strong>{formatDay(summary.firstDate)}</strong> to
-                        <strong>{formatDay(summary.lastDate)}</strong>{/if}.
-                {:else}
-                    Reading your library…
-                {/if}
-            </GuideNote>
+            <div class="guide-prose">
+                <p>
+                    {#if summary && ready && summary.firstDate && summary.lastDate}
+                        Your library holds {@render count(summary.photos, 'photo', 'photos')} and
+                        {@render count(summary.videos, 'video', 'videos')}, taken between
+                        {@render day(summary.firstDate)} and {@render day(summary.lastDate)}.
+                    {:else if summary && ready}
+                        Your library holds no pictures.
+                    {:else}
+                        Reading your library…
+                    {/if}
+                </p>
+            </div>
         {:else}
             <GuideStart module={photosModule} />
         {/if}
@@ -328,26 +315,13 @@
                 This guide reads the database, and the small copies when it shows you a picture. It
                 never opens your pictures at full size.
             </p>
-        </div>
-
-        {#if ready && summary}
-            <GuideNote label="In your library">
-                The database lists <strong>
-                    {plural(
-                        summary.photos + summary.videos,
-                        'picture or video',
-                        'pictures and videos'
-                    )}
-                </strong>{#if faceSummary}
-                    and <strong>{plural(faceSummary.faces, 'face', 'faces')}</strong>{/if}.
-                {#if previews}
-                    The small copies are there too, so pictures appear below.
-                {:else}
-                    Only the database was dropped, so no picture can be shown. Drop the whole
+            {#if ready && !previews}
+                <p>
+                    Only the database was dropped here, so no picture can be shown. Drop the whole
                     library to see them.
-                {/if}
-            </GuideNote>
-        {/if}
+                </p>
+            {/if}
+        </div>
     </GuideStep>
 
     <GuideStep {...step('photos-row')} kicker="ZASSET">
@@ -385,7 +359,12 @@
                 </div>
                 <div class="row-info">
                     {#if ownRow && storedRow}
-                        <strong>{formatMoment(storedRow.timestamp)}</strong>
+                        <time
+                            class="guide-value moment"
+                            datetime={storedRow.timestamp.replace(' ', 'T')}
+                        >
+                            {formatMoment(storedRow.timestamp)}
+                        </time>
                         <span>
                             {rowIsTop
                                 ? 'The highest overall score in your library'
@@ -444,52 +423,13 @@
         </GuideFigure>
 
         {#if ready && opened && opened.counted > 0 && opened.top.length > 0}
-            <GuideNote label="In your library">
-                <strong>{percent(opened.never / opened.counted)}</strong> of your pictures have a
-                view count of 0. The highest count is
-                <strong>{opened.top[0].views.toLocaleString()}</strong>.
-            </GuideNote>
-        {/if}
-    </GuideStep>
-
-    <GuideStep {...step('photos-bursts')} kicker="ZAVALANCHEUUID">
-        <div class="guide-prose">
-            <p>
-                A burst is a series of pictures taken within a second or two. The library shows only
-                one of them. The other frames are still in the database, tied to the one shown by a
-                shared value in the column <code>ZAVALANCHEUUID</code>.
-            </p>
-        </div>
-
-        <GuideFigure
-            caption="One column per burst, in the order they were taken. The dark square at the bottom is the frame the library shows; above it are the other frames of the burst."
-            ready={ready && bursts.length > 0}
-            placeholder={ready ? 'There are no bursts in this library.' : placeholder}
-            placeholderHeight={240}
-        >
-            <BurstSkyline {bursts} />
-        </GuideFigure>
-
-        {#if ready && bursts.length > 0}
-            <div class="guide-tiles" aria-label="Bursts in your library">
-                <div class="guide-tile">
-                    <span class="guide-tile-value">{bursts.length.toLocaleString()}</span>
-                    <span class="guide-tile-label">bursts</span>
-                </div>
-                <div class="guide-tile">
-                    <span class="guide-tile-value">{framesTaken.toLocaleString()}</span>
-                    <span class="guide-tile-label">frames taken</span>
-                </div>
-                <div class="guide-tile">
-                    <span class="guide-tile-value">
-                        {(framesTaken - bursts.length).toLocaleString()}
-                    </span>
-                    <span class="guide-tile-label">frames not shown in the library</span>
-                </div>
-                <div class="guide-tile">
-                    <span class="guide-tile-value">{longestBurst.toLocaleString()}</span>
-                    <span class="guide-tile-label">frames in the longest burst</span>
-                </div>
+            {@const never = opened.never / opened.counted}
+            {@const highest = opened.top[0].views}
+            <div class="guide-prose">
+                <p>
+                    {@render datum(never, percent(never))} of your pictures have a view count of 0, and
+                    the highest count is {@render datum(highest, highest.toLocaleString())}.
+                </p>
             </div>
         {/if}
     </GuideStep>
@@ -501,20 +441,15 @@
                 called <code>ZDETECTEDFACE</code>, with its position in the picture. The app then
                 groups faces that look alike as one person, even if you never named that person.
             </p>
-        </div>
-
-        {#if ready && faceSummary}
-            <GuideNote label="In your library">
-                The app found <strong>{plural(faceSummary.faces, 'face', 'faces')}</strong> in
-                <strong>{plural(faceSummary.pictures, 'picture', 'pictures')}</strong>. It grouped
-                them into <strong>{plural(faceSummary.people, 'person', 'people')}</strong>, of whom
-                <strong>{faceSummary.seenOnce.toLocaleString()}</strong>
-                appear in only one picture. <strong>{faceSummary.named.toLocaleString()}</strong> of them
-                have a name.
-            </GuideNote>
-        {/if}
-
-        <div class="guide-prose">
+            {#if ready && faceSummary}
+                <p>
+                    The app found {@render count(faceSummary.faces, 'face', 'faces')} in
+                    {@render count(faceSummary.pictures, 'picture', 'pictures')} and grouped them into
+                    {@render count(faceSummary.people, 'person', 'people')},
+                    {@render datum(faceSummary.named, faceSummary.named.toLocaleString())} of them with
+                    a name.
+                </p>
+            {/if}
             <p>
                 For most faces, the app also stores guesses about the person: an age group, a
                 gender, a smile, glasses, a beard, a skin tone. None of these guesses appears in the
@@ -533,30 +468,6 @@
             {/if}
         </GuideFigure>
 
-        <div class="guide-prose">
-            <p>
-                Apple does not say what the codes mean. The words next to some of them come from
-                people who studied the database; the other codes stay numbers. These are the app's
-                guesses, made face by face, and the same person can get different guesses from one
-                picture to the next.
-            </p>
-            <p>
-                The chart below counts the guesses across every face in your library. Each bar is
-                one kind of guess, split by the codes the app gave.
-            </p>
-        </div>
-
-        <GuideFigure
-            caption="Every guess the app made about the faces in your library, counted by code."
-            ready={ready && censusList.length > 0}
-            placeholder={ready
-                ? 'The app made no guesses about faces in this library.'
-                : placeholder}
-            placeholderHeight={360}
-        >
-            <GuessCensus rows={censusList} />
-        </GuideFigure>
-
         {#if ready && facesPage}
             <div class="guide-links">
                 <a class="guide-link" href={resolve(facesPage.href)}>
@@ -571,13 +482,12 @@
             <p>
                 The app gives every picture an overall score from 0 to 1, stored as
                 <code>ZOVERALLAESTHETICSCORE</code>. The name means "overall aesthetic score": how
-                good the picture looks, as the app judges it. Apple does not say how the score is
-                computed, and the app never shows it.
+                good the picture looks, as the app judges it. The app never shows this score.
             </p>
         </div>
 
         <GuideFigure
-            caption="Top: how many pictures got each score. Bottom: pictures taken at even steps from the lowest score to the highest. Click one to see it larger."
+            caption="Top: how many pictures got each score. Bottom: pictures at even steps from the lowest score to the highest. Point at a picture to mark its score on the chart, click it to see it larger."
             ready={ready && spread !== null && spread.scored > 0}
             placeholder={ready ? 'No picture in this library has this score.' : placeholder}
             placeholderHeight={330}
@@ -588,10 +498,12 @@
         </GuideFigure>
 
         {#if ready && spread && spread.scored > 0 && spread.median !== null}
-            <GuideNote label="In your library">
-                <strong>{plural(spread.scored, 'picture has', 'pictures have')}</strong> this score.
-                Half of them score below <strong>{formatScore(spread.median)}</strong>.
-            </GuideNote>
+            <div class="guide-prose">
+                <p>
+                    {@render count(spread.scored, 'picture has', 'pictures have')} this score, and half
+                    of them are below {@render datum(spread.median, formatScore(spread.median))}.
+                </p>
+            </div>
         {/if}
     </GuideStep>
 
@@ -658,6 +570,10 @@
     .row-info strong {
         font-size: var(--text-body);
         color: hsl(var(--foreground));
+    }
+
+    .row-info .moment {
+        font-size: var(--text-body);
     }
 
     .invented {

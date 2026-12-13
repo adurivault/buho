@@ -1,6 +1,5 @@
 import type {
     FaceCard,
-    GuessCount,
     ScoredPhoto,
     StoredPhotoRow,
 } from '#lib/data/queries/photosGuideQueries.ts';
@@ -14,10 +13,9 @@ import {
 import type { JsonTone, RecordLine } from './jsonListing';
 
 /**
- * What the photos guide prints and draws, worked out from rows: one picture
- * and one face put back into the library's columns, each value marked as
- * shown in the Photos app or hidden from it, and the counts of the app's
- * guesses about faces.
+ * What the photos guide prints, worked out from rows: one picture and one
+ * face put back into the library's columns, each value marked as shown in
+ * the Photos app or hidden from it.
  *
  * Nothing here reads the page or the database, so every rule is tested on
  * invented rows.
@@ -284,75 +282,6 @@ export function faceListing(face: FaceCard): RecordLine[] {
         });
     }
     return lines;
-}
-
-/** The guesses the census shows, in this order. */
-export const CENSUS_ATTRIBUTES: FaceAttributeId[] = [
-    'age',
-    'gender',
-    'smile',
-    'eyes',
-    'glasses',
-    'facial_hair',
-    'headgear',
-    'face_mask',
-    'expression',
-    'hair_color',
-    'skin_tone',
-    'ethnicity',
-];
-
-export interface CensusSegment {
-    code: number;
-    /** The code's word, or "Code 3". */
-    word: string;
-    faces: number;
-    share: number;
-}
-
-export interface CensusRow {
-    attribute: FaceAttributeId;
-    label: string;
-    /** Faces that got a guess for it. */
-    faces: number;
-    /** By code, in code order. */
-    segments: CensusSegment[];
-}
-
-/** The counts of each guess, one row per attribute, in the census's order. */
-export function censusRows(counts: GuessCount[]): CensusRow[] {
-    const rows: CensusRow[] = [];
-    for (const attribute of CENSUS_ATTRIBUTES) {
-        const own = counts
-            .filter((count) => count.attribute === attribute && count.faces > 0)
-            .sort((a, b) => a.code - b.code);
-        const faces = own.reduce((sum, count) => sum + count.faces, 0);
-        if (faces === 0) continue;
-        const words = own.map((count) => codeLabel(attribute, count.code));
-        rows.push({
-            attribute,
-            label: ATTRIBUTE_LABELS[attribute],
-            faces,
-            segments: own.map((count, i) => {
-                const word = words[i];
-                // Two codes can share a word (two codes are both read as a baby or
-                // toddler): the code then tells them apart.
-                const shared = word !== null && words.filter((other) => other === word).length > 1;
-                return {
-                    code: count.code,
-                    word:
-                        word === null
-                            ? `Code ${count.code}`
-                            : shared
-                              ? `${word} (${count.code})`
-                              : word,
-                    faces: count.faces,
-                    share: count.faces / faces,
-                };
-            }),
-        });
-    }
-    return rows;
 }
 
 /**

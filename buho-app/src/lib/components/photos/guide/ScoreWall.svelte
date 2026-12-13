@@ -189,7 +189,7 @@
             at={peek}
             {width}
             title={formatDay(peeked.date)}
-            lines={[`Place among these ${sample.length.toLocaleString()} photos, highest first:`]}
+            lines={['Each score, then its place among these photos, highest first']}
             rows={peekRows}
             onClose={() => (peek = null)}
         />

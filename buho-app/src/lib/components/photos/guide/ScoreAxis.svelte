@@ -7,8 +7,9 @@
     /**
      * The overall score of every picture, from 0 to 1: how many pictures got
      * each score, and under it a row of pictures taken at even steps of the
-     * ranking, from the lowest score to the highest, each tied to its place
-     * on the scale. Click one to see it larger.
+     * ranking, from the lowest score to the highest. Pointing at a picture
+     * marks its score on the chart; pointing at a bar says how many pictures
+     * it holds. Click a picture to see it larger.
      */
     interface Props {
         spread: ScoreSpread;
@@ -17,24 +18,45 @@
 
     let { spread, ladder }: Props = $props();
 
-    const BARS = 120;
+    const BARS = 150;
+    /** Room over the tallest bar for the labels of the median and of a picture's score. */
+    const HEADROOM = 20;
     const AXIS = 22;
-    const TIES = 46;
-    const HEIGHT = BARS + AXIS + TIES;
+    const HEIGHT = BARS + AXIS;
 
     let width = $state(0);
     let frame = $state<HTMLElement | null>(null);
     let hovered = $state<string | null>(null);
+    let pointed = $state<number | null>(null);
     let peek = $state<PeekAt | null>(null);
 
+    const bins = $derived(spread.counts.length);
     const most = $derived(Math.max(1, ...spread.counts));
-    const step = $derived(spread.counts.length > 0 ? width / spread.counts.length : 0);
+    const step = $derived(bins > 0 ? width / bins : 0);
     const xOf = (score: number) => Math.max(0, Math.min(1, score)) * width;
-    const thumbX = (index: number) => ((index + 0.5) * width) / Math.max(1, ladder.length);
+    const heightOf = (count: number) => (count / most) * (BARS - HEADROOM);
+    /** The bar a score falls in, as the query counts them. */
+    const binOf = (score: number) => Math.min(bins - 1, Math.max(0, Math.floor(score * bins)));
+
+    const marked = $derived(
+        hovered ? (ladder.find((photo) => photo.uuid === hovered) ?? null) : null
+    );
+    const lit = $derived(marked ? binOf(marked.score) : pointed);
+    /** The median's label gives way to a picture's score marked close to it. */
+    const medianLabelled = $derived(
+        spread.median !== null && (!marked || Math.abs(xOf(marked.score) - xOf(spread.median)) > 80)
+    );
 
     const TICKS = [0, 0.25, 0.5, 0.75, 1];
 
     const peeked = $derived(peek ? ladder.find((photo) => photo.uuid === peek!.uuid) : null);
+    const rankOf = (photo: LadderPhoto) =>
+        Math.round((1 - photo.below) * Math.max(0, spread.scored - 1)) + 1;
+
+    function point(event: PointerEvent) {
+        const index = Math.floor(event.offsetX / Math.max(step, 1e-9));
+        pointed = index >= 0 && index < bins && spread.counts[index] > 0 ? index : null;
+    }
 
     const formatDay = (date: string) =>
         new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined, {
@@ -51,20 +73,24 @@
     {#if width > 0}
         <svg
             class="chart-svg"
+            class:focused={lit !== null}
             {width}
             height={HEIGHT}
             viewBox="0 0 {width} {HEIGHT}"
             role="img"
             aria-label="Pictures by overall score, from 0 to 1"
+            onpointermove={point}
+            onpointerleave={() => (pointed = null)}
         >
             {#each spread.counts as count, index (index)}
                 {#if count > 0}
                     <rect
                         class="bar"
+                        class:lit={lit === index}
                         x={index * step + 1}
-                        y={BARS - (count / most) * (BARS - 4)}
+                        y={BARS - heightOf(count)}
                         width={Math.max(1, step - 2)}
-                        height={(count / most) * (BARS - 4)}
+                        height={heightOf(count)}
                         rx={step > 8 ? 2 : 0}
                     />
                 {/if}
@@ -77,7 +103,22 @@
                     y1={0}
                     y2={BARS}
                 />
-                <text class="median-label" x={xOf(spread.median) + 5} y={10}>half below</text>
+                {#if medianLabelled}
+                    <text class="median-label" x={xOf(spread.median) + 5} y={11}>half below</text>
+                {/if}
+            {/if}
+            {#if marked}
+                {@const x = xOf(marked.score)}
+                {@const end = x > width - 60}
+                <line class="mark" x1={x} x2={x} y1={2} y2={BARS} />
+                <text
+                    class="mark-label"
+                    x={end ? x - 5 : x + 5}
+                    y={11}
+                    text-anchor={end ? 'end' : 'start'}
+                >
+                    {formatScore(marked.score)}
+                </text>
             {/if}
             <line class="baseline" x1={0} x2={width} y1={BARS + 0.5} y2={BARS + 0.5} />
             {#each TICKS as tick (tick)}
@@ -90,16 +131,20 @@
                     {tick.toLocaleString()}
                 </text>
             {/each}
-            {#each ladder as photo, index (photo.uuid)}
-                <path
-                    class="tie"
-                    class:on={hovered === photo.uuid}
-                    d="M {xOf(photo.score)} {BARS} C {xOf(photo.score)} {BARS +
-                        AXIS +
-                        TIES * 0.5}, {thumbX(index)} {BARS + AXIS}, {thumbX(index)} {HEIGHT}"
-                />
-            {/each}
         </svg>
+        {#if pointed !== null && !marked}
+            {@const count = spread.counts[pointed]}
+            <div
+                class="chart-tooltip"
+                style:left="{Math.max(0, Math.min(width - 180, (pointed + 0.5) * step - 90))}px"
+                style:top="{Math.max(0, BARS - heightOf(count) - 52)}px"
+            >
+                <strong>{count.toLocaleString()} {count === 1 ? 'picture' : 'pictures'}</strong>
+                <span>
+                    scored {formatScore(pointed / bins)} to {formatScore((pointed + 1) / bins)}
+                </span>
+            </div>
+        {/if}
         <ol class="ladder" style:grid-template-columns="repeat({ladder.length}, minmax(0, 1fr))">
             {#each ladder as photo (photo.uuid)}
                 <li>
@@ -109,6 +154,8 @@
                         aria-label="Score {formatScore(photo.score)}, {formatDay(photo.date)}"
                         onpointerenter={() => (hovered = photo.uuid)}
                         onpointerleave={() => (hovered = null)}
+                        onfocus={() => (hovered = photo.uuid)}
+                        onblur={() => (hovered = null)}
                         onclick={(event) => {
                             if (frame) peek = peekAt(photo.uuid, event.currentTarget, frame);
                         }}
@@ -128,12 +175,13 @@
                 at={peek}
                 {width}
                 title={formatDay(peeked.date)}
-                lines={[
-                    `Overall score: ${formatScore(peeked.score)}`,
-                    peeked.below >= 0.5
-                        ? `Higher than ${percent(peeked.below)} of your scored pictures`
-                        : `Lower than ${percent(1 - peeked.below)} of your scored pictures`,
-                    `${ordinal(Math.round((1 - peeked.below) * Math.max(0, spread.scored - 1)) + 1)} of ${spread.scored.toLocaleString()}`,
+                rows={[
+                    { label: 'Overall score', value: formatScore(peeked.score) },
+                    { label: 'Pictures scored lower', value: percent(peeked.below) },
+                    {
+                        label: 'Rank',
+                        value: `${ordinal(rankOf(peeked))} of ${spread.scored.toLocaleString()}`,
+                    },
                 ]}
                 onClose={() => (peek = null)}
             />
@@ -149,6 +197,18 @@
 
     .bar {
         fill: var(--module-fill);
+        transition:
+            fill 0.12s,
+            opacity 0.12s;
+    }
+
+    /* One bar lit, by a picture or the pointer: the others step back, in either theme. */
+    .focused .bar:not(.lit) {
+        opacity: 0.4;
+    }
+
+    .bar.lit {
+        fill: var(--module-peak);
     }
 
     .median {
@@ -161,26 +221,28 @@
         fill: var(--chart-muted);
     }
 
+    .mark {
+        stroke: var(--module-peak);
+        stroke-width: 2;
+    }
+
+    .mark-label {
+        font-weight: 600;
+        fill: var(--module-peak);
+    }
+
     .baseline {
         stroke: var(--chart-axis);
     }
 
-    .tie {
-        fill: none;
-        stroke: var(--chart-axis);
-        stroke-width: 1;
-        transition: stroke 0.12s;
-    }
-
-    .tie.on {
-        stroke: var(--module-peak);
-        stroke-width: 2;
+    .chart-tooltip {
+        width: 180px;
     }
 
     .ladder {
         display: grid;
         gap: 6px;
-        margin: 0;
+        margin: 0.9rem 0 0;
         padding: 0;
         list-style: none;
     }
