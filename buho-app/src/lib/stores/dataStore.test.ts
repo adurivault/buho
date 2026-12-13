@@ -192,6 +192,21 @@ describe('dataStore', () => {
         expect(dataStore.lastModule).toBe('positions');
     });
 
+    it('knows whether a reload would lose the visitor anything', () => {
+        expect(dataStore.holdsOwnData).toBe(false);
+
+        // The sample comes back with one click; it is nothing to protect.
+        dataStore.loadDemoData('listening');
+        expect(dataStore.holdsOwnData).toBe(false);
+
+        dataStore.loadUserData('positions');
+        expect(dataStore.holdsOwnData).toBe(true);
+
+        dataStore.reset();
+        dataStore.setLoading({ status: 'reading', message: 'Reading files...', progress: 0.1 });
+        expect(dataStore.holdsOwnData).toBe(true);
+    });
+
     it('should reset state', () => {
         dataStore.loadDemoData();
         expect(dataStore.isDemo).toBe(true);

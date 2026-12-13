@@ -17,6 +17,7 @@ const drop = vi.hoisted(() => ({
         photoFaces: [] as unknown[],
         unrecognisedFiles: 0,
         failedParsers: [] as string[],
+        parserErrors: new Map<string, unknown>(),
     },
 }));
 
@@ -78,6 +79,7 @@ beforeEach(() => {
         photoFaces: [],
         unrecognisedFiles: 0,
         failedParsers: [],
+        parserErrors: new Map(),
     };
 });
 

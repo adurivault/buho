@@ -1,6 +1,7 @@
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit, type Config } from '@sveltejs/kit/vite';
 import tailwindcss from '@tailwindcss/vite';
+import { execSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vitest/config';
@@ -111,6 +112,35 @@ export const csp: NonNullable<Config['csp']> = {
     },
 };
 
+/**
+ * The build's name: the commit it was built from.
+ *
+ * SvelteKit names every build (`$app/env`'s `version`, `_app/version.json`, the
+ * service worker's cache) and defaults to a timestamp, which says nothing about
+ * what code it was. Named by its commit, the same id tags every analytics event
+ * and the source maps CI keeps for that deploy, so a crash reported from the
+ * field leads back to a line of source (`npm run symbolicate`).
+ *
+ * Twelve characters, like the short form `git` itself would print on a repo
+ * this size. A local build gets a timestamp on top: it may hold uncommitted
+ * changes, and each one still has to replace the last in a service worker.
+ */
+function buildName(): string {
+    const ci = process.env.GITHUB_SHA;
+    if (ci) return ci.slice(0, 12);
+    const stamp = Date.now().toString(36);
+    try {
+        const sha = execSync('git rev-parse --short=12 HEAD', {
+            stdio: ['ignore', 'pipe', 'ignore'],
+        })
+            .toString()
+            .trim();
+        return `${sha}-${stamp}`;
+    } catch {
+        return `local-${stamp}`;
+    }
+}
+
 export default defineConfig({
     plugins: [
         sveltekit({
@@ -129,11 +159,17 @@ export default defineConfig({
                 fallback: '404.html',
             }),
             csp,
+            version: { name: buildName() },
         }),
         tailwindcss(),
     ],
     server: { hmr: process.env.NO_HMR ? false : undefined },
     build: {
+        // Written beside every chunk but never referenced from it, so no browser
+        // fetches them. CI moves them out of the deploy and keeps them with the
+        // run (scripts/extract-sourcemaps.mjs): they are what turns a crash
+        // position reported from the field back into a line of our source.
+        sourcemap: 'hidden',
         // Vite inlines any asset under 4 KB as a data: URL, which caught one
         // small font subset; `font-src 'self'` (the `csp` above) refuses those.
         // Fonts always ship as files, everything else keeps the default.

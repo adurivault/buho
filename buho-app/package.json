@@ -21,7 +21,8 @@
         "test:watch": "vitest",
         "predev": "node scripts/fetch-duckdb-extensions.mjs",
         "prebuild": "node scripts/fetch-duckdb-extensions.mjs",
-        "shots": "npm run build && node scripts/shots.mjs"
+        "shots": "npm run build && node scripts/shots.mjs",
+        "symbolicate": "node scripts/symbolicate.mjs"
     },
     "devDependencies": {
         "@eslint/js": "^10.0.1",

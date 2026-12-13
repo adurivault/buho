@@ -99,7 +99,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
                 id: 'tracking',
                 question: 'Do you track anything?',
                 answer: [
-                    'A little. I use <a href="https://umami.is">Umami</a>, a privacy-friendly analytics tool that doesn\'t use cookies. It tells me how many people come by, which pages they visit, whether they load a file and from which service, and which features they use. It never sees what\'s in your file, or who you are.',
+                    "A little. I use <a href=\"https://umami.is\">Umami</a>, a privacy-friendly analytics tool that doesn't use cookies. It tells me how many people come by, which pages they visit, whether they load a file and from which service, which features they use, and where Buho's own code breaks when it crashes. It never sees what's in your file, or who you are.",
                 ],
             },
             {
