@@ -4,13 +4,13 @@ import { codeText } from './faces';
 
 /**
  * What the map of resemblance can be coloured by: who the face is, one of
- * Photos' guesses about it, which way the head is turned, or when it was
- * taken. Each says, for a face, its colour — or null for the neutral grey of
- * faces the colouring says nothing about — and what each colour means.
+ * Photos' guesses about it, which way the head is turned, when it was taken
+ * or with what. Each says, for a face, its colour — or null for the neutral
+ * grey of faces the colouring says nothing about — and what each colour means.
  */
 
 export type MapColouring =
-    'person' | 'gender' | 'age' | 'smile' | 'glasses' | 'facial_hair' | 'turn' | 'year';
+    'person' | 'gender' | 'age' | 'smile' | 'glasses' | 'facial_hair' | 'turn' | 'date' | 'camera';
 
 export const COLOURINGS: { id: MapColouring; label: string }[] = [
     { id: 'person', label: 'Person' },
@@ -20,7 +20,8 @@ export const COLOURINGS: { id: MapColouring; label: string }[] = [
     { id: 'glasses', label: 'Glasses' },
     { id: 'facial_hair', label: 'Facial hair' },
     { id: 'turn', label: 'Head turn' },
-    { id: 'year', label: 'Year' },
+    { id: 'date', label: 'Date' },
+    { id: 'camera', label: 'Camera' },
 ];
 
 /** The colours a colouring is drawn in, from the app's palette, for the current theme. */
@@ -34,19 +35,26 @@ export interface Palette {
     /** A mix of two colours, 0 the first, 1 the second. */
     mix: (from: string, to: string, t: number) => string;
     neutral: string;
+    /** For the person picked when they are not among the people in colour. */
+    highlight: string;
 }
 
 export interface Colouring {
     colourOf: (face: PrintedFace) => string | null;
     legend: { label: string; colour: string }[];
+    /** For a colouring along a ramp: its colours, and where its ticks fall, 0 to 1. */
+    scale?: { colours: string[]; ticks: { label: string; at: number }[] };
     /** Whether the values are Photos' guesses, to say so. */
     guessed: boolean;
 }
 
 /** People shown in colour on the map: the ones met most. */
 export const MAP_PEOPLE = 12;
+/** Cameras shown in colour: the ones that took most faces. */
+export const MAP_CAMERAS = 8;
 
 const firstName = (name: string | null) => name?.split(/\s+/)[0] ?? 'Not named';
+const time = (taken: string) => new Date(`${taken.replace(' ', 'T')}Z`).getTime();
 
 /**
  * Where two codes share a word ("Baby or toddler" is age 1 and 2), each says
@@ -91,10 +99,22 @@ function byCode(
     return { colourOf, legend: distinct(legend), guessed: true };
 }
 
+/** The most frequent values, most frequent first, ties by name. */
+function mostFrequent(values: (string | null)[], count: number): string[] {
+    const tally = new Map<string, number>();
+    for (const value of values) if (value) tally.set(value, (tally.get(value) ?? 0) + 1);
+    return [...tally]
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+        .slice(0, count)
+        .map(([value]) => value);
+}
+
 export function mapColouring(
     mode: MapColouring,
     faces: PrintedFace[],
-    palette: Palette
+    palette: Palette,
+    /** The person picked, given a colour even when not among those met most. */
+    selected: string | null = null
 ): Colouring {
     switch (mode) {
         case 'person': {
@@ -108,16 +128,21 @@ export function mapColouring(
             const top = [...counts]
                 .sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0]))
                 .slice(0, MAP_PEOPLE);
-            const slot = new Map(top.map(([key], i) => [key, i]));
+            const colours = new Map(top.map(([key], i) => [key, palette.wide(i)]));
+            const legend = top.map(([, { name }], i) => ({
+                label: firstName(name),
+                colour: palette.wide(i),
+            }));
+            if (selected && !colours.has(selected) && counts.has(selected)) {
+                colours.set(selected, palette.highlight);
+                legend.push({
+                    label: firstName(counts.get(selected)!.name),
+                    colour: palette.highlight,
+                });
+            }
             return {
-                colourOf: (face) =>
-                    face.personKey && slot.has(face.personKey)
-                        ? palette.wide(slot.get(face.personKey)!)
-                        : null,
-                legend: top.map(([, { name }], i) => ({
-                    label: firstName(name),
-                    colour: palette.wide(i),
-                })),
+                colourOf: (face) => (face.personKey ? (colours.get(face.personKey) ?? null) : null),
+                legend,
                 guessed: false,
             };
         }
@@ -164,20 +189,49 @@ export function mapColouring(
                 guessed: false,
             };
         }
-        case 'year': {
-            const years = faces.map((f) => Number(f.taken.slice(0, 4))).filter(Number.isFinite);
-            const first = Math.min(...years);
-            const last = Math.max(...years);
-            const at = (year: number) =>
-                palette.ramp(last > first ? (year - first) / (last - first) : 1);
+        case 'date': {
+            // The moment each photo was taken along the ramp, not just its year.
+            const times = faces.map((f) => time(f.taken)).filter(Number.isFinite);
+            if (!times.length) return { colourOf: () => null, legend: [], guessed: false };
+            const first = Math.min(...times);
+            const last = Math.max(...times);
+            const share = (t: number) => (last > first ? (t - first) / (last - first) : 1);
+            const firstYear = new Date(first).getUTCFullYear();
+            const lastYear = new Date(last).getUTCFullYear();
+            const step = Math.max(1, Math.ceil((lastYear - firstYear + 1) / 6));
+            const ticks: { label: string; at: number }[] = [];
+            for (let year = firstYear + 1; year <= lastYear; year += step) {
+                ticks.push({ label: String(year), at: share(Date.UTC(year, 0, 1)) });
+            }
             return {
-                colourOf: (face) => at(Number(face.taken.slice(0, 4))),
-                legend: years.length
-                    ? [
-                          { label: String(first), colour: at(first) },
-                          { label: String(last), colour: at(last) },
-                      ]
-                    : [],
+                colourOf: (face) => {
+                    const t = time(face.taken);
+                    return Number.isFinite(t) ? palette.ramp(share(t)) : null;
+                },
+                legend: [],
+                scale: { colours: [0, 0.25, 0.5, 0.75, 1].map(palette.ramp), ticks },
+                guessed: false,
+            };
+        }
+        case 'camera': {
+            const top = mostFrequent(
+                faces.map((f) => f.camera),
+                MAP_CAMERAS
+            );
+            const slot = new Map(top.map((camera, i) => [camera, i]));
+            const legend = top.map((camera, i) => ({
+                label: camera,
+                colour: palette.categorical(i),
+            }));
+            if (faces.some((f) => !f.camera || !slot.has(f.camera))) {
+                legend.push({ label: 'Other or unknown', colour: palette.neutral });
+            }
+            return {
+                colourOf: (face) =>
+                    face.camera && slot.has(face.camera)
+                        ? palette.categorical(slot.get(face.camera)!)
+                        : null,
+                legend,
                 guessed: false,
             };
         }

@@ -885,6 +885,8 @@ export interface PrintedFace {
     size: number;
     roll: number | null;
     yaw: number | null;
+    /** The device that took the photo, from its EXIF. */
+    camera: string | null;
     /** Photos' guesses the map can be coloured by. */
     attributes: Partial<Record<FaceAttributeId, number>>;
     print: Float32Array;
@@ -926,6 +928,7 @@ export async function getPrintedFaces(): Promise<PrintedFace[]> {
         size: SqlNumber;
         roll: SqlNumber;
         yaw: SqlNumber;
+        camera: SqlText;
         print: unknown;
         [attribute: string]: unknown;
     }>(
@@ -936,6 +939,7 @@ export async function getPrintedFaces(): Promise<PrintedFace[]> {
          SELECT f.uuid, f.asset, CAST(p.timestamp AS VARCHAR) AS taken,
                 f.person_key AS personKey, f.person, COALESCE(c.n, 1) AS personFaces,
                 f.center_x AS centerX, f.center_y AS centerY, f.size, f.roll, f.yaw,
+                NULLIF(TRIM(p.camera_model), '') AS camera,
                 ${PRINTED_ATTRIBUTES.map((id, i) => `f.${attributeColumn(id)} AS a${i}`).join(', ')},
                 f.print
          FROM photo_faces f
@@ -965,6 +969,7 @@ export async function getPrintedFaces(): Promise<PrintedFace[]> {
                 size: Number(row.size),
                 roll: num(row.roll),
                 yaw: num(row.yaw),
+                camera: row.camera ?? null,
                 attributes,
                 print,
             },

@@ -537,6 +537,7 @@ describe('the faces page’s reads', () => {
         expect(printed[0].print).toHaveLength(128);
         expect(printed[0].attributes).toEqual({});
         expect(printed[0].yaw).toBeNull();
+        expect(printed[0].camera).toBeNull();
         expect(printed[0].print[0]).toBeCloseTo(0.6, 5);
         expect(printed[0].print[1]).toBeCloseTo(0.8, 5);
     });

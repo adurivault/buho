@@ -9,6 +9,7 @@ const palette: Palette = {
     ramp: (t) => `ramp${t.toFixed(2)}`,
     mix: (from, to, t) => `${from}>${to}@${t.toFixed(2)}`,
     neutral: 'grey',
+    highlight: 'picked',
 };
 
 function face(uuid: string, extra: Partial<PrintedFace> = {}): PrintedFace {
@@ -24,6 +25,7 @@ function face(uuid: string, extra: Partial<PrintedFace> = {}): PrintedFace {
         size: 0.2,
         roll: null,
         yaw: null,
+        camera: null,
         attributes: {},
         print: new Float32Array(128),
         ...extra,
@@ -98,13 +100,48 @@ describe('colouring the map', () => {
         expect(turn.colourOf(face('n'))).toBeNull();
     });
 
-    it('runs the years along the ramp, first to last', () => {
+    it('runs the dates along the ramp, first to last, with a tick each year or so', () => {
         const faces = [
             face('a', { taken: '2014-01-01 00:00:00' }),
+            face('m', { taken: '2019-01-01 00:00:00' }),
             face('b', { taken: '2024-01-01 00:00:00' }),
         ];
-        const year = mapColouring('year', faces, palette);
-        expect(faces.map(year.colourOf)).toEqual(['ramp0.00', 'ramp1.00']);
-        expect(year.legend.map((l) => l.label)).toEqual(['2014', '2024']);
+        const date = mapColouring('date', faces, palette);
+        expect(faces.map(date.colourOf)).toEqual(['ramp0.00', 'ramp0.50', 'ramp1.00']);
+        expect(date.legend).toEqual([]);
+        expect(date.scale!.colours).toHaveLength(5);
+        const ticks = date.scale!.ticks;
+        expect(ticks[0]).toEqual({ label: '2015', at: expect.closeTo(0.1, 2) });
+        expect(ticks.length).toBeLessThanOrEqual(6);
+        expect(ticks.every((t) => t.at >= 0 && t.at <= 1)).toBe(true);
+    });
+
+    it('gives the cameras that took most faces a hue each, the rest grey', () => {
+        const faces = [
+            face('a', { camera: 'iPhone 99' }),
+            face('b', { camera: 'iPhone 99' }),
+            face('c', { camera: 'Pocket Cam' }),
+            face('d'),
+        ];
+        const camera = mapColouring('camera', faces, palette);
+        expect(faces.map(camera.colourOf)).toEqual(['hue0', 'hue0', 'hue1', null]);
+        expect(camera.legend.map((l) => l.label)).toEqual([
+            'iPhone 99',
+            'Pocket Cam',
+            'Other or unknown',
+        ]);
+    });
+
+    it('gives the person picked a colour even when not among those met most', () => {
+        const many = Array.from({ length: 30 }, (_, i) =>
+            face(`F${i}`, { personKey: `P-${i % 15}`, person: `Person ${i % 15}`, personFaces: 9 })
+        );
+        const shy = face('S', { personKey: 'P-SHY', person: 'Shy One', personFaces: 2 });
+        const person = mapColouring('person', [...many, shy], palette, 'P-SHY');
+        expect(person.colourOf(shy)).toBe('picked');
+        expect(person.legend.at(-1)).toEqual({ label: 'Shy', colour: 'picked' });
+        // Other colourings leave the picked group alone: its colours mean what they say.
+        const smile = mapColouring('smile', [shy], palette, 'P-SHY');
+        expect(smile.colourOf(shy)).toBeNull();
     });
 });

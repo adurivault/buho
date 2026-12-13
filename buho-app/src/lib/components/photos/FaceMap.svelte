@@ -12,8 +12,10 @@
      * Every face as a dot, placed near the faces whose faceprints are most
      * alike: Photos' people come out as islands, the faces it met once as a
      * scatter between them. Flat, or in space — then dragging turns it, and
-     * it keeps turning a little after letting go. When the arrangement
-     * changes the dots glide to their new places.
+     * it keeps turning a little after letting go. The wheel (or a pinch)
+     * zooms where the pointer is; dragging a flat map moves it, as does
+     * Shift-dragging a space. When the arrangement changes the dots glide to
+     * their new places.
      */
     interface Props {
         faces: PrintedFace[];
@@ -45,6 +47,7 @@
     const CLICK_PX = 4;
     /** The view a space starts from: turned a little, so it reads as one. */
     const START: View = { yaw: 0.5, pitch: -0.35 };
+    const MAX_ZOOM = 25;
 
     let width = $state(0);
     let height = $state(0);
@@ -54,6 +57,9 @@
     /** The positions drawn, x, y, z: the arrangement, or on the way to it. */
     let shown = $state.raw<Float32Array | null>(null);
     let view = $state<View>({ yaw: 0, pitch: 0 });
+    /** How far in, and how far the map has been moved, in pixels. */
+    let zoom = $state(1);
+    let pan = $state({ x: 0, y: 0 });
 
     const unsubscribe = onCuts(() => (cutsVersion += 1));
     onDestroy(unsubscribe);
@@ -67,6 +73,8 @@
         untrack(() => {
             stopSpin();
             view = space ? { ...START } : { yaw: 0, pitch: 0 };
+            zoom = 1;
+            pan = { x: 0, y: 0 };
         });
     });
 
@@ -124,6 +132,8 @@
         const f = fit;
         const at = shown;
         const turn = view;
+        const k = zoom;
+        const shift = pan;
         const over = hovered;
         const focus = currentIndex;
         if (!target || width <= 0 || height <= 0) return;
@@ -146,11 +156,15 @@
         const grow = new Float32Array(n);
         let near = -Infinity;
         let far = Infinity;
+        // Zoomed out all the way, a stray far out sits on the edge rather than
+        // off the map; zoomed in, what is outside is simply out of sight.
+        const whole = k === 1 && shift.x === 0 && shift.y === 0;
         for (let i = 0; i < n; i++) {
             const p = project(at[i * 3], at[i * 3 + 1], at[i * 3 + 2], turn, f);
-            // A stray far out sits on the edge rather than off the map.
-            screenX[i] = Math.min(width - 3, Math.max(3, p.x));
-            screenY[i] = Math.min(height - 3, Math.max(3, p.y));
+            const x = width / 2 + (p.x - width / 2) * k + shift.x;
+            const y = height / 2 + (p.y - height / 2) * k + shift.y;
+            screenX[i] = whole ? Math.min(width - 3, Math.max(3, x)) : x;
+            screenY[i] = whole ? Math.min(height - 3, Math.max(3, y)) : y;
             screenDepth[i] = p.depth;
             grow[i] = p.grow;
             near = Math.max(near, p.depth);
@@ -167,22 +181,41 @@
             order.sort((a, b) => layer(a) - layer(b));
         }
         const span = near - far || 1;
+        // Dots grow a little as the map is zoomed, less than the map does.
+        const scaleDots = Math.sqrt(k);
         for (const i of order) {
+            const x = screenX[i];
+            const y = screenY[i];
+            if (x < -10 || y < -10 || x > width + 10 || y > height + 10) continue;
             const closeness = space ? (screenDepth[i] - far) / span : 1;
             const fade = space ? 0.3 + 0.7 * closeness : 1;
-            const r = radius * grow[i] * (lifted[i] ? 1.6 : 1);
+            const r = radius * scaleDots * grow[i] * (lifted[i] ? 1.6 : 1);
             context.globalAlpha = (lifted[i] ? 1 : colours[i] ? 0.85 : space ? 0.6 : 0.45) * fade;
-            context.fillStyle = colours[i] ?? (lifted[i] ? peak : neutral);
+            // The group picked keeps the colouring's colours, so they mean
+            // what the legend says; it stands out by its size and its ring.
+            context.fillStyle = colours[i] ?? neutral;
             context.beginPath();
-            context.arc(screenX[i], screenY[i], r, 0, Math.PI * 2);
+            context.arc(x, y, r, 0, Math.PI * 2);
             context.fill();
+            if (lifted[i]) {
+                context.globalAlpha = 0.7 * fade;
+                context.strokeStyle = c.ink;
+                context.lineWidth = 1;
+                context.stroke();
+            }
         }
         context.globalAlpha = 1;
         if (over != null && over < n) {
             context.strokeStyle = c.ink;
             context.lineWidth = 1.5;
             context.beginPath();
-            context.arc(screenX[over], screenY[over], radius * grow[over] * 2.4, 0, Math.PI * 2);
+            context.arc(
+                screenX[over],
+                screenY[over],
+                radius * Math.sqrt(k) * grow[over] * 2.4,
+                0,
+                Math.PI * 2
+            );
             context.stroke();
         }
         if (focus >= 0) {
@@ -249,7 +282,7 @@
 
     // --- Turning the space ------------------------------------------------------
 
-    let drag: { x: number; y: number; moved: number; at: number } | null = null;
+    let drag: { x: number; y: number; moved: number; at: number; panning: boolean } | null = null;
     let spin = { yaw: 0, pitch: 0 };
     let spinning = 0;
 
@@ -268,7 +301,14 @@
 
     function down(event: PointerEvent) {
         stopSpin();
-        drag = { x: event.clientX, y: event.clientY, moved: 0, at: performance.now() };
+        drag = {
+            x: event.clientX,
+            y: event.clientY,
+            moved: 0,
+            at: performance.now(),
+            // A flat map moves under the hand; a space turns, unless Shift is held.
+            panning: dims !== 3 || event.shiftKey,
+        };
         (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
     }
 
@@ -285,22 +325,28 @@
         drag.x = event.clientX;
         drag.y = event.clientY;
         drag.at = now;
-        if (dims !== 3 || drag.moved < CLICK_PX) return;
+        if (drag.moved < CLICK_PX) return;
         hovered = null;
         onHover(null);
+        if (drag.panning) {
+            pan = { x: pan.x + dx, y: pan.y + dy };
+            return;
+        }
         turnBy(dx * TURN, -dy * TURN);
         // Radians per frame, to keep turning at the speed of the hand.
         spin = { yaw: ((dx * TURN) / elapsed) * 16, pitch: ((-dy * TURN) / elapsed) * 16 };
     }
 
     function up(event: PointerEvent) {
-        const turned = !!drag && dims === 3 && drag.moved >= CLICK_PX;
+        const moved = !!drag && drag.moved >= CLICK_PX;
+        const turned = moved && !drag!.panning;
         drag = null;
-        if (!turned) {
+        if (!moved) {
             const i = find(event);
             if (i >= 0) onPick(faces[i]);
             return;
         }
+        if (!turned) return;
         if (still()) return;
         const coast = () => {
             spin = { yaw: spin.yaw * FRICTION, pitch: spin.pitch * FRICTION };
@@ -315,6 +361,47 @@
     }
 
     onDestroy(stopSpin);
+
+    // --- Zooming ---------------------------------------------------------------
+
+    /** Zoom by `factor`, keeping the point at (`x`, `y`) where it is. */
+    function zoomAt(factor: number, x = width / 2, y = height / 2) {
+        const next = Math.max(1, Math.min(MAX_ZOOM, zoom * factor));
+        if (next === zoom) return;
+        const ratio = next / zoom;
+        // Back to a whole view once all the way out.
+        pan =
+            next === 1
+                ? { x: 0, y: 0 }
+                : {
+                      x: x - width / 2 - (x - width / 2 - pan.x) * ratio,
+                      y: y - height / 2 - (y - height / 2 - pan.y) * ratio,
+                  };
+        zoom = next;
+    }
+
+    // Not a passive listener: the wheel zooms the map rather than scrolling anything.
+    $effect(() => {
+        const target = canvas;
+        if (!target) return;
+        target.addEventListener('wheel', wheel, { passive: false });
+        return () => target.removeEventListener('wheel', wheel);
+    });
+
+    function wheel(event: WheelEvent) {
+        event.preventDefault();
+        const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
+        // A pinch on a trackpad comes as a wheel with Ctrl held, in small steps.
+        const speed = event.ctrlKey ? 0.01 : 0.002;
+        zoomAt(Math.exp(-event.deltaY * speed), event.clientX - box.left, event.clientY - box.top);
+    }
+
+    function reset() {
+        stopSpin();
+        zoom = 1;
+        pan = { x: 0, y: 0 };
+        if (dims === 3) view = { ...START };
+    }
 </script>
 
 <div class="map" bind:clientWidth={width} bind:clientHeight={height}>
@@ -333,12 +420,36 @@
             hovered = null;
             onHover(null);
         }}
-        ondblclick={() => {
-            if (dims !== 3) return;
-            stopSpin();
-            view = { ...START };
-        }}
+        ondblclick={reset}
     ></canvas>
+    <div class="zoom" role="group" aria-label="Zoom">
+        <button
+            type="button"
+            aria-label="Zoom in"
+            title="Zoom in (or the wheel, or a pinch)"
+            onclick={() => zoomAt(1.5)}
+        >
+            +
+        </button>
+        <button
+            type="button"
+            aria-label="Zoom out"
+            title="Zoom out"
+            disabled={zoom === 1}
+            onclick={() => zoomAt(1 / 1.5)}
+        >
+            −
+        </button>
+        <button
+            type="button"
+            aria-label="Back to the whole map"
+            title="Back to the whole map (or double-click)"
+            disabled={zoom === 1 && pan.x === 0 && pan.y === 0}
+            onclick={reset}
+        >
+            ⟲
+        </button>
+    </div>
 </div>
 
 <style>
@@ -367,5 +478,44 @@
 
     canvas.pointing {
         cursor: pointer;
+    }
+
+    canvas:not(.turnable) {
+        cursor: grab;
+    }
+
+    canvas:not(.turnable):active {
+        cursor: grabbing;
+    }
+
+    .zoom {
+        position: absolute;
+        right: 0.25rem;
+        bottom: 1.6rem;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+
+    .zoom button {
+        width: 1.6rem;
+        height: 1.6rem;
+        padding: 0;
+        border: 1px solid hsl(var(--border));
+        border-radius: 6px;
+        background: hsl(var(--card) / 0.9);
+        font-size: 0.85rem;
+        line-height: 1;
+        color: hsl(var(--foreground));
+        cursor: pointer;
+    }
+
+    .zoom button:hover:not(:disabled) {
+        border-color: var(--module-peak);
+    }
+
+    .zoom button:disabled {
+        opacity: 0.4;
+        cursor: default;
     }
 </style>

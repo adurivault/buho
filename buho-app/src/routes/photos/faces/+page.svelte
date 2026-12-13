@@ -43,6 +43,7 @@
     } from '#lib/utils/dimensionColors.ts';
     import { COLOURINGS, mapColouring, type MapColouring } from '#lib/photos/mapColours.ts';
     import { toFlat } from '#lib/photos/projection.ts';
+    import { peakColor } from '#lib/visualizations/themeColors.ts';
     import { interpolateLab } from 'd3';
     import ModuleEmptyState from '#lib/components/ModuleEmptyState.svelte';
     import LoadingOverlay from '#lib/components/LoadingOverlay.svelte';
@@ -285,9 +286,10 @@
             ramp: (t: number) => ramp(Math.max(0, Math.min(1, t))),
             mix: (from: string, to: string, t: number) => interpolateLab(from, to)(t),
             neutral: otherColor(),
+            highlight: peakColor('photos'),
         };
     });
-    const colours = $derived(mapColouring(colouring, faceMap.faces, palette));
+    const colours = $derived(mapColouring(colouring, faceMap.faces, palette, selectedKey));
     /**
      * What the map draws: the arrangement picked, flat or in space; until the
      * islands have settled, the principal directions stand in for them.
@@ -561,6 +563,21 @@
                                         {item.label}
                                     </li>
                                 {/each}
+                                {#if colours.scale}
+                                    <li class="scale">
+                                        <span
+                                            class="ramp"
+                                            style:background="linear-gradient(to right, {colours.scale.colours.join(
+                                                ', '
+                                            )})"
+                                        ></span>
+                                        {#each colours.scale.ticks as tick (tick.label)}
+                                            <span class="tick" style:left="{tick.at * 100}%">
+                                                {tick.label}
+                                            </span>
+                                        {/each}
+                                    </li>
+                                {/if}
                             </ul>
                         </div>
                         <FaceLookAlikes {name} {lookAlikes} {stranger} {twins} onPick={pickOnMap} />
@@ -843,6 +860,32 @@
 
     .legend .what {
         color: hsl(var(--muted-foreground));
+    }
+
+    /* A ramp: the colours as a bar, the years above where they fall. */
+    .legend .scale {
+        position: relative;
+        display: block;
+        width: min(22rem, 60%);
+        height: 1.5rem;
+    }
+
+    .legend .ramp {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 0.45rem;
+        border-radius: 999px;
+    }
+
+    .legend .tick {
+        position: absolute;
+        bottom: 0.55rem;
+        transform: translateX(-50%);
+        font-size: 0.62rem;
+        color: hsl(var(--muted-foreground));
+        font-variant-numeric: tabular-nums;
     }
 
     .views.small button {
