@@ -1,9 +1,11 @@
 <script lang="ts" module>
+    import type { CutFace } from '#lib/photos/faceCuts.ts';
+
     /** The face under the pointer, for the card beside it. */
     export interface FieldHover {
-        uuid: string;
-        /** The photo it is in, and when it was taken, for the card. */
-        asset: string;
+        /** The face under the pointer, to draw it in the card. */
+        face: CutFace;
+        /** When its photo was taken. */
         taken: string;
         text: string;
         clientX: number;
@@ -215,8 +217,7 @@
         }
         const p = points[i];
         onHover({
-            uuid: p.face.uuid,
-            asset: p.face.asset,
+            face: p.face,
             taken: p.face.taken,
             text: `${x.label}: ${x.format(p.x)} · ${y.label}: ${y.format(p.y)}`,
             clientX: event.clientX,

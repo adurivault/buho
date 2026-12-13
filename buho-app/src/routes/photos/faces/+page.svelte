@@ -42,6 +42,7 @@
         wideCategoricalColor,
     } from '#lib/utils/dimensionColors.ts';
     import { COLOURINGS, mapColouring, type MapColouring } from '#lib/photos/mapColours.ts';
+    import { toFlat } from '#lib/photos/projection.ts';
     import { interpolateLab } from 'd3';
     import ModuleEmptyState from '#lib/components/ModuleEmptyState.svelte';
     import LoadingOverlay from '#lib/components/LoadingOverlay.svelte';
@@ -89,6 +90,8 @@
     let view = $state<'measures' | 'resemblance'>('resemblance');
     /** The map's arrangement: islands of look-alikes, or the prints' two principal directions. */
     let arrangement = $state<'islands' | 'principal'>('islands');
+    /** Whether the map is a flat map or a space to turn. */
+    let space = $state(false);
     let colouring = $state<MapColouring>('person');
     let rightHeight = $state(0);
 
@@ -285,9 +288,29 @@
         };
     });
     const colours = $derived(mapColouring(colouring, faceMap.faces, palette));
-    const mapPositions = $derived(
-        arrangement === 'principal' ? faceMap.principal : (faceMap.islands ?? faceMap.principal)
-    );
+    /**
+     * What the map draws: the arrangement picked, flat or in space; until the
+     * islands have settled, the principal directions stand in for them.
+     */
+    const mapPositions = $derived.by(() => {
+        const principal = faceMap.principal;
+        const n = faceMap.faces.length;
+        const flat = principal ? toFlat(principal, n) : null;
+        if (arrangement === 'principal') return space ? principal : flat;
+        return space ? (faceMap.islands3 ?? principal) : (faceMap.islands ?? flat);
+    });
+    /** What is still being worked out for the arrangement shown, in words; null once it is there. */
+    const forming = $derived.by(() => {
+        if (arrangement === 'principal') return null;
+        if (space ? faceMap.islands3 : faceMap.islands) return null;
+        if (faceMap.stage === 'neighbours' || faceMap.stage === 'idle') {
+            return `Comparing ${faceMap.faces.length.toLocaleString()} faceprints…`;
+        }
+        const share = `${Math.round(faceMap.progress * 100).toLocaleString()}%`;
+        return faceMap.stage === 'space'
+            ? `Settling the islands in space… ${share}`
+            : `Settling the islands… ${share}`;
+    });
     const lookAlikes = $derived(
         resemblance && selectedKey ? lookAlikesOf(resemblance, selectedKey) : []
     );
@@ -433,10 +456,29 @@
                                 type="button"
                                 class:on={arrangement === 'principal'}
                                 aria-pressed={arrangement === 'principal'}
-                                title="The two directions the faceprints vary most along (PCA): broad trends, not islands"
+                                title="The directions the faceprints vary most along (PCA): broad trends, not islands"
                                 onclick={() => (arrangement = 'principal')}
                             >
                                 PCA
+                            </button>
+                        </div>
+                        <div class="views small" role="group" aria-label="Flat or in space">
+                            <button
+                                type="button"
+                                class:on={!space}
+                                aria-pressed={!space}
+                                onclick={() => (space = false)}
+                            >
+                                Flat
+                            </button>
+                            <button
+                                type="button"
+                                class:on={space}
+                                aria-pressed={space}
+                                title="In space: drag to turn it, double-click to set it back"
+                                onclick={() => (space = true)}
+                            >
+                                3D
                             </button>
                         </div>
                         <div class="chips" role="group" aria-label="Colour the faces by">
@@ -452,7 +494,7 @@
                             {/each}
                         </div>
                         <InfoHint
-                            text="Each dot is a face. In Islands, each sits near the faces whose faceprints — the vectors Photos’ face model keeps for every face, read from the library in this tab — are most alike: Photos’ people come out as islands, and where two touch, two people look alike. PCA lays them along the two directions the prints vary most. The faces of the group shown are the larger dots."
+                            text="Each dot is a face. In Islands, each sits near the faces whose faceprints — the vectors Photos’ face model keeps for every face, read from the library in this tab — are most alike: Photos’ people come out as islands, and where two touch, two people look alike. PCA lays them along the directions the prints vary most. In 3D, drag to turn the space; double-click to set it back. The faces of the group shown are the larger dots."
                         />
                     {:else}
                         <div class="axes" role="group" aria-label="Axes">
@@ -501,18 +543,15 @@
                             <FaceMap
                                 faces={faceMap.faces}
                                 positions={mapPositions}
+                                dims={space ? 3 : 2}
                                 colourOf={colours.colourOf}
                                 {picked}
                                 current={face?.uuid ?? null}
                                 onPick={pickOnMap}
                                 onHover={(h) => (hover = h)}
                             />
-                            {#if arrangement === 'islands' && faceMap.stage !== 'done'}
-                                <span class="forming">
-                                    {faceMap.stage === 'neighbours'
-                                        ? `Comparing ${faceMap.faces.length.toLocaleString()} faceprints…`
-                                        : `Settling the islands… ${Math.round(faceMap.progress * 100).toLocaleString()}%`}
-                                </span>
+                            {#if forming}
+                                <span class="forming">{forming}</span>
                             {/if}
                             <ul class="legend" aria-label="Colours">
                                 {#if colours.guessed}<li class="what">As Photos guessed</li>{/if}
@@ -575,7 +614,7 @@
 
     {#if hover}
         <FaceHoverCard
-            asset={hover.asset}
+            face={hover.face}
             taken={hover.taken}
             text={hover.text}
             clientX={hover.clientX}

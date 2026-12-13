@@ -137,16 +137,22 @@ export function graph(neighbours: Neighbours, n: number): Edge[] {
 }
 
 /**
- * Two numbers for each face, the first two principal directions of the
- * vectors, scaled to ±10: a start that already keeps the broad layout, so the
- * layout only has to settle it.
+ * `components` numbers for each face — two for a flat map, three for a
+ * space — along the vectors' principal directions, each scaled to ±10: a
+ * start that already keeps the broad layout, so the layout only has to
+ * settle it, and an arrangement of its own (PCA).
  */
-export function principal(vectors: Float32Array, n: number, d: number): Float32Array {
-    const out = new Float32Array(n * 2);
+export function principal(
+    vectors: Float32Array,
+    n: number,
+    d: number,
+    components = 2
+): Float32Array {
+    const out = new Float32Array(n * components);
     if (n === 0) return out;
     const next = random(7);
     const directions: Float64Array[] = [];
-    for (let c = 0; c < 2; c++) {
+    for (let c = 0; c < components; c++) {
         let v = Float64Array.from({ length: d }, () => next() - 0.5);
         for (let iteration = 0; iteration < 40; iteration++) {
             // v ← Xᵀ X v, then away from the directions already found.
@@ -170,15 +176,15 @@ export function principal(vectors: Float32Array, n: number, d: number): Float32A
         }
         directions.push(v);
     }
-    for (let c = 0; c < 2; c++) {
+    for (let c = 0; c < components; c++) {
         let max = 1e-9;
         for (let i = 0; i < n; i++) {
             let sum = 0;
             for (let k = 0; k < d; k++) sum += vectors[i * d + k] * directions[c][k];
-            out[i * 2 + c] = sum;
+            out[i * components + c] = sum;
             max = Math.max(max, Math.abs(sum));
         }
-        for (let i = 0; i < n; i++) out[i * 2 + c] *= 10 / max;
+        for (let i = 0; i < n; i++) out[i * components + c] *= 10 / max;
     }
     return out;
 }
@@ -249,46 +255,52 @@ export function layout(
     const next = random(options.seed ?? 1);
     const y = Float32Array.from(start);
     if (n < 2 || !edges.length) return y;
+    // As many coordinates as the start gives: two for a map, three for a space.
+    const dims = Math.round(start.length / n);
+    const delta = new Float64Array(dims);
     const strongest = Math.max(...edges.map((e) => e.weight));
+    const squared = (p: number, q: number) => {
+        let sum = 0;
+        for (let k = 0; k < dims; k++) {
+            delta[k] = y[p * dims + k] - y[q * dims + k];
+            sum += delta[k] * delta[k];
+        }
+        return sum;
+    };
     for (let epoch = 0; epoch < epochs; epoch++) {
         const alpha = Math.pow(1 - epoch / epochs, decay);
         for (const { a, b, weight } of edges) {
             if (next() > weight / strongest) continue;
             // Each edge both ways, as UMAP walks its symmetric graph: a pull
             // from each end, and each end pushed from faces at random. Taken
-            // one way only, pushes outweigh pulls two to one and the layout
-            // stays noise until its very last steps.
+            // one way only, pushes outweigh pulls two to one.
             for (const [head, tail] of [
                 [a, b],
                 [b, a],
             ]) {
-                let dx = y[head * 2] - y[tail * 2];
-                let dy = y[head * 2 + 1] - y[tail * 2 + 1];
-                let d2 = dx * dx + dy * dy;
+                let d2 = squared(head, tail);
                 if (d2 > 0) {
                     const pull =
                         (-2 * curveA * curveB * Math.pow(d2, curveB - 1)) /
                         (1 + curveA * Math.pow(d2, curveB));
-                    const gx = clip(pull * dx) * alpha;
-                    const gy = clip(pull * dy) * alpha;
-                    y[head * 2] += gx;
-                    y[head * 2 + 1] += gy;
-                    y[tail * 2] -= gx;
-                    y[tail * 2 + 1] -= gy;
+                    for (let k = 0; k < dims; k++) {
+                        const g = clip(pull * delta[k]) * alpha;
+                        y[head * dims + k] += g;
+                        y[tail * dims + k] -= g;
+                    }
                 }
                 for (let s = 0; s < negatives; s++) {
                     const c = Math.floor(next() * n);
                     if (c === head) continue;
-                    dx = y[head * 2] - y[c * 2];
-                    dy = y[head * 2 + 1] - y[c * 2 + 1];
-                    d2 = dx * dx + dy * dy;
+                    d2 = squared(head, c);
                     const push =
                         d2 > 0
                             ? (2 * repulsion * curveB) /
                               ((0.001 + d2) * (1 + curveA * Math.pow(d2, curveB)))
                             : 0;
-                    y[head * 2] += (d2 > 0 ? clip(push * dx) : 4) * alpha;
-                    y[head * 2 + 1] += (d2 > 0 ? clip(push * dy) : 4) * alpha;
+                    for (let k = 0; k < dims; k++) {
+                        y[head * dims + k] += (d2 > 0 ? clip(push * delta[k]) : 4) * alpha;
+                    }
                 }
             }
         }
