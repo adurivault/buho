@@ -36,7 +36,13 @@
     } from '#lib/photos/lookAlikes.ts';
     import { faceMap } from '#lib/stores/faceMapStore.svelte.ts';
     import { themeStore } from '#lib/stores/themeStore.svelte.ts';
-    import { categoricalColor } from '#lib/utils/dimensionColors.ts';
+    import {
+        categoricalColor,
+        otherColor,
+        wideCategoricalColor,
+    } from '#lib/utils/dimensionColors.ts';
+    import { COLOURINGS, mapColouring, type MapColouring } from '#lib/photos/mapColours.ts';
+    import { interpolateLab } from 'd3';
     import ModuleEmptyState from '#lib/components/ModuleEmptyState.svelte';
     import LoadingOverlay from '#lib/components/LoadingOverlay.svelte';
     import InfoHint from '#lib/components/InfoHint.svelte';
@@ -81,6 +87,9 @@
     let hover = $state<FieldHover | null>(null);
     /** What the right-hand field shows: faces on two measures, or by resemblance. */
     let view = $state<'measures' | 'resemblance'>('resemblance');
+    /** The map's arrangement: islands of look-alikes, or the prints' two principal directions. */
+    let arrangement = $state<'islands' | 'principal'>('islands');
+    let colouring = $state<MapColouring>('person');
     let rightHeight = $state(0);
 
     /** How many people the traits put side by side: enough to compare, few enough to see. */
@@ -262,22 +271,22 @@
             ? indexLookAlikes(faceMap.faces, faceMap.vectors)
             : null
     );
-    /** The people met most, each in a colour of their own on the map. */
-    const colours = $derived.by(() => {
+    const palette = $derived.by(() => {
         void themeStore.theme;
-        const out = new Map<string, string>();
-        const met = [...(resemblance?.people ?? [])].sort(
-            (a, b) => b.faces.length - a.faces.length
-        );
-        met.slice(0, 8).forEach((person, slot) =>
-            out.set(person.personKey, categoricalColor(slot))
-        );
-        return out;
+        // Young or early in the palette's yellow, old or late in its violet:
+        // two hues apart in lightness, so the ends tell apart on either theme.
+        const ramp = interpolateLab(categoricalColor(3), categoricalColor(6));
+        return {
+            categorical: categoricalColor,
+            wide: wideCategoricalColor,
+            ramp: (t: number) => ramp(Math.max(0, Math.min(1, t))),
+            mix: (from: string, to: string, t: number) => interpolateLab(from, to)(t),
+            neutral: otherColor(),
+        };
     });
-    const coloured = $derived(
-        (resemblance?.people ?? [])
-            .filter((p) => colours.has(p.personKey))
-            .map((p) => ({ key: p.personKey, name: p.name, colour: colours.get(p.personKey)! }))
+    const colours = $derived(mapColouring(colouring, faceMap.faces, palette));
+    const mapPositions = $derived(
+        arrangement === 'principal' ? faceMap.principal : (faceMap.islands ?? faceMap.principal)
     );
     const lookAlikes = $derived(
         resemblance && selectedKey ? lookAlikesOf(resemblance, selectedKey) : []
@@ -410,16 +419,40 @@
                         </button>
                     </div>
                     {#if view === 'resemblance'}
-                        <ul class="legend" aria-label="People in colour">
-                            {#each coloured as person (person.key)}
-                                <li>
-                                    <span class="swatch" style:background={person.colour}></span>
-                                    {person.name?.split(/\s+/)[0] ?? 'Not named'}
-                                </li>
+                        <div class="views small" role="group" aria-label="Arrangement">
+                            <button
+                                type="button"
+                                class:on={arrangement === 'islands'}
+                                aria-pressed={arrangement === 'islands'}
+                                title="Each face near the faces most like it: islands of look-alikes"
+                                onclick={() => (arrangement = 'islands')}
+                            >
+                                Islands
+                            </button>
+                            <button
+                                type="button"
+                                class:on={arrangement === 'principal'}
+                                aria-pressed={arrangement === 'principal'}
+                                title="The two directions the faceprints vary most along (PCA): broad trends, not islands"
+                                onclick={() => (arrangement = 'principal')}
+                            >
+                                PCA
+                            </button>
+                        </div>
+                        <div class="chips" role="group" aria-label="Colour the faces by">
+                            {#each COLOURINGS as option (option.id)}
+                                <button
+                                    type="button"
+                                    class="chip"
+                                    class:on={colouring === option.id}
+                                    onclick={() => (colouring = option.id)}
+                                >
+                                    {option.label}
+                                </button>
                             {/each}
-                        </ul>
+                        </div>
                         <InfoHint
-                            text="Each dot is a face, placed near the faces whose faceprints are most alike — the vectors Photos’ face model keeps for every face, read from the library in this tab. Photos’ people come out as islands; where two islands touch, two people look alike. The faces of the group shown are the larger dots."
+                            text="Each dot is a face. In Islands, each sits near the faces whose faceprints — the vectors Photos’ face model keeps for every face, read from the library in this tab — are most alike: Photos’ people come out as islands, and where two touch, two people look alike. PCA lays them along the two directions the prints vary most. The faces of the group shown are the larger dots."
                         />
                     {:else}
                         <div class="axes" role="group" aria-label="Axes">
@@ -467,20 +500,29 @@
                         <div class="map-body">
                             <FaceMap
                                 faces={faceMap.faces}
-                                positions={faceMap.positions}
-                                {colours}
+                                positions={mapPositions}
+                                colourOf={colours.colourOf}
                                 {picked}
                                 current={face?.uuid ?? null}
                                 onPick={pickOnMap}
                                 onHover={(h) => (hover = h)}
                             />
-                            {#if faceMap.stage !== 'done'}
+                            {#if arrangement === 'islands' && faceMap.stage !== 'done'}
                                 <span class="forming">
                                     {faceMap.stage === 'neighbours'
                                         ? `Comparing ${faceMap.faces.length.toLocaleString()} faceprints…`
-                                        : `Laying the faces out… ${Math.round(faceMap.progress * 100).toLocaleString()}%`}
+                                        : `Settling the islands… ${Math.round(faceMap.progress * 100).toLocaleString()}%`}
                                 </span>
                             {/if}
+                            <ul class="legend" aria-label="Colours">
+                                {#if colours.guessed}<li class="what">As Photos guessed</li>{/if}
+                                {#each colours.legend as item, i (i)}
+                                    <li>
+                                        <span class="swatch" style:background={item.colour}></span>
+                                        {item.label}
+                                    </li>
+                                {/each}
+                            </ul>
                         </div>
                         <FaceLookAlikes {name} {lookAlikes} {stranger} {twins} onPick={pickOnMap} />
                     </div>
@@ -746,12 +788,27 @@
     }
 
     .legend {
+        position: absolute;
+        left: 0.25rem;
+        right: 0.25rem;
+        bottom: 0.1rem;
         display: flex;
         flex-wrap: wrap;
-        gap: 0.2rem 0.6rem;
+        gap: 0.15rem 0.6rem;
         margin: 0;
         padding: 0;
         list-style: none;
+        font-size: 0.68rem;
+        pointer-events: none;
+    }
+
+    .legend .what {
+        color: hsl(var(--muted-foreground));
+    }
+
+    .views.small button {
+        height: 1.4rem;
+        padding: 0 0.6rem;
         font-size: 0.7rem;
     }
 

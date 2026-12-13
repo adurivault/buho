@@ -186,13 +186,43 @@ export function principal(vectors: Float32Array, n: number, d: number): Float32A
 /** UMAP's curve for a minimum distance of 0.1 and a spread of 1. */
 const A = 1.577;
 const B = 0.895;
+
 const clip = (x: number) => Math.max(-4, Math.min(4, x));
+
+/**
+ * The settings the faces page lays faces out with, measured on a real
+ * library of 4,400 faces by how often a face's nearest dot is its own
+ * person's: few neighbours and UMAP's tightest curve (minimum distance
+ * 0.001) for compact islands, and steps that shrink as the cube of the time
+ * left rather than evenly. With even steps the islands only formed in the
+ * last few steps, out of noise; with these the layout reaches 78% and stops
+ * moving well before the end, where the two principal directions alone
+ * reach 20%.
+ */
+export const ISLANDS = {
+    neighbours: 8,
+    epochs: 400,
+    negatives: 5,
+    a: 1.929,
+    b: 0.7915,
+    decay: 3,
+} as const;
 
 export interface LayoutOptions {
     epochs?: number;
     seed?: number;
     /** Faces pushed away for each pull. */
     negatives?: number;
+    /** UMAP's curve: how tightly near faces pack. The defaults are its minimum distance of 0.1. */
+    a?: number;
+    b?: number;
+    /** How hard faces picked at random push, against the pulls of near ones. */
+    repulsion?: number;
+    /**
+     * How fast the steps shrink: 1 shrinks them evenly to nothing, as UMAP
+     * does; more spends longer on small steps, where the islands form.
+     */
+    decay?: number;
     /** Called every `every` epochs with the positions so far, to draw the map as it forms. */
     onEpoch?: (positions: Float32Array, epoch: number, epochs: number) => void;
     every?: number;
@@ -212,35 +242,54 @@ export function layout(
     const epochs = options.epochs ?? 250;
     const negatives = options.negatives ?? 5;
     const every = options.every ?? 10;
+    const curveA = options.a ?? A;
+    const curveB = options.b ?? B;
+    const repulsion = options.repulsion ?? 1;
+    const decay = options.decay ?? 1;
     const next = random(options.seed ?? 1);
     const y = Float32Array.from(start);
     if (n < 2 || !edges.length) return y;
     const strongest = Math.max(...edges.map((e) => e.weight));
     for (let epoch = 0; epoch < epochs; epoch++) {
-        const alpha = 1 - epoch / epochs;
+        const alpha = Math.pow(1 - epoch / epochs, decay);
         for (const { a, b, weight } of edges) {
             if (next() > weight / strongest) continue;
-            let dx = y[a * 2] - y[b * 2];
-            let dy = y[a * 2 + 1] - y[b * 2 + 1];
-            let d2 = dx * dx + dy * dy;
-            if (d2 > 0) {
-                const pull = (-2 * A * B * Math.pow(d2, B - 1)) / (1 + A * Math.pow(d2, B));
-                const gx = clip(pull * dx) * alpha;
-                const gy = clip(pull * dy) * alpha;
-                y[a * 2] += gx;
-                y[a * 2 + 1] += gy;
-                y[b * 2] -= gx;
-                y[b * 2 + 1] -= gy;
-            }
-            for (let s = 0; s < negatives; s++) {
-                const c = Math.floor(next() * n);
-                if (c === a) continue;
-                dx = y[a * 2] - y[c * 2];
-                dy = y[a * 2 + 1] - y[c * 2 + 1];
-                d2 = dx * dx + dy * dy;
-                const push = d2 > 0 ? (2 * B) / ((0.001 + d2) * (1 + A * Math.pow(d2, B))) : 0;
-                y[a * 2] += (d2 > 0 ? clip(push * dx) : 4) * alpha;
-                y[a * 2 + 1] += (d2 > 0 ? clip(push * dy) : 4) * alpha;
+            // Each edge both ways, as UMAP walks its symmetric graph: a pull
+            // from each end, and each end pushed from faces at random. Taken
+            // one way only, pushes outweigh pulls two to one and the layout
+            // stays noise until its very last steps.
+            for (const [head, tail] of [
+                [a, b],
+                [b, a],
+            ]) {
+                let dx = y[head * 2] - y[tail * 2];
+                let dy = y[head * 2 + 1] - y[tail * 2 + 1];
+                let d2 = dx * dx + dy * dy;
+                if (d2 > 0) {
+                    const pull =
+                        (-2 * curveA * curveB * Math.pow(d2, curveB - 1)) /
+                        (1 + curveA * Math.pow(d2, curveB));
+                    const gx = clip(pull * dx) * alpha;
+                    const gy = clip(pull * dy) * alpha;
+                    y[head * 2] += gx;
+                    y[head * 2 + 1] += gy;
+                    y[tail * 2] -= gx;
+                    y[tail * 2 + 1] -= gy;
+                }
+                for (let s = 0; s < negatives; s++) {
+                    const c = Math.floor(next() * n);
+                    if (c === head) continue;
+                    dx = y[head * 2] - y[c * 2];
+                    dy = y[head * 2 + 1] - y[c * 2 + 1];
+                    d2 = dx * dx + dy * dy;
+                    const push =
+                        d2 > 0
+                            ? (2 * repulsion * curveB) /
+                              ((0.001 + d2) * (1 + curveA * Math.pow(d2, curveB)))
+                            : 0;
+                    y[head * 2] += (d2 > 0 ? clip(push * dx) : 4) * alpha;
+                    y[head * 2 + 1] += (d2 > 0 ? clip(push * dy) : 4) * alpha;
+                }
             }
         }
         if (options.onEpoch && (epoch % every === every - 1 || epoch === epochs - 1)) {

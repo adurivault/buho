@@ -884,8 +884,14 @@ export interface PrintedFace {
     centerY: number;
     size: number;
     roll: number | null;
+    yaw: number | null;
+    /** Photos' guesses the map can be coloured by. */
+    attributes: Partial<Record<FaceAttributeId, number>>;
     print: Float32Array;
 }
+
+/** The guesses the map of resemblance can be coloured by. */
+const PRINTED_ATTRIBUTES: FaceAttributeId[] = ['gender', 'age', 'smile', 'glasses', 'facial_hair'];
 
 /**
  * A list column's numbers. In the browser DuckDB hands a list back as an
@@ -919,7 +925,9 @@ export async function getPrintedFaces(): Promise<PrintedFace[]> {
         centerY: SqlNumber;
         size: SqlNumber;
         roll: SqlNumber;
+        yaw: SqlNumber;
         print: unknown;
+        [attribute: string]: unknown;
     }>(
         `WITH counts AS (
             SELECT person_key, CAST(COUNT(*) AS DOUBLE) AS n FROM photo_faces
@@ -927,7 +935,9 @@ export async function getPrintedFaces(): Promise<PrintedFace[]> {
          )
          SELECT f.uuid, f.asset, CAST(p.timestamp AS VARCHAR) AS taken,
                 f.person_key AS personKey, f.person, COALESCE(c.n, 1) AS personFaces,
-                f.center_x AS centerX, f.center_y AS centerY, f.size, f.roll, f.print
+                f.center_x AS centerX, f.center_y AS centerY, f.size, f.roll, f.yaw,
+                ${PRINTED_ATTRIBUTES.map((id, i) => `f.${attributeColumn(id)} AS a${i}`).join(', ')},
+                f.print
          FROM photo_faces f
          JOIN photos p ON p.source = f.source AND p.uuid = f.asset
          LEFT JOIN counts c ON c.person_key = f.person_key
@@ -937,6 +947,11 @@ export async function getPrintedFaces(): Promise<PrintedFace[]> {
     return rows.flatMap((row) => {
         const print = floats(row.print);
         if (!print?.length || !print.every(Number.isFinite)) return [];
+        const attributes: PrintedFace['attributes'] = {};
+        PRINTED_ATTRIBUTES.forEach((id, i) => {
+            const code = row[`a${i}`];
+            if (code != null) attributes[id] = Number(code);
+        });
         return [
             {
                 uuid: row.uuid,
@@ -949,6 +964,8 @@ export async function getPrintedFaces(): Promise<PrintedFace[]> {
                 centerY: Number(row.centerY),
                 size: Number(row.size),
                 roll: num(row.roll),
+                yaw: num(row.yaw),
+                attributes,
                 print,
             },
         ];

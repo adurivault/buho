@@ -4,13 +4,15 @@ import type { FaceMapMessage } from '#lib/photos/faceMap.worker.ts';
 
 /**
  * The map of faces by resemblance, worked out once per library in a worker
- * and kept for the session, in memory only, like everything else. Pages read
- * it as it forms: the centred prints first, then the layout as it settles.
+ * and kept for the session, in memory only, like everything else: the
+ * centred prints, the arrangement by the two principal directions, then the
+ * islands once they have settled.
  */
 
 let faces = $state.raw<PrintedFace[]>([]);
 let vectors = $state.raw<Float32Array | null>(null);
-let positions = $state.raw<Float32Array | null>(null);
+let principal = $state.raw<Float32Array | null>(null);
+let islands = $state.raw<Float32Array | null>(null);
 let stage = $state<'idle' | 'neighbours' | 'layout' | 'done'>('idle');
 let progress = $state(0);
 let key = '';
@@ -27,14 +29,18 @@ export const faceMap = {
     get vectors() {
         return vectors;
     },
-    /** x, y for each face, as far as the layout has got. */
-    get positions() {
-        return positions;
+    /** x, y for each face along the prints' two principal directions. */
+    get principal() {
+        return principal;
+    },
+    /** x, y for each face once the islands have settled; null until then. */
+    get islands() {
+        return islands;
     },
     get stage() {
         return stage;
     },
-    /** How far the layout has got, 0 to 1. */
+    /** How far the islands have got, 0 to 1. */
     get progress() {
         return progress;
     },
@@ -47,7 +53,8 @@ export const faceMap = {
         worker?.terminate();
         faces = list;
         vectors = null;
-        positions = null;
+        principal = null;
+        islands = null;
         progress = 0;
         if (list.length < 3) {
             stage = 'idle';
@@ -65,15 +72,15 @@ export const faceMap = {
             if (worker !== started) return;
             const message = event.data;
             if (message.type === 'centred') vectors = message.vectors;
+            else if (message.type === 'principal') principal = message.positions;
             else if (message.type === 'stage') stage = message.stage;
+            else if (message.type === 'progress') progress = message.share;
             else {
-                positions = message.positions;
-                progress = message.epoch / message.epochs;
-                if (message.done) {
-                    stage = 'done';
-                    started.terminate();
-                    worker = null;
-                }
+                islands = message.positions;
+                progress = 1;
+                stage = 'done';
+                started.terminate();
+                worker = null;
             }
         };
         started.postMessage({ prints, n: list.length, d }, [prints.buffer]);
@@ -86,7 +93,8 @@ export const faceMap = {
         key = '';
         faces = [];
         vectors = null;
-        positions = null;
+        principal = null;
+        islands = null;
         stage = 'idle';
         progress = 0;
     },

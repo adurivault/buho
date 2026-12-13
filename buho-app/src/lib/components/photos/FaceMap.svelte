@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { onDestroy } from 'svelte';
+    import { onDestroy, untrack } from 'svelte';
     import type { PrintedFace } from '#lib/data/queries/photosQueries.ts';
     import { drawCut, onCuts, peekCut, wantCut } from '#lib/photos/faceCuts.ts';
     import { themeStore } from '#lib/stores/themeStore.svelte.ts';
@@ -11,14 +11,14 @@
      * Every face as a dot, placed near the faces whose faceprints are most
      * alike: Photos' people come out as islands, the faces it met once as a
      * scatter between them, and where two islands touch, two people look
-     * alike. Drawn as the layout forms, then still.
+     * alike. When the arrangement changes the dots glide to their new places.
      */
     interface Props {
         faces: PrintedFace[];
-        /** x, y for each face; null until the layout has a first frame. */
+        /** Where each face goes, x then y; null until there is an arrangement. */
         positions: Float32Array | null;
-        /** The colour of each of the people shown in colour, by person. */
-        colours: Map<string, string>;
+        /** Each face's colour, or null for the neutral grey. */
+        colourOf: (face: PrintedFace) => string | null;
         /** The faces of the group the flipbook runs through, drawn larger. */
         picked: (face: PrintedFace) => boolean;
         /** The face the flipbook shows. */
@@ -27,20 +27,50 @@
         onHover: (hover: FieldHover | null) => void;
     }
 
-    let { faces, positions, colours, picked, current, onPick, onHover }: Props = $props();
+    let { faces, positions, colourOf, picked, current, onPick, onHover }: Props = $props();
 
     const PAD = 10;
     /** How far the pointer may be from a dot and still be on it. */
     const REACH = 9;
+    /** How long the dots take to glide to a new arrangement. */
+    const GLIDE_MS = 900;
 
     let width = $state(0);
     let height = $state(0);
     let canvas = $state<HTMLCanvasElement>();
     let cutsVersion = $state(0);
     let hovered = $state<number | null>(null);
+    /** The positions drawn: the arrangement, or on the way to it. */
+    let shown = $state.raw<Float32Array | null>(null);
 
     const unsubscribe = onCuts(() => (cutsVersion += 1));
     onDestroy(unsubscribe);
+
+    // Glide from where the dots are to where they go.
+    let glide = 0;
+    $effect(() => {
+        const target = positions;
+        // Where the dots are now, without following every frame of the glide.
+        const from = untrack(() => shown);
+        cancelAnimationFrame(glide);
+        const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        if (!target || !from || from.length !== target.length || still) {
+            shown = target;
+            return;
+        }
+        if (from === target) return;
+        const start = performance.now();
+        const step = (now: number) => {
+            const t = Math.min(1, (now - start) / GLIDE_MS);
+            const e = t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+            const next = new Float32Array(target.length);
+            for (let i = 0; i < target.length; i++) next[i] = from[i] + (target[i] - from[i]) * e;
+            shown = t < 1 ? next : target;
+            if (t < 1) glide = requestAnimationFrame(step);
+        };
+        glide = requestAnimationFrame(step);
+        return () => cancelAnimationFrame(glide);
+    });
 
     /**
      * Positions to pixels: one scale for both axes, so distances stay true,
@@ -48,12 +78,14 @@
      * would shrink everyone else to a speck. The strays sit on the edge.
      */
     const frame = $derived.by(() => {
-        if (!positions || !faces.length || width <= 0 || height <= 0) return null;
+        const at = shown;
+        if (!at || !faces.length || width <= 0 || height <= 0) return null;
         const n = faces.length;
-        const xs = Float32Array.from({ length: n }, (_, i) => positions![i * 2]).sort();
-        const ys = Float32Array.from({ length: n }, (_, i) => positions![i * 2 + 1]).sort();
-        const at = (list: Float32Array, q: number) => list[Math.round(q * (list.length - 1))];
-        const [x0, x1, y0, y1] = [at(xs, 0.01), at(xs, 0.99), at(ys, 0.01), at(ys, 0.99)];
+        const xs = Float32Array.from({ length: n }, (_, i) => at[i * 2]).sort();
+        const ys = Float32Array.from({ length: n }, (_, i) => at[i * 2 + 1]).sort();
+        const q = (list: Float32Array, share: number) =>
+            list[Math.round(share * (list.length - 1))];
+        const [x0, x1, y0, y1] = [q(xs, 0.01), q(xs, 0.99), q(ys, 0.01), q(ys, 0.99)];
         const scale = Math.min(
             (width - 2 * PAD) / (x1 - x0 || 1),
             (height - 2 * PAD) / (y1 - y0 || 1)
@@ -62,8 +94,8 @@
         const oy = (height - (y1 - y0) * scale) / 2;
         const clamp = (value: number, size: number) => Math.min(size - 3, Math.max(3, value));
         return {
-            x: (i: number) => clamp(ox + (positions![i * 2] - x0) * scale, width),
-            y: (i: number) => clamp(oy + (positions![i * 2 + 1] - y0) * scale, height),
+            x: (i: number) => clamp(ox + (at[i * 2] - x0) * scale, width),
+            y: (i: number) => clamp(oy + (at[i * 2 + 1] - y0) * scale, height),
         };
     });
     const radius = $derived(
@@ -101,18 +133,17 @@
             context.arc(f.x(i), f.y(i), r, 0, Math.PI * 2);
             context.fill();
         };
-        // The others first, then the people in colour, then the group picked.
+        // The grey first, then the colours, then the group picked, larger.
         const lifted: number[] = [];
+        const colours = faces.map((face) => colourOf(face));
         for (let i = 0; i < faces.length; i++) {
-            const face = faces[i];
-            if (picked(face)) lifted.push(i);
-            else if (!face.personKey || !colours.has(face.personKey)) dot(i, radius, neutral, 0.45);
+            if (picked(faces[i])) lifted.push(i);
+            else if (!colours[i]) dot(i, radius, neutral, 0.45);
         }
         for (let i = 0; i < faces.length; i++) {
-            const colour = faces[i].personKey ? colours.get(faces[i].personKey!) : undefined;
-            if (colour && !picked(faces[i])) dot(i, radius, colour, 0.85);
+            if (colours[i] && !picked(faces[i])) dot(i, radius, colours[i]!, 0.85);
         }
-        for (const i of lifted) dot(i, radius * 1.5, peak, 0.95);
+        for (const i of lifted) dot(i, radius * 1.6, colours[i] ?? peak, 1);
         context.globalAlpha = 1;
         if (over != null) {
             context.strokeStyle = c.ink;

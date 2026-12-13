@@ -16,6 +16,8 @@ function face(uuid: string, personKey: string | null, personFaces: number, print
         centerY: 0.5,
         size: 0.2,
         roll: null,
+        yaw: null,
+        attributes: {},
         print: Float32Array.from(print, (x) => x / norm),
     } satisfies PrintedFace;
 }
