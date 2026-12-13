@@ -150,6 +150,11 @@ export interface DropResult {
      * and simply misses a dataset, and nothing downstream would ever know.
      */
     failedParsers: string[];
+    /**
+     * What each of those parsers threw, by id. Kept for the analytics, which
+     * reports where in our code it broke — never what it said.
+     */
+    parserErrors: Map<string, unknown>;
 }
 
 /**
@@ -183,6 +188,7 @@ export async function readDrop(entries: ImportEntry[]): Promise<DropResult> {
         photoFaces: [],
         unrecognisedFiles: unmatched.length,
         failedParsers: [],
+        parserErrors: new Map(),
     };
 
     for (const [parser, parserEntries] of matched) {
@@ -221,6 +227,7 @@ export async function readDrop(entries: ImportEntry[]): Promise<DropResult> {
             // perfectly good one — it is reported instead, see `failedParsers`.
             console.error(`Source parser "${parser.id}" failed:`, error);
             result.failedParsers.push(parser.id);
+            result.parserErrors.set(parser.id, error);
         }
     }
 

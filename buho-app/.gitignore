@@ -28,3 +28,8 @@ vite.config.ts.timestamp-*
 .claude/settings.local.json
 # geo asset build cache (raw downloads; output goes to static/geo)
 .geo-build-cache/
+
+# Source maps set aside from build/ (scripts/extract-sourcemaps.mjs) and those
+# downloaded per build by scripts/symbolicate.mjs
+/sourcemaps
+/.sourcemaps

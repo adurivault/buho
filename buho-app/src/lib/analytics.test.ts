@@ -12,7 +12,12 @@ import {
     trackThrottled,
     trackControl,
     initErrorTracking,
+    stackFrames,
+    isChunkLoadError,
+    errorDetails,
+    trackChunkFailure,
 } from './analytics';
+import { version } from '$app/env';
 import { ImportError, IMPORT_FAILURES } from '#lib/data/import/errors.ts';
 import { DATA_MODULES } from '#lib/data/modules.ts';
 
@@ -153,6 +158,7 @@ describe('event emission', () => {
         expect(track).toHaveBeenCalledWith('filter-clear', {
             page: 'positions',
             mode: 'explore',
+            build: version,
             origin: 'pie',
         });
     });
@@ -287,5 +293,150 @@ describe('error tracking', () => {
 
         expect(track).toHaveBeenCalled();
         expect(JSON.stringify(track.mock.calls)).not.toContain('nope');
+    });
+});
+
+describe('stackFrames', () => {
+    const origin = 'https://buho-app.com';
+    const chunk = (name: string) => `${origin}/_app/immutable/chunks/${name}`;
+
+    it('keeps where our code was, caller after callee, from a Chromium stack', () => {
+        const stack = [
+            "TypeError: Cannot read properties of undefined (reading 'artist')",
+            `    at Ab (${chunk('parser.B1.js')}:1:2345)`,
+            `    at async ${chunk('store.C2.js')}:3:44`,
+            `    at ${chunk('app.D3.js')}:9:10`,
+        ].join('\n');
+        expect(stackFrames(stack, origin)).toBe(
+            'parser.B1.js:1:2345 < store.C2.js:3:44 < app.D3.js:9:10'
+        );
+    });
+
+    it('reads the Firefox and Safari shape too', () => {
+        const stack = `Ab@${chunk('parser.B1.js')}:1:2345\n@${chunk('store.C2.js')}:3:44`;
+        expect(stackFrames(stack, origin)).toBe('parser.B1.js:1:2345 < store.C2.js:3:44');
+    });
+
+    it('stops at three frames', () => {
+        const stack = [1, 2, 3, 4, 5].map((n) => `    at ${chunk(`c${n}.js`)}:${n}:1`).join('\n');
+        expect(stackFrames(stack, origin).split(' < ')).toHaveLength(3);
+    });
+
+    it('drops frames from extensions and other sites', () => {
+        const stack = [
+            '    at chrome-extension://abcdef/content.js:1:1',
+            '    at https://tracker.example/t.js:2:2',
+            `    at ${chunk('ours.js')}:3:3`,
+        ].join('\n');
+        expect(stackFrames(stack, origin)).toBe('ours.js:3:3');
+    });
+
+    it('never lets the message through, even one that spans lines', () => {
+        // Chrome starts the stack with the message, which can quote the user's
+        // own data and run over several lines.
+        const stack = [
+            'Error: could not read /Users/jane/Takeout/Streaming_History.json',
+            'line 2 of the message, Jane Doe',
+            `    at f (${chunk('ours.js')}:3:3)`,
+        ].join('\n');
+        const frames = stackFrames(stack, origin);
+        expect(frames).toBe('ours.js:3:3');
+        expect(frames).not.toContain('jane');
+    });
+
+    it('says "none" when there is nothing of ours to say', () => {
+        expect(stackFrames(undefined, origin)).toBe('none');
+        expect(stackFrames('Error: boom', origin)).toBe('none');
+    });
+});
+
+describe('chunk failures', () => {
+    it('recognises a missing chunk in every engine’s wording', () => {
+        for (const message of [
+            'Failed to fetch dynamically imported module: https://buho-app.com/_app/x.js',
+            'error loading dynamically imported module: https://buho-app.com/_app/x.js',
+            'Importing a module script failed.',
+            'Unable to preload CSS for /_app/immutable/assets/x.css',
+        ]) {
+            expect(isChunkLoadError(new TypeError(message))).toBe(true);
+        }
+        expect(isChunkLoadError(new TypeError('x is undefined'))).toBe(false);
+    });
+
+    it('names a caught failure and where it happened, never what it said', () => {
+        const error = new TypeError('secret value');
+        error.stack = `TypeError: secret value\n    at f (${window.location.origin}/_app/x.js:1:2)`;
+        expect(errorDetails(error)).toEqual({ name: 'TypeError', frames: 'x.js:1:2' });
+        expect(errorDetails('a thrown string')).toEqual({ name: 'string', frames: 'none' });
+    });
+});
+
+describe('error tracking frames', () => {
+    let clock = Date.UTC(2027, 0, 1);
+    beforeEach(() => {
+        setPath('/listening/explore');
+        vi.useFakeTimers();
+        clock += 60_000;
+        vi.setSystemTime(clock);
+    });
+    afterEach(() => vi.useRealTimers());
+
+    const ours = (file: string) => `${window.location.origin}/_app/immutable/chunks/${file}`;
+
+    it('sends where an uncaught error went through, and the build it ran', () => {
+        const track = useTracker();
+        initErrorTracking();
+        const error = new RangeError('nope');
+        error.stack = `RangeError: nope\n    at a (${ours('a.js')}:1:2)\n    at b (${ours('b.js')}:3:4)`;
+        window.dispatchEvent(
+            new ErrorEvent('error', { filename: ours('a.js'), lineno: 1, colno: 2, error })
+        );
+
+        expect(track).toHaveBeenCalledWith(
+            'js-error',
+            expect.objectContaining({ frames: 'a.js:1:2 < b.js:3:4', build: version })
+        );
+    });
+
+    it('gives a rejection the frames its event lacks', () => {
+        const track = useTracker();
+        initErrorTracking();
+        const reason = new TypeError('private');
+        reason.stack = `TypeError: private\n    at a (${ours('c.js')}:5:6)`;
+        window.dispatchEvent(Object.assign(new Event('unhandledrejection'), { reason }));
+
+        expect(track).toHaveBeenCalledWith(
+            'js-error',
+            expect.objectContaining({ kind: 'rejection', name: 'TypeError', frames: 'c.js:5:6' })
+        );
+        expect(JSON.stringify(track.mock.calls)).not.toContain('private');
+    });
+
+    it('files a missing chunk apart from bugs, and counts it once', () => {
+        const track = useTracker();
+        initErrorTracking();
+        const reason = new TypeError('Failed to fetch dynamically imported module: x');
+
+        // Vite announces it, then rethrows the same error.
+        trackChunkFailure(reason);
+        window.dispatchEvent(Object.assign(new Event('unhandledrejection'), { reason }));
+
+        expect(track).toHaveBeenCalledTimes(1);
+        expect(track).toHaveBeenCalledWith(
+            'js-error',
+            expect.objectContaining({ kind: 'chunk', name: 'ChunkLoadError' })
+        );
+    });
+
+    it('still names a missing chunk Vite never announced', () => {
+        const track = useTracker();
+        initErrorTracking();
+        const reason = new TypeError('Importing a module script failed.');
+        window.dispatchEvent(Object.assign(new Event('unhandledrejection'), { reason }));
+
+        expect(track).toHaveBeenCalledWith(
+            'js-error',
+            expect.objectContaining({ kind: 'rejection', name: 'ChunkLoadError' })
+        );
     });
 });

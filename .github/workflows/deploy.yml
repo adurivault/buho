@@ -36,6 +36,18 @@ jobs:
         working-directory: buho-app
       - run: npm run build
         working-directory: buho-app
+      # The source maps stay out of the site and are kept with the run, named
+      # by the build id every analytics event carries, so a crash reported to
+      # Umami leads back to a line of source (scripts/symbolicate.mjs).
+      - name: Set the source maps aside
+        id: maps
+        run: node scripts/extract-sourcemaps.mjs
+        working-directory: buho-app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sourcemaps-${{ steps.maps.outputs.build }}
+          path: buho-app/sourcemaps
+          retention-days: 90
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

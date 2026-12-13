@@ -28,7 +28,13 @@ import { messagesExplorerFilters } from '#lib/stores/messagesExplorerFilters.sve
 import { positionsExplorerFilters } from '#lib/stores/positionsExplorerFilters.svelte.ts';
 import { activityExplorerFilters } from '#lib/stores/activityExplorerFilters.svelte.ts';
 import { stepsExplorerFilters } from '#lib/stores/stepsExplorerFilters.svelte.ts';
-import { trackEvent, fileBucket, durationBucket, failureReason } from '#lib/analytics.ts';
+import {
+    trackEvent,
+    fileBucket,
+    durationBucket,
+    failureReason,
+    errorDetails,
+} from '#lib/analytics.ts';
 import type { ImportStage } from '#lib/data/import/errors.ts';
 
 export type { ImportReport, ModuleImportCount } from '#lib/data/import/runImport.ts';
@@ -184,6 +190,18 @@ class DataStore {
         return !!this.loading;
     }
 
+    /**
+     * Whether reloading the page would lose anything: a module holding the
+     * visitor's own rows, or an import still under way. The sample does not
+     * count — it comes back with one click.
+     */
+    get holdsOwnData(): boolean {
+        if (this.loading) return true;
+        return Object.entries(this.loaded).some(
+            ([module, loaded]) => loaded && !this.demoModules[module as ModuleId]
+        );
+    }
+
     loadDemoData(module: ModuleId | null = 'listening') {
         // The sample is a dataset to look at, not an export to import — so it is
         // reported by module, like every other "which page is this about?".
@@ -307,8 +325,12 @@ class DataStore {
                 // the rest of the drop carried on. Reported one event per
                 // service, since which one broke is the entire content of the
                 // signal.
-                parserFailed: (parser) =>
-                    trackEvent('parse-error', { parser, files: fileBucket(entries.length) }),
+                parserFailed: (parser, error) =>
+                    trackEvent('parse-error', {
+                        parser,
+                        files: fileBucket(entries.length),
+                        ...errorDetails(error),
+                    }),
                 isSample: (module) => this.demoModules[module],
                 sampleReplaced: (module) => this.forgetSample(module),
                 positionsIncoming: () => {
@@ -347,6 +369,9 @@ class DataStore {
             console.error(e);
             trackEvent('upload-error', {
                 reason: failureReason(e),
+                // The code says what kind of failure; these say where in our
+                // code it happened, which is what an `unknown` needs most.
+                ...errorDetails(e),
                 // Reading, parsing and storing fail for different reasons and
                 // are fixed in different places; the code alone doesn't say
                 // which, since out-of-memory happens at all three.

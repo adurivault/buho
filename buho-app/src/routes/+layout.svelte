@@ -3,7 +3,10 @@
     import '../app.css';
     import AppSidebar from '#lib/components/AppSidebar.svelte';
     import DropOverlay from '#lib/components/DropOverlay.svelte';
+    import UpdateNotice from '#lib/components/UpdateNotice.svelte';
     import { initErrorTracking } from '#lib/analytics.ts';
+    import { initStaleChunkRecovery } from '#lib/stores/appUpdate.svelte.ts';
+    import { dataStore } from '#lib/stores/dataStore.svelte.ts';
     import { initTheme } from '#lib/stores/themeStore.svelte.ts';
 
     let { children } = $props();
@@ -12,11 +15,13 @@
     onMount(() => {
         initTheme();
         initErrorTracking();
+        initStaleChunkRecovery(() => dataStore.holdsOwnData);
     });
 </script>
 
 <!-- Mounted once, at the root: the drop zone is the window, on every route. -->
 <DropOverlay />
+<UpdateNotice />
 
 <div class="app-container">
     <AppSidebar />

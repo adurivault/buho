@@ -37,7 +37,7 @@ export interface ImportHooks {
     /** Where the import is, so a failure can say where it broke. */
     stage(stage: ImportStage): void;
     /** A parser threw; the rest of the drop carries on without its service. */
-    parserFailed(parser: string): void;
+    parserFailed(parser: string, error: unknown): void;
     /** Whether this module currently holds the sample. */
     isSample(module: ModuleId): boolean;
     /** The sample in this module was dropped to make room for real rows. */
@@ -157,9 +157,10 @@ export async function runImport(
         photoFaces,
         unrecognisedFiles,
         failedParsers,
+        parserErrors,
     } = await readDrop(entries);
 
-    for (const parser of failedParsers) hooks.parserFailed(parser);
+    for (const parser of failedParsers) hooks.parserFailed(parser, parserErrors.get(parser));
 
     if (
         !plays.length &&

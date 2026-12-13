@@ -25,6 +25,10 @@
 //            "garmin", "google-timeline", "whatsapp"… This is the one an import
 //            is about; the module it fills follows from it.
 //
+//   build    the commit the running code was built from (`version` in
+//            vite.config.ts). Added automatically, so any figure splits by
+//            deploy: "did the last release fix it?"
+//
 // `source` is deliberately not a property name any more: it used to mean the
 // page's dataset on some events and the export id on others, which made the
 // upload breakdown unreadable (and "none" on every route the page list had
@@ -35,6 +39,7 @@
 // `trackThrottled` / `trackOnce`, and a hard per-page cap guards against a
 // runaway loop burning the quota.
 
+import { version } from '$app/env';
 import { IMPORT_FAILURES, type ImportFailure } from '#lib/data/import/errors.ts';
 
 declare global {
@@ -180,7 +185,7 @@ export function trackEvent(name: EventName, data?: EventData): void {
     if (sent >= MAX_EVENTS_PER_PAGE) return;
     sent += 1;
     try {
-        window.umami?.track(name, { ...pageContext(), ...data });
+        window.umami?.track(name, { ...pageContext(), build: version, ...data });
     } catch {
         // analytics must never break the app
     }
@@ -236,12 +241,118 @@ export function trackControl(viz: string, control: string, value: string | numbe
     );
 }
 
-// Lightweight crash visibility. Umami is not an error tracker (no stack traces,
-// no grouping, no source maps — use Sentry if you need that), but a coarse
-// "things are breaking" signal is cheap. We send only the error *name*, the
-// script *file* (basename) and the position, never the message, which could
-// carry user data. A line and column are a place in our own bundle: code, not
-// data.
+// Lightweight crash visibility. Umami is not an error tracker (no grouping, no
+// symbolication — use Sentry if you need that), but a coarse "things are
+// breaking, here" signal is cheap. We send the error *name* and *where in our
+// own code* it happened, never the message, which could carry user data. A
+// chunk, a line and a column are a place in our bundle — code, not data — and
+// `npm run symbolicate` turns them back into a line of source, with the source
+// maps CI kept for that `build`.
+
+/** How many frames of a stack to send: enough to see the caller's caller. */
+const MAX_FRAMES = 3;
+
+/** A stack line that ends on a location: `at f (URL:1:2)`, `f@URL:1:2`, `at URL:1:2`. */
+const FRAME = /(https?:\/\/[^\s()]+):(\d+):(\d+)\)?$/;
+
+/**
+ * Where in our own code an error went through, top frame first, as
+ * `chunk.js:line:col < caller.js:line:col`.
+ *
+ * Only locations are kept, and only in files of our origin: never the message
+ * (Chrome puts it on the first lines of the stack, and it can span several),
+ * never a function name, never a frame from an extension or another site.
+ * A line has to *end* on one of our locations to count, so a message that
+ * merely mentions one cannot ride along.
+ */
+export function stackFrames(stack: unknown, origin: string): string {
+    if (typeof stack !== 'string') return 'none';
+    const frames: string[] = [];
+    for (const line of stack.split('\n')) {
+        const match = FRAME.exec(line.trim());
+        if (!match) continue;
+        let url: URL;
+        try {
+            url = new URL(match[1]);
+        } catch {
+            continue;
+        }
+        if (url.origin !== origin) continue;
+        frames.push(`${url.pathname.split('/').pop()}:${match[2]}:${match[3]}`);
+        if (frames.length === MAX_FRAMES) break;
+    }
+    return frames.length ? frames.join(' < ') : 'none';
+}
+
+/**
+ * The browser could not fetch one of our own chunks: what an open tab runs
+ * into when a deploy has replaced the files it was built against.
+ *
+ * Every engine words it differently and none gives it a name of its own (it is
+ * a plain `TypeError`), so it would hide among real bugs. Recognised here, on
+ * the page, and reported as `ChunkLoadError`; the message is still never sent.
+ */
+export function isChunkLoadError(error: unknown): boolean {
+    const message = error instanceof Error ? error.message : '';
+    return (
+        // Chromium
+        message.includes('Failed to fetch dynamically imported module') ||
+        // Firefox
+        message.includes('error loading dynamically imported module') ||
+        // Safari
+        message.includes('Importing a module script failed') ||
+        // Vite, when what went missing is the chunk's stylesheet
+        message.includes('Unable to preload CSS')
+    );
+}
+
+/** The error's name, with a chunk that failed to load told apart from a bug. */
+function errorName(error: unknown, fallback: string): string {
+    if (isChunkLoadError(error)) return 'ChunkLoadError';
+    return error instanceof Error ? error.name : fallback;
+}
+
+/**
+ * What a caught error can safely say about itself: its name and the frames of
+ * our own code it went through. For the failures the app handles — an import
+ * that fell over, a parser that threw — which no window handler ever sees.
+ */
+export function errorDetails(error: unknown): { name: string; frames: string } {
+    return {
+        name: errorName(error, typeof error),
+        frames: stackFrames(
+            (error as Error | null)?.stack,
+            typeof window === 'undefined' ? '' : window.location.origin
+        ),
+    };
+}
+
+/**
+ * Errors `trackChunkFailure` already reported. Vite announces a failed chunk
+ * and then rethrows the very same error, which would otherwise be counted a
+ * second time as an uncaught rejection.
+ */
+const counted = new WeakSet<object>();
+
+function isObject(value: unknown): value is object {
+    return typeof value === 'object' && value !== null;
+}
+
+/**
+ * A chunk failed to load (Vite's `vite:preloadError`). Reported at the source
+ * because most of these never become uncaught: the map or the engine that
+ * asked for the chunk catches the failure and shows its own message.
+ */
+export function trackChunkFailure(error: unknown): void {
+    if (typeof window === 'undefined') return;
+    if (isObject(error)) counted.add(error);
+    trackThrottled('js-error', 'chunk', {
+        kind: 'chunk',
+        name: 'ChunkLoadError',
+        frames: stackFrames((error as Error | null)?.stack, window.location.origin),
+    });
+}
+
 export function initErrorTracking(): void {
     if (typeof window === 'undefined') return;
 
@@ -257,26 +368,33 @@ export function initErrorTracking(): void {
             trackThrottled('third-party-error', 'cross-origin');
             return;
         }
+        if (isObject(event.error) && counted.has(event.error)) return;
 
-        const name = event.error?.name ?? 'Error';
+        const name = errorName(event.error, 'Error');
         const file = event.filename ? event.filename.split('/').pop() : 'unknown';
         trackThrottled('js-error', `${name}:${file}`, {
             kind: 'error',
             name,
             file: file ?? 'unknown',
-            // Enough to find it in the deployed chunk, which is reproducible from
-            // the commit it was built at.
+            // Where it threw, in the deployed chunk; `frames` adds who called it.
             at: `${event.lineno ?? 0}:${event.colno ?? 0}`,
+            frames: stackFrames(event.error?.stack, window.location.origin),
         });
     });
 
     // A rejected promise nobody caught is the same failure reached through an
-    // `await`, so the same event: `kind` tells the two apart. A rejection
-    // carries no file or position to send.
+    // `await`, so the same event: `kind` tells the two apart. The event carries
+    // no file or position of its own; the rejection's stack, when it is an
+    // Error, does.
     window.addEventListener('unhandledrejection', (event) => {
-        const reason = event.reason;
-        const name = reason instanceof Error ? reason.name : 'UnhandledRejection';
-        trackThrottled('js-error', `rejection:${name}`, { kind: 'rejection', name });
+        const reason: unknown = event.reason;
+        if (isObject(reason) && counted.has(reason)) return;
+        const name = errorName(reason, 'UnhandledRejection');
+        trackThrottled('js-error', `rejection:${name}`, {
+            kind: 'rejection',
+            name,
+            frames: stackFrames((reason as Error | null)?.stack, window.location.origin),
+        });
     });
 }
 
