@@ -42,25 +42,28 @@
     const unsubscribe = onCuts(() => (cutsVersion += 1));
     onDestroy(unsubscribe);
 
-    /** Positions to pixels: one scale for both axes, so distances stay true. */
+    /**
+     * Positions to pixels: one scale for both axes, so distances stay true,
+     * framed on all but the 1% furthest out on each side — a few strays
+     * would shrink everyone else to a speck. The strays sit on the edge.
+     */
     const frame = $derived.by(() => {
         if (!positions || !faces.length || width <= 0 || height <= 0) return null;
-        let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
-        for (let i = 0; i < faces.length; i++) {
-            x0 = Math.min(x0, positions[i * 2]);
-            x1 = Math.max(x1, positions[i * 2]);
-            y0 = Math.min(y0, positions[i * 2 + 1]);
-            y1 = Math.max(y1, positions[i * 2 + 1]);
-        }
+        const n = faces.length;
+        const xs = Float32Array.from({ length: n }, (_, i) => positions![i * 2]).sort();
+        const ys = Float32Array.from({ length: n }, (_, i) => positions![i * 2 + 1]).sort();
+        const at = (list: Float32Array, q: number) => list[Math.round(q * (list.length - 1))];
+        const [x0, x1, y0, y1] = [at(xs, 0.01), at(xs, 0.99), at(ys, 0.01), at(ys, 0.99)];
         const scale = Math.min(
             (width - 2 * PAD) / (x1 - x0 || 1),
             (height - 2 * PAD) / (y1 - y0 || 1)
         );
         const ox = (width - (x1 - x0) * scale) / 2;
         const oy = (height - (y1 - y0) * scale) / 2;
+        const clamp = (value: number, size: number) => Math.min(size - 3, Math.max(3, value));
         return {
-            x: (i: number) => ox + (positions![i * 2] - x0) * scale,
-            y: (i: number) => oy + (positions![i * 2 + 1] - y0) * scale,
+            x: (i: number) => clamp(ox + (positions![i * 2] - x0) * scale, width),
+            y: (i: number) => clamp(oy + (positions![i * 2 + 1] - y0) * scale, height),
         };
     });
     const radius = $derived(

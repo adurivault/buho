@@ -887,6 +887,24 @@ export interface PrintedFace {
     print: Float32Array;
 }
 
+/**
+ * A list column's numbers. In the browser DuckDB hands a list back as an
+ * Arrow vector, read by `get(i)` — iterating it yields nothing usable — and
+ * in Node as a plain array.
+ */
+export function floats(value: unknown): Float32Array | null {
+    if (value == null) return null;
+    if (Array.isArray(value)) return Float32Array.from(value, Number);
+    const list = value as { length?: number; get?: (i: number) => unknown };
+    if (typeof list.get === 'function' && typeof list.length === 'number') {
+        const out = new Float32Array(list.length);
+        for (let i = 0; i < list.length; i++) out[i] = Number(list.get(i));
+        return out;
+    }
+    if (ArrayBuffer.isView(value)) return Float32Array.from(value as unknown as ArrayLike<number>);
+    return null;
+}
+
 /** Every face whose faceprint could be read, in the order they were taken. */
 export async function getPrintedFaces(): Promise<PrintedFace[]> {
     if (!(await hasFaces())) return [];
@@ -901,7 +919,7 @@ export async function getPrintedFaces(): Promise<PrintedFace[]> {
         centerY: SqlNumber;
         size: SqlNumber;
         roll: SqlNumber;
-        print: Iterable<number> | ArrayLike<number> | null;
+        print: unknown;
     }>(
         `WITH counts AS (
             SELECT person_key, CAST(COUNT(*) AS DOUBLE) AS n FROM photo_faces
@@ -917,9 +935,8 @@ export async function getPrintedFaces(): Promise<PrintedFace[]> {
          ORDER BY p.timestamp, f.uuid`
     );
     return rows.flatMap((row) => {
-        // A list comes back as an Arrow vector in the browser, an array in Node.
-        const print = row.print == null ? null : Float32Array.from(row.print as Iterable<number>);
-        if (!print?.length) return [];
+        const print = floats(row.print);
+        if (!print?.length || !print.every(Number.isFinite)) return [];
         return [
             {
                 uuid: row.uuid,

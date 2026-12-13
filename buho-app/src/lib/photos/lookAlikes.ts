@@ -70,18 +70,32 @@ export interface LookAlike {
     theirs: PrintedFace;
 }
 
-/** The people who look most like `personKey`, most alike first. */
+/**
+ * The people who look most like `personKey`, most alike first — named
+ * people only: someone nobody named who looks very much like someone is, as
+ * often as not, the same person, whom Photos never merged.
+ */
 export function lookAlikesOf(index: LookAlikeIndex, personKey: string, count = 4): LookAlike[] {
     const of = index.people.findIndex((p) => p.personKey === personKey);
     if (of < 0) return [];
     const me = index.people[of];
-    return closestGroups(index.centres, index.d, of, count).flatMap(({ group, similarity }) => {
-        const them = index.people[group];
-        const pair = closestPair(index.vectors, index.d, me.faces, them.faces);
-        return pair
-            ? [{ person: them, similarity, mine: index.faces[pair.a], theirs: index.faces[pair.b] }]
-            : [];
-    });
+    const named = (g: number) => index.people[g].name != null;
+    return closestGroups(index.centres, index.d, of, count, named).flatMap(
+        ({ group, similarity }) => {
+            const them = index.people[group];
+            const pair = closestPair(index.vectors, index.d, me.faces, them.faces);
+            return pair
+                ? [
+                      {
+                          person: them,
+                          similarity,
+                          mine: index.faces[pair.a],
+                          theirs: index.faces[pair.b],
+                      },
+                  ]
+                : [];
+        }
+    );
 }
 
 /** Of the faces Photos met only once, the one most like `personKey`. */
@@ -104,12 +118,14 @@ export interface Twins {
     faceB: PrintedFace;
 }
 
-/** The pairs of people who look most alike in the whole library. */
+/** The pairs of named people who look most alike in the whole library. */
 export function libraryTwins(index: LookAlikeIndex, count = 4): Twins[] {
     const pairs: { a: number; b: number; similarity: number }[] = [];
     const { people, centres, d } = index;
     for (let a = 0; a < people.length; a++) {
+        if (people[a].name == null) continue;
         for (let b = a + 1; b < people.length; b++) {
+            if (people[b].name == null) continue;
             let similarity = 0;
             for (let k = 0; k < d; k++) similarity += centres[a * d + k] * centres[b * d + k];
             pairs.push({ a, b, similarity });

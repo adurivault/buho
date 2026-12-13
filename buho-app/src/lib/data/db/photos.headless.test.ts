@@ -30,6 +30,7 @@ import {
     getScoreCounts,
     getScoreField,
     getSeenOnceCount,
+    floats,
 } from '../queries/photosQueries';
 import { getDayTimeline, getYearData, type LoadedModules } from '../queries/calendarQueries';
 
@@ -546,6 +547,23 @@ describe('the faces page’s reads', () => {
         expect(await getFaceCount()).toBe(0);
         expect(await getPeopleTraits()).toEqual([]);
         expect(await getPrintedFaces()).toEqual([]);
+    });
+});
+
+describe('reading a list column', () => {
+    it('reads an Arrow vector by index, whatever its iterator yields', () => {
+        // The browser build's vectors: get(i) gives the numbers, iterating does not.
+        const vector = {
+            length: 3,
+            get: (i: number) => [0.5, -0.25, 1][i],
+            *[Symbol.iterator]() {
+                yield null;
+            },
+        };
+        expect(Array.from(floats(vector)!)).toEqual([0.5, -0.25, 1]);
+        expect(Array.from(floats([1, 2])!)).toEqual([1, 2]);
+        expect(floats(null)).toBeNull();
+        expect(floats('0.5,1')).toBeNull();
     });
 });
 

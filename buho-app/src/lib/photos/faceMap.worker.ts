@@ -20,6 +20,8 @@ export type FaceMapMessage =
     | { type: 'stage'; stage: 'neighbours' | 'layout' }
     | { type: 'progress'; positions: Float32Array; epoch: number; epochs: number; done: boolean };
 
+const EPOCHS = 500;
+
 const post = (message: FaceMapMessage, transfer: Transferable[] = []) =>
     (self as unknown as DedicatedWorkerGlobalScope).postMessage(message, transfer);
 
@@ -29,13 +31,17 @@ self.onmessage = (event: MessageEvent<FaceMapRequest>) => {
     const copy = vectors.slice();
     post({ type: 'centred', vectors: copy }, [copy.buffer]);
     post({ type: 'stage', stage: 'neighbours' });
-    const edges = graph(nearest(vectors, n, d, 15), n);
+    // Few neighbours and more pushes: tighter islands, one per person. On a
+    // real library this put a face's nearest dot on its own person's for
+    // three faces in four, against two in three with UMAP's defaults.
+    const edges = graph(nearest(vectors, n, d, 8), n);
     post({ type: 'stage', stage: 'layout' });
     const start = principal(vectors, n, d);
     // The first frames straight away, so the map shows before it settles.
     const positions = layout(edges, start, n, {
-        epochs: 250,
-        every: 5,
+        epochs: EPOCHS,
+        negatives: 8,
+        every: 10,
         onEpoch: (y, epoch, epochs) => {
             const frame = y.slice();
             post({ type: 'progress', positions: frame, epoch, epochs, done: false }, [
@@ -43,5 +49,7 @@ self.onmessage = (event: MessageEvent<FaceMapRequest>) => {
             ]);
         },
     });
-    post({ type: 'progress', positions, epoch: 250, epochs: 250, done: true }, [positions.buffer]);
+    post({ type: 'progress', positions, epoch: EPOCHS, epochs: EPOCHS, done: true }, [
+        positions.buffer,
+    ]);
 };

@@ -30,6 +30,11 @@ const faces = [
     face('X2', 'P-ONCE', 1, [0, 1, 0]),
     // Too few faces to stand for someone.
     face('T1', 'P-TWO', 2, [1, 1, 1]),
+    // Nobody named them, and they look just like Alex: Alex again, most likely.
+    ...[0, 1, 2, 3, 4].map((i) => ({
+        ...face(`U${i}`, 'P-UNNAMED', 5, [1, 0.04 * i, 0]),
+        person: null,
+    })),
 ];
 const vectors = new Float32Array(faces.length * 3);
 faces.forEach((f, i) => vectors.set(f.print, i * 3));
@@ -37,7 +42,12 @@ const index = indexLookAlikes(faces, vectors);
 
 describe('look-alikes', () => {
     it('compares the people with enough faces, and keeps the faces met once apart', () => {
-        expect(index.people.map((p) => p.personKey)).toEqual(['P-ALEX', 'P-SAM', 'P-ROBIN']);
+        expect(index.people.map((p) => p.personKey)).toEqual([
+            'P-ALEX',
+            'P-SAM',
+            'P-ROBIN',
+            'P-UNNAMED',
+        ]);
         expect(index.strangers.map((row) => faces[row].uuid)).toEqual(['X1', 'X2']);
     });
 
@@ -49,6 +59,8 @@ describe('look-alikes', () => {
         expect(found[0].mine.uuid).toBe('A4');
         expect(found[0].theirs.uuid).toBe('S4');
         expect(lookAlikesOf(index, 'P-TWO')).toEqual([]);
+        // Only named people are offered as look-alikes, to someone nobody named too.
+        expect(lookAlikesOf(index, 'P-UNNAMED', 1)[0].person.personKey).toBe('P-ALEX');
     });
 
     it('finds the stranger most like someone', () => {
