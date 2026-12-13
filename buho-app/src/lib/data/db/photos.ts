@@ -164,6 +164,7 @@ export const PHOTO_FACES_COLUMNS = [
     'yaw',
     'quality',
     'blur',
+    'print',
     ...ATTRIBUTE_COLUMNS,
 ].join(', ');
 
@@ -200,6 +201,7 @@ export const PHOTO_FACES_TABLE: StagedTable<PhotoFace> = {
         yaw DOUBLE,
         quality DOUBLE,
         blur DOUBLE,
+        print FLOAT[],
         ${ATTRIBUTE_COLUMNS.map((column) => `${column} INTEGER`).join(',\n        ')}
     `,
     columns: PHOTO_FACES_COLUMNS,
@@ -217,6 +219,9 @@ export const PHOTO_FACES_TABLE: StagedTable<PhotoFace> = {
         yaw: face.yaw,
         quality: face.quality,
         blur: face.blur,
+        // Five decimals of a unit vector's parts are plenty, and keep the
+        // staged JSON a third of the size.
+        print: face.print ? Array.from(face.print, (x) => Math.round(x * 1e5) / 1e5) : null,
         ...Object.fromEntries(
             FACE_ATTRIBUTES.map(({ id }) => [`attr_${id}`, face.attributes[id] ?? null])
         ),

@@ -84,6 +84,8 @@ export interface InventedFace {
     /** Capture quality (-1 where not measured) and blur, 0 to 1; photos8 only. */
     quality?: number;
     blur?: number;
+    /** The faceprint blob kept for the face, as `inventFaceprint` makes one; photos8 only. */
+    print?: Uint8Array;
     /** Photos' guesses, by column name, e.g. `ZAGETYPE`. */
     attributes?: Record<string, number>;
 }
@@ -103,6 +105,34 @@ const ON_ASSET = new Set([
 export const MISSING_IN_PHOTOS5 = 'ZWELLTIMEDSHOTSCORE';
 
 const CORE_DATA_EPOCH = 978_307_200;
+
+/**
+ * A faceprint blob as Photos stores one: the 42-byte envelope, then 560-byte
+ * blocks, the vector in block `at` (128 float32s from its 32nd byte) and
+ * filler that makes no unit vector in the others.
+ */
+export function inventFaceprint(vector: number[], options: { blocks?: number; at?: number } = {}) {
+    const blocks = options.blocks ?? 1;
+    const at = options.at ?? 0;
+    const bytes = new Uint8Array(42 + 560 * blocks).fill(0x7f);
+    const view = new DataView(bytes.buffer);
+    view.setUint32(0, 0xface1111, true);
+    view.setUint32(4, 5, true);
+    view.setUint32(8, bytes.length, true);
+    const start = 42 + 560 * at;
+    vector.forEach((value, i) => view.setFloat32(start + 32 + i * 4, value, true));
+    // The confidence, after the vector.
+    view.setFloat32(start + 32 + vector.length * 4, 0.98, true);
+    return bytes;
+}
+
+/** A unit vector of 128 numbers, all zero but `axis`, leaning towards `lean`. */
+export function unitVector(axis: number, lean = 0, towards = (axis + 1) % 128): number[] {
+    const vector = new Array<number>(128).fill(0);
+    vector[axis] = Math.sqrt(1 - lean * lean);
+    vector[towards] = lean;
+    return vector;
+}
 
 export async function inventLibrary(
     layout: LibraryLayout,
@@ -147,6 +177,9 @@ export async function inventLibrary(
         CREATE TABLE ZPERSON (
             Z_PK INTEGER PRIMARY KEY, ZFULLNAME VARCHAR, ZDISPLAYNAME VARCHAR, ZKEYFACE INTEGER
             ${photos8 ? ', ZPERSONUUID VARCHAR' : ''}
+        );
+        CREATE TABLE ZDETECTEDFACEPRINT (
+            Z_PK INTEGER PRIMARY KEY, ZFACEPRINTVERSION INTEGER, ZFACE INTEGER, ZDATA BLOB
         );
         CREATE TABLE ZDETECTEDFACE (
             Z_PK INTEGER PRIMARY KEY, ZUUID VARCHAR, ${toAsset} INTEGER, ${toPerson} INTEGER,
@@ -252,6 +285,12 @@ export async function inventLibrary(
             );
         }
         db.run(`INSERT INTO ZDETECTEDFACE VALUES (${values.map(() => '?').join(', ')})`, values);
+        if (photos8 && f.print) {
+            db.run(
+                'INSERT INTO ZDETECTEDFACEPRINT (ZFACEPRINTVERSION, ZFACE, ZDATA) VALUES (15, ?, ?)',
+                [i + 1, f.print]
+            );
+        }
     });
     return db;
 }

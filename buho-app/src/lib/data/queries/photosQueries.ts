@@ -870,3 +870,70 @@ export async function getPeopleTraits(minFaces = UNNAMED_MIN_FACES): Promise<Per
         };
     });
 }
+
+/** A face with its faceprint, for the map of resemblance. */
+export interface PrintedFace {
+    uuid: string;
+    asset: string;
+    taken: string;
+    personKey: string | null;
+    person: string | null;
+    /** How many faces Photos grouped under that person in the whole library. */
+    personFaces: number;
+    centerX: number;
+    centerY: number;
+    size: number;
+    roll: number | null;
+    print: Float32Array;
+}
+
+/** Every face whose faceprint could be read, in the order they were taken. */
+export async function getPrintedFaces(): Promise<PrintedFace[]> {
+    if (!(await hasFaces())) return [];
+    const rows = await query<{
+        uuid: string;
+        asset: string;
+        taken: string;
+        personKey: SqlText;
+        person: SqlText;
+        personFaces: SqlNumber;
+        centerX: SqlNumber;
+        centerY: SqlNumber;
+        size: SqlNumber;
+        roll: SqlNumber;
+        print: Iterable<number> | ArrayLike<number> | null;
+    }>(
+        `WITH counts AS (
+            SELECT person_key, CAST(COUNT(*) AS DOUBLE) AS n FROM photo_faces
+            WHERE person_key IS NOT NULL GROUP BY person_key
+         )
+         SELECT f.uuid, f.asset, CAST(p.timestamp AS VARCHAR) AS taken,
+                f.person_key AS personKey, f.person, COALESCE(c.n, 1) AS personFaces,
+                f.center_x AS centerX, f.center_y AS centerY, f.size, f.roll, f.print
+         FROM photo_faces f
+         JOIN photos p ON p.source = f.source AND p.uuid = f.asset
+         LEFT JOIN counts c ON c.person_key = f.person_key
+         WHERE f.print IS NOT NULL AND f.center_x IS NOT NULL AND f.size > 0
+         ORDER BY p.timestamp, f.uuid`
+    );
+    return rows.flatMap((row) => {
+        // A list comes back as an Arrow vector in the browser, an array in Node.
+        const print = row.print == null ? null : Float32Array.from(row.print as Iterable<number>);
+        if (!print?.length) return [];
+        return [
+            {
+                uuid: row.uuid,
+                asset: row.asset,
+                taken: row.taken,
+                personKey: row.personKey,
+                person: row.person,
+                personFaces: Number(row.personFaces),
+                centerX: Number(row.centerX),
+                centerY: Number(row.centerY),
+                size: Number(row.size),
+                roll: num(row.roll),
+                print,
+            },
+        ];
+    });
+}

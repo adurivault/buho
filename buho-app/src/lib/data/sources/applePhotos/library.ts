@@ -8,6 +8,7 @@ import {
     type PhotoSubtype,
 } from '#lib/types/photos.ts';
 import { wallClock, wallClockDate } from '#lib/utils/wallClock.ts';
+import { decodeFaceprint } from './faceprint';
 
 /**
  * Reading `Photos.sqlite`, the Core Data store behind an Apple Photos library.
@@ -76,13 +77,15 @@ const COMPUTED = 'ZCOMPUTEDASSETATTRIBUTES';
 const EXTENDED = 'ZEXTENDEDATTRIBUTES';
 const FACE = 'ZDETECTEDFACE';
 const PERSON = 'ZPERSON';
+/** Each face's faceprint, in a table of its own. */
+const FACEPRINT = 'ZDETECTEDFACEPRINT';
 
 /** Table name (upper case) → its column names (upper case). */
 type Schema = Map<string, Set<string>>;
 
 function readSchema(db: SqliteReader): Schema {
     const schema: Schema = new Map();
-    const wanted = [...ASSET_TABLES, ADDITIONAL, COMPUTED, EXTENDED, FACE, PERSON];
+    const wanted = [...ASSET_TABLES, ADDITIONAL, COMPUTED, EXTENDED, FACE, PERSON, FACEPRINT];
     const present = sqliteRows<{ name: string }>(
         db,
         `SELECT name FROM sqlite_master WHERE type = 'table'`
@@ -286,6 +289,7 @@ function readFaces(db: SqliteReader, schema: Schema): FaceRead[] {
         db,
         `SELECT ${select.join(', ')} FROM ${FACE} f ${join} WHERE ${conditions.join(' AND ')}`
     );
+    const prints = readFaceprints(db, schema);
 
     return rows.map((row) => {
         // A face Photos never analysed holds 0 in every code: no guess at all,
@@ -319,10 +323,29 @@ function readFaces(db: SqliteReader, schema: Schema): FaceRead[] {
             // Photos writes -1 where it did not measure the capture.
             quality: numberOrNull(row.quality) === -1 ? null : numberOrNull(row.quality),
             blur: numberOrNull(row.blur),
+            print: prints.get(Number(row.pk)) ?? null,
             attributes,
         };
         return { assetPk: Number(row.asset), face };
     });
+}
+
+/** Each face's faceprint, by the face's row, where one can be read. */
+function readFaceprints(db: SqliteReader, schema: Schema): Map<number, Float32Array> {
+    const prints = new Map<number, Float32Array>();
+    const table = schema.get(FACEPRINT);
+    if (!table?.has('ZFACE') || !table.has('ZDATA')) return prints;
+    const rows = sqliteRows<{ face: number; data: unknown }>(
+        db,
+        `SELECT ZFACE AS face, ZDATA AS data FROM ${FACEPRINT}
+         WHERE ZFACE IS NOT NULL AND ZDATA IS NOT NULL`
+    );
+    for (const row of rows) {
+        if (!(row.data instanceof Uint8Array) || prints.has(Number(row.face))) continue;
+        const vector = decodeFaceprint(row.data);
+        if (vector) prints.set(Number(row.face), vector);
+    }
+    return prints;
 }
 
 const numberOrNull = (value: unknown): number | null =>

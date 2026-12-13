@@ -20,6 +20,7 @@ import {
     getFrames,
     getGuessedAttributes,
     getPeopleTraits,
+    getPrintedFaces,
     getGuessesOverTime,
     getLibraryFacts,
     getPeople,
@@ -136,6 +137,7 @@ function face(uuid: string, asset: string, extra: Partial<PhotoFace> = {}): Phot
         yaw: null,
         quality: null,
         blur: null,
+        print: null,
         attributes: {},
         ...extra,
     };
@@ -419,7 +421,14 @@ describe('the faces page’s reads', () => {
                 size: 0.15,
                 attributes: { age: 4, smile: 1 },
             }),
-            face('F4', 'A', { personKey: 'P-SAM', person: 'Sam', size: 0.1 }),
+            face('F4', 'A', {
+                personKey: 'P-SAM',
+                person: 'Sam',
+                size: 0.1,
+                print: Float32Array.from({ length: 128 }, (_, i) =>
+                    i === 0 ? 0.6 : i === 1 ? 0.8 : 0
+                ),
+            }),
             face('F5', 'C', { personKey: 'P-SAM', person: 'Sam', size: 0.1 }),
             // Met once: a person of one face, and a face of nobody.
             face('F6', 'A', { personKey: 'P-PASSERBY', size: 0.12 }),
@@ -519,6 +528,16 @@ describe('the faces page’s reads', () => {
         ]);
     });
 
+    it('gives the faces whose faceprint was read, with it', async () => {
+        const printed = await getPrintedFaces();
+        expect(printed.map((f) => [f.uuid, f.personKey, f.personFaces])).toEqual([
+            ['F4', 'P-SAM', 2],
+        ]);
+        expect(printed[0].print).toHaveLength(128);
+        expect(printed[0].print[0]).toBeCloseTo(0.6, 5);
+        expect(printed[0].print[1]).toBeCloseTo(0.8, 5);
+    });
+
     it('reads nothing before a library with faces is dropped', async () => {
         conn.query('DROP TABLE photo_faces');
         expect(await getFlipFaces({ personKey: 'P-ALEX' }, 0.07)).toEqual({ faces: [], total: 0 });
@@ -526,6 +545,7 @@ describe('the faces page’s reads', () => {
         expect(await getSeenOnceCount()).toBe(0);
         expect(await getFaceCount()).toBe(0);
         expect(await getPeopleTraits()).toEqual([]);
+        expect(await getPrintedFaces()).toEqual([]);
     });
 });
 

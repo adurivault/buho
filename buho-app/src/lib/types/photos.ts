@@ -204,6 +204,12 @@ export interface PhotoFace {
      */
     quality: number | null;
     blur: number | null;
+    /**
+     * The faceprint: the 128 numbers Photos' face model turned the face into,
+     * a unit vector; faces that look alike point the same way. Null where
+     * Photos keeps none, or keeps one in a layout not read yet.
+     */
+    print: Float32Array | null;
     /** Photos' guesses, by attribute, as the raw codes it stores. */
     attributes: Partial<Record<FaceAttributeId, number>>;
 }

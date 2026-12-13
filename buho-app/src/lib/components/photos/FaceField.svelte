@@ -2,6 +2,9 @@
     /** The face under the pointer, for the card beside it. */
     export interface FieldHover {
         uuid: string;
+        /** The photo it is in, and when it was taken, for the card. */
+        asset: string;
+        taken: string;
         text: string;
         clientX: number;
         clientY: number;
@@ -213,6 +216,8 @@
         const p = points[i];
         onHover({
             uuid: p.face.uuid,
+            asset: p.face.asset,
+            taken: p.face.taken,
             text: `${x.label}: ${x.format(p.x)} · ${y.label}: ${y.format(p.y)}`,
             clientX: event.clientX,
             clientY: event.clientY,

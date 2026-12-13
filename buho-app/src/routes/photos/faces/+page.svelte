@@ -8,12 +8,14 @@
         getFrames,
         getPeople,
         getPeopleTraits,
+        getPrintedFaces,
         getSeenOnceCount,
         type FaceGroup,
         type FlipFaces,
         type FrameFace,
         type PersonSummary,
         type PersonTraits,
+        type PrintedFace,
     } from '#lib/data/queries/photosQueries.ts';
     import { storedPhotos } from '#lib/photos/scores.ts';
     import { MIN_FLIP_SIZE } from '#lib/photos/flipbook.ts';
@@ -26,6 +28,15 @@
         type MeasureId,
     } from '#lib/photos/faceMeasures.ts';
     import { dropWanted } from '#lib/photos/faceCuts.ts';
+    import {
+        indexLookAlikes,
+        libraryTwins,
+        lookAlikesOf,
+        strangerTwin,
+    } from '#lib/photos/lookAlikes.ts';
+    import { faceMap } from '#lib/stores/faceMapStore.svelte.ts';
+    import { themeStore } from '#lib/stores/themeStore.svelte.ts';
+    import { categoricalColor } from '#lib/utils/dimensionColors.ts';
     import ModuleEmptyState from '#lib/components/ModuleEmptyState.svelte';
     import LoadingOverlay from '#lib/components/LoadingOverlay.svelte';
     import InfoHint from '#lib/components/InfoHint.svelte';
@@ -35,6 +46,8 @@
     import FaceField, { type FieldHover } from '#lib/components/photos/FaceField.svelte';
     import FaceTraits from '#lib/components/photos/FaceTraits.svelte';
     import FaceHoverCard from '#lib/components/photos/FaceHoverCard.svelte';
+    import FaceMap from '#lib/components/photos/FaceMap.svelte';
+    import FaceLookAlikes from '#lib/components/photos/FaceLookAlikes.svelte';
 
     /**
      * The face as the unit: not a person, not a photo. One person's faces —
@@ -66,6 +79,8 @@
     /** Which axis the next measure picked goes to. */
     let armed = $state<'x' | 'y'>('x');
     let hover = $state<FieldHover | null>(null);
+    /** What the right-hand field shows: faces on two measures, or by resemblance. */
+    let view = $state<'measures' | 'resemblance'>('resemblance');
     let rightHeight = $state(0);
 
     /** How many people the traits put side by side: enough to compare, few enough to see. */
@@ -84,6 +99,11 @@
         if (readFor === rows) return;
         readFor = rows;
         loading = true;
+        // The map takes a few seconds in a worker: started now, ready by the time it is looked at.
+        void getPrintedFaces().then((printed) => {
+            faceMap.compute(printed);
+            if (printed.length < 3) view = 'measures';
+        });
         void Promise.all([getPeople(), getPeopleTraits(), getSeenOnceCount(), getFaceCount()]).then(
             ([found, summed, once, count]) => {
                 people = found;
@@ -207,8 +227,11 @@
         return picked && !top.includes(picked) ? [...top, picked] : top;
     });
 
-    function hop(other: FrameFace) {
-        if (!face) return;
+    /**
+     * To another face: the flipbook moves to it if it is in the group shown,
+     * else runs through its person's faces — or the faces met once — from it.
+     */
+    function goTo(other: Pick<FrameFace, 'uuid' | 'personKey' | 'personFaces'>, taken: string) {
         const next: FaceGroup =
             other.personKey && other.personFaces >= 2
                 ? { personKey: other.personKey }
@@ -224,13 +247,56 @@
             if (there >= 0) index = there;
             return;
         }
-        landing = { uuid: other.uuid, taken: face.taken };
+        landing = { uuid: other.uuid, taken };
         group = next;
     }
 
-    const hovered = $derived(
-        hover ? (flip.faces.find((f) => f.uuid === hover!.uuid) ?? null) : null
+    function hop(other: FrameFace) {
+        if (face) goTo(other, face.taken);
+    }
+
+    // --- Resemblance ------------------------------------------------------------
+
+    const resemblance = $derived(
+        faceMap.vectors && faceMap.faces.length
+            ? indexLookAlikes(faceMap.faces, faceMap.vectors)
+            : null
     );
+    /** The people met most, each in a colour of their own on the map. */
+    const colours = $derived.by(() => {
+        void themeStore.theme;
+        const out = new Map<string, string>();
+        const met = [...(resemblance?.people ?? [])].sort(
+            (a, b) => b.faces.length - a.faces.length
+        );
+        met.slice(0, 8).forEach((person, slot) =>
+            out.set(person.personKey, categoricalColor(slot))
+        );
+        return out;
+    });
+    const coloured = $derived(
+        (resemblance?.people ?? [])
+            .filter((p) => colours.has(p.personKey))
+            .map((p) => ({ key: p.personKey, name: p.name, colour: colours.get(p.personKey)! }))
+    );
+    const lookAlikes = $derived(
+        resemblance && selectedKey ? lookAlikesOf(resemblance, selectedKey) : []
+    );
+    const stranger = $derived(
+        resemblance && selectedKey ? strangerTwin(resemblance, selectedKey) : null
+    );
+    const twins = $derived(resemblance && !selectedKey ? libraryTwins(resemblance) : []);
+    /** Whether a face on the map is one of the group the flipbook runs through. */
+    const picked = $derived.by(() => {
+        const shown = group;
+        if (!shown || 'everyone' in shown) return () => false;
+        if ('seenOnce' in shown) return (f: PrintedFace) => !f.personKey || f.personFaces < 2;
+        return (f: PrintedFace) => f.personKey === shown.personKey;
+    });
+
+    function pickOnMap(picked: PrintedFace) {
+        goTo(picked, picked.taken);
+    }
     /** The traits take what they need, up to two fifths of the column; the field the rest. */
     const traitsRoom = $derived(Math.max(120, Math.round(rightHeight * 0.42) - 48));
 </script>
@@ -322,63 +388,119 @@
         </div>
 
         <div class="right" bind:clientHeight={rightHeight}>
-            <section class="panel field" aria-label="Faces on two axes">
+            <section class="panel field" aria-label="Faces on two axes, or by resemblance">
                 <header>
-                    <h3>Faces on two axes</h3>
-                    <div class="axes" role="group" aria-label="Axes">
+                    <div class="views" role="group" aria-label="What the faces are placed by">
                         <button
                             type="button"
-                            class="slot"
-                            class:armed={armed === 'x'}
-                            onclick={() => (armed = 'x')}
+                            class:on={view === 'resemblance'}
+                            aria-pressed={view === 'resemblance'}
+                            disabled={faceMap.faces.length < 3}
+                            onclick={() => (view = 'resemblance')}
                         >
-                            ↔ {measureById(axisX).label}
+                            By resemblance
                         </button>
                         <button
                             type="button"
-                            class="slot"
-                            class:armed={armed === 'y'}
-                            onclick={() => (armed = 'y')}
+                            class:on={view === 'measures'}
+                            aria-pressed={view === 'measures'}
+                            onclick={() => (view = 'measures')}
                         >
-                            ↕ {measureById(axisY).label}
+                            On two axes
                         </button>
                     </div>
-                    <div class="chips" role="group" aria-label="Measures">
-                        {#each AXES.filter((id) => usable.has(id)) as id (id)}
+                    {#if view === 'resemblance'}
+                        <ul class="legend" aria-label="People in colour">
+                            {#each coloured as person (person.key)}
+                                <li>
+                                    <span class="swatch" style:background={person.colour}></span>
+                                    {person.name?.split(/\s+/)[0] ?? 'Not named'}
+                                </li>
+                            {/each}
+                        </ul>
+                        <InfoHint
+                            text="Each dot is a face, placed near the faces whose faceprints are most alike — the vectors Photos’ face model keeps for every face, read from the library in this tab. Photos’ people come out as islands; where two islands touch, two people look alike. The faces of the group shown are the larger dots."
+                        />
+                    {:else}
+                        <div class="axes" role="group" aria-label="Axes">
                             <button
                                 type="button"
-                                class="chip"
-                                class:on={id === axisX || id === axisY}
-                                title={measureById(id).hint}
-                                onclick={() => pickAxis(id)}
+                                class="slot"
+                                class:armed={armed === 'x'}
+                                onclick={() => (armed = 'x')}
                             >
-                                {measureById(id).short}{id === axisX
-                                    ? ' ↔'
-                                    : id === axisY
-                                      ? ' ↕'
-                                      : ''}
+                                ↔ {measureById(axisX).label}
                             </button>
-                        {/each}
-                    </div>
-                    <InfoHint
-                        text="Each face takes a tile, as close as it can get to where its two measures put it, drawn as it was in its photo. Pick an axis, then a measure. A click shows that face in the flipbook."
-                    />
-                </header>
-                <div class="field-body">
-                    {#if flip.faces.length}
-                        <FaceField
-                            faces={flip.faces}
-                            x={measureById(axisX)}
-                            y={measureById(axisY)}
-                            current={face?.uuid ?? null}
-                            onPick={(uuid) => {
-                                const there = faces.findIndex((f) => f.uuid === uuid);
-                                if (there >= 0) index = there;
-                            }}
-                            onHover={(h) => (hover = h)}
+                            <button
+                                type="button"
+                                class="slot"
+                                class:armed={armed === 'y'}
+                                onclick={() => (armed = 'y')}
+                            >
+                                ↕ {measureById(axisY).label}
+                            </button>
+                        </div>
+                        <div class="chips" role="group" aria-label="Measures">
+                            {#each AXES.filter((id) => usable.has(id)) as id (id)}
+                                <button
+                                    type="button"
+                                    class="chip"
+                                    class:on={id === axisX || id === axisY}
+                                    title={measureById(id).hint}
+                                    onclick={() => pickAxis(id)}
+                                >
+                                    {measureById(id).short}{id === axisX
+                                        ? ' ↔'
+                                        : id === axisY
+                                          ? ' ↕'
+                                          : ''}
+                                </button>
+                            {/each}
+                        </div>
+                        <InfoHint
+                            text="Each face takes a tile, as close as it can get to where its two measures put it, drawn as it was in its photo. Pick an axis, then a measure. A click shows that face in the flipbook."
                         />
                     {/if}
-                </div>
+                </header>
+                {#if view === 'resemblance'}
+                    <div class="resemblance">
+                        <div class="map-body">
+                            <FaceMap
+                                faces={faceMap.faces}
+                                positions={faceMap.positions}
+                                {colours}
+                                {picked}
+                                current={face?.uuid ?? null}
+                                onPick={pickOnMap}
+                                onHover={(h) => (hover = h)}
+                            />
+                            {#if faceMap.stage !== 'done'}
+                                <span class="forming">
+                                    {faceMap.stage === 'neighbours'
+                                        ? `Comparing ${faceMap.faces.length.toLocaleString()} faceprints…`
+                                        : `Laying the faces out… ${Math.round(faceMap.progress * 100).toLocaleString()}%`}
+                                </span>
+                            {/if}
+                        </div>
+                        <FaceLookAlikes {name} {lookAlikes} {stranger} {twins} onPick={pickOnMap} />
+                    </div>
+                {:else}
+                    <div class="field-body">
+                        {#if flip.faces.length}
+                            <FaceField
+                                faces={flip.faces}
+                                x={measureById(axisX)}
+                                y={measureById(axisY)}
+                                current={face?.uuid ?? null}
+                                onPick={(uuid) => {
+                                    const there = faces.findIndex((f) => f.uuid === uuid);
+                                    if (there >= 0) index = there;
+                                }}
+                                onHover={(h) => (hover = h)}
+                            />
+                        {/if}
+                    </div>
+                {/if}
             </section>
             {#if compared.length > 1}
                 <section class="panel traits" aria-label="People, trait by trait">
@@ -409,10 +531,10 @@
         {/if}
     {/if}
 
-    {#if hover && hovered}
+    {#if hover}
         <FaceHoverCard
-            asset={hovered.asset}
-            taken={hovered.taken}
+            asset={hover.asset}
+            taken={hover.taken}
             text={hover.text}
             clientX={hover.clientX}
             clientY={hover.clientY}
@@ -591,6 +713,83 @@
     .field-body {
         flex: 1;
         min-height: 0;
+    }
+
+    .views {
+        display: flex;
+        padding: 2px;
+        border-radius: 999px;
+        background: hsl(var(--muted));
+    }
+
+    .views button {
+        height: 1.6rem;
+        padding: 0 0.75rem;
+        border: 0;
+        border-radius: 999px;
+        background: none;
+        font-size: 0.75rem;
+        color: hsl(var(--muted-foreground));
+        cursor: pointer;
+    }
+
+    .views button.on {
+        background: hsl(var(--card));
+        color: var(--module-accent);
+        font-weight: 600;
+        box-shadow: 0 1px 2px hsl(0 0% 0% / 0.12);
+    }
+
+    .views button:disabled {
+        cursor: default;
+        opacity: 0.5;
+    }
+
+    .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.2rem 0.6rem;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        font-size: 0.7rem;
+    }
+
+    .legend li {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+    }
+
+    .swatch {
+        width: 0.55rem;
+        height: 0.55rem;
+        border-radius: 999px;
+    }
+
+    .resemblance {
+        flex: 1;
+        min-height: 0;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 13rem;
+        gap: 0.75rem;
+    }
+
+    .map-body {
+        position: relative;
+        min-height: 0;
+    }
+
+    .forming {
+        position: absolute;
+        left: 0.5rem;
+        top: 0.25rem;
+        padding: 0.1rem 0.5rem;
+        border-radius: 999px;
+        background: hsl(var(--card) / 0.85);
+        font-size: 0.72rem;
+        color: hsl(var(--muted-foreground));
+        pointer-events: none;
     }
 
     @media (max-width: 1023px) {

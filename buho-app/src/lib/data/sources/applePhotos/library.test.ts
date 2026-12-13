@@ -7,8 +7,10 @@ import { PHOTO_SCORES } from '#lib/types/photos.ts';
 import type { ImportEntry } from '../types';
 import { readPhotosLibrary, UnsupportedLibraryError } from './library';
 import {
+    inventFaceprint,
     inventLibrary,
     MISSING_IN_PHOTOS5,
+    unitVector,
     type InventedAsset,
     type InventedFace,
     type LibraryLayout,
@@ -129,17 +131,25 @@ const FACES: InventedFace[] = [
         yaw: -0.5,
         quality: 0.4,
         blur: 0.25,
+        print: inventFaceprint(unitVector(3, 0.6)),
         attributes: { ZAGETYPE: 3, ZGENDERTYPE: 2, ZSMILETYPE: 1 },
     },
-    { asset: 1, person: 1 },
+    // A print in a layout not read yet: no vector rather than noise.
+    { asset: 1, person: 1, print: inventFaceprint(unitVector(5).map((x) => x * 3)) },
     { asset: 1, person: 2 },
     // Detected, never named.
     { asset: 1, person: 3 },
     { asset: 1, person: null },
     // Hidden by the user: not a face.
     { asset: 1, person: 2, hidden: true },
-    // Analysed: an age guessed, the smile left at 0 — not guessed.
-    { asset: 4, person: 1, attributes: { ZAGETYPE: 5, ZSMILETYPE: 0 } },
+    // Analysed: an age guessed, the smile left at 0 — not guessed. Its print
+    // is the second of two blocks.
+    {
+        asset: 4,
+        person: 1,
+        attributes: { ZAGETYPE: 5, ZSMILETYPE: 0 },
+        print: inventFaceprint(unitVector(7), { blocks: 2, at: 1 }),
+    },
     { asset: 11, person: 4, detectionType: 4 },
 ];
 
@@ -291,8 +301,16 @@ describe.each(['photos5', 'photos8'] as const)('readPhotosLibrary on a %s librar
             yaw: layout === 'photos8' ? -0.5 : null,
             quality: layout === 'photos8' ? 0.4 : null,
             blur: layout === 'photos8' ? 0.25 : null,
+            print: layout === 'photos8' ? expect.any(Float32Array) : null,
             attributes: { age: 3, gender: 2, smile: 1 },
         });
+        if (layout === 'photos8') {
+            // The faceprint: a unit vector, read as it was written.
+            expect(faces[0].print![3]).toBeCloseTo(0.8, 5);
+            expect(faces[0].print![4]).toBeCloseTo(0.6, 5);
+            expect(faces.find((f) => f.uuid === 'FACE-2')?.print).toBeNull();
+            expect(faces.find((f) => f.asset === 'D-SELFIE')?.print?.[7]).toBeCloseTo(1, 5);
+        }
         const key = faces.find((f) => f.asset === 'D-SELFIE');
         expect(key).toMatchObject({ personKey: alex, keyFace: true, attributes: { age: 5 } });
         // A face Photos never analysed: 0 in every code, so no guess at all.
