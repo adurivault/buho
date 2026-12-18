@@ -238,18 +238,21 @@
     let xCanvas: HTMLCanvasElement | null = null;
     let yCanvas: HTMLCanvasElement | null = null;
     /**
-     * Run `apply` on a brush layer. d3's brush typings only accept a `<g>`; the
-     * layers are `<svg>` overlays, which d3 drives the same way at runtime.
+     * Run `apply` on a brush layer. The layer is a `<g>` inside the `<svg>`
+     * overlay, never the `<svg>` itself: the brush listens for presses on the
+     * element it is called on and reads its part from whatever was hit, and an
+     * `<svg>` is hit in its own margins outside the brush extent, where there
+     * is no part to read (a TypeError in d3-brush on every such press).
      */
     function onBrushLayer(
-        layer: SVGSVGElement | null,
+        layer: SVGGElement | null,
         apply: (g: d3.Selection<SVGGElement, unknown, null, undefined>) => void
     ) {
-        if (layer) apply(d3.select(layer as unknown as SVGGElement));
+        if (layer) apply(d3.select(layer));
     }
 
-    let xBrushLayer: SVGSVGElement | null = null;
-    let yBrushLayer: SVGSVGElement | null = null;
+    let xBrushLayer: SVGGElement | null = null;
+    let yBrushLayer: SVGGElement | null = null;
 
     let mainCtx: CanvasRenderingContext2D | null = null;
     let xCtx: CanvasRenderingContext2D | null = null;
@@ -1128,7 +1131,9 @@
                 width={panel.sideWidth * dpr}
                 height={panel.mainHeight * dpr}
             ></canvas>
-            <svg bind:this={yBrushLayer} width={panel.sideWidth} height={panel.mainHeight}></svg>
+            <svg width={panel.sideWidth} height={panel.mainHeight}>
+                <g bind:this={yBrushLayer}></g>
+            </svg>
         </div>
 
         <div class="main-area" bind:clientWidth={mainBoxWidth} bind:clientHeight={mainBoxHeight}>
@@ -1179,7 +1184,9 @@
                 width={panel.mainWidth * dpr}
                 height={panel.bottomHeight * dpr}
             ></canvas>
-            <svg bind:this={xBrushLayer} width={panel.mainWidth} height={panel.bottomHeight}></svg>
+            <svg width={panel.mainWidth} height={panel.bottomHeight}>
+                <g bind:this={xBrushLayer}></g>
+            </svg>
         </div>
     </div>
 </div>
