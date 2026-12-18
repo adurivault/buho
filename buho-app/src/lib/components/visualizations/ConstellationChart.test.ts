@@ -58,4 +58,38 @@ describe('ConstellationChart', () => {
         expect(resetBtn).toBeTruthy();
         expect(resetBtn?.textContent).toBe('Reset view');
     });
+
+    /**
+     * The brush extents stop short of their `<svg>` overlays (the axis labels,
+     * the side insets), so a press can land on the `<svg>` itself. With the
+     * brush called on the `<svg>`, d3-brush read `__data__.type` off it and
+     * threw a TypeError on every such press. It lives on a `<g>` now, which has
+     * no area of its own outside the brush's rects.
+     */
+    it('lets a press in the margin around an axis brush through without an error', () => {
+        const errors: unknown[] = [];
+        const onError = (event: ErrorEvent) => {
+            errors.push(event.error);
+            event.preventDefault();
+        };
+        window.addEventListener('error', onError);
+        try {
+            const { container } = render(ConstellationChart, {
+                data: mockData,
+                width: 800,
+                height: 600,
+                timeDomain: [1672530000000, 1672540000000] as [number, number],
+            });
+            vi.runOnlyPendingTimers();
+
+            for (const area of ['.x-area', '.y-area']) {
+                const svg = container.querySelector(`${area} svg`);
+                expect(svg?.querySelector(':scope > g > .overlay')).toBeTruthy();
+                svg!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+            }
+            expect(errors).toEqual([]);
+        } finally {
+            window.removeEventListener('error', onError);
+        }
+    });
 });
