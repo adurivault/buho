@@ -1,17 +1,20 @@
 <script lang="ts">
     import { page } from '$app/state';
     import { resolve } from '$app/paths';
-    import type { NavGroup } from '#lib/navigation.ts';
+    import type { NavGroup, NavPage } from '#lib/navigation.ts';
 
     /**
      * A group's pages as tabs, for phones only: there the rail is a bottom bar
      * with no room for a second level. On a wider screen the rail opens the
      * group to list the same pages (AppSidebar), so these tabs step aside.
+     *
+     * `pages` narrows the group to the ones on offer (`pagesOnOffer`), as the
+     * rail does for a module that holds nothing.
      */
-    let { group }: { group: NavGroup } = $props();
+    let { group, pages = group.pages }: { group: NavGroup; pages?: NavPage[] } = $props();
 
     const tabs = $derived(
-        group.pages.map((navPage) => ({ label: navPage.label, href: resolve(navPage.href) }))
+        pages.map((navPage) => ({ label: navPage.label, href: resolve(navPage.href) }))
     );
 
     function isActive(href: string): boolean {

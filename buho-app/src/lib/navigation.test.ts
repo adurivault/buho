@@ -1,6 +1,17 @@
 import { describe, expect, test } from 'vitest';
 import { DATA_MODULES } from '#lib/data/modules.ts';
-import { ACROSS_MODULES, inGroup, moduleGroup } from './navigation';
+import { ACROSS_MODULES, inGroup, moduleGroup, pagesOnOffer } from './navigation';
+
+/**
+ * Each module page's `ssr` flag, by href (`listening/guide`). A page rendered on
+ * the server is one whose content is in the HTML before any import; the rest
+ * inherit `ssr = false` from the root layout and are empty shells until then.
+ */
+const ssrByHref = Object.fromEntries(
+    Object.entries(
+        import.meta.glob<boolean>('/src/routes/*/*/+page.ts', { import: 'ssr', eager: true })
+    ).map(([file, ssr]) => [file.replace(/^\/src\/routes\//, '').replace(/\/\+page\.ts$/, ''), ssr])
+);
 
 describe('navigation', () => {
     test('a module opens on the page its sidebar entry has always pointed at', () => {
@@ -14,6 +25,32 @@ describe('navigation', () => {
             if (!module.guide) continue;
             expect(moduleGroup(module.id).pages.map((page) => page.href)).toContain(module.guide);
         }
+    });
+
+    test('a page reads with nothing imported exactly when it is rendered on the server', () => {
+        // Offering a page before any import is only honest if it has something
+        // to say then, and a guide that gains a server render should be offered.
+        const guides = ['listening/guide', 'positions/guide', 'photos/guide'];
+        for (const href of guides) expect(ssrByHref[href]).toBe(true);
+        for (const module of DATA_MODULES) {
+            for (const page of moduleGroup(module.id).pages) {
+                expect(page.readsEmpty === true, page.href).toBe(ssrByHref[page.href] === true);
+            }
+        }
+    });
+
+    test('a module holding nothing offers its welcome and the pages that read without data', () => {
+        const hrefs = (id: Parameters<typeof moduleGroup>[0], loaded: boolean) =>
+            pagesOnOffer(moduleGroup(id), loaded).map((page) => page.href);
+
+        expect(hrefs('listening', false)).toEqual(['listening/explore', 'listening/guide']);
+        expect(hrefs('photos', false)).toEqual(['photos/explore', 'photos/guide']);
+        expect(hrefs('messages', false)).toEqual(['messages/explore']);
+        expect(hrefs('listening', true)).toEqual([
+            'listening/explore',
+            'listening/guide',
+            'listening/others',
+        ]);
     });
 
     test('every page says what it is, for the tooltip', () => {

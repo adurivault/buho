@@ -30,5 +30,6 @@ export type IconName =
     | 'circles-overlap'
     | 'layout-dashboard'
     | 'book-open'
+    | 'chart-no-axes-column'
     | 'trophy'
     | 'scan-face';

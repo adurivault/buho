@@ -12,6 +12,7 @@
         ACROSS_MODULES,
         inGroup,
         moduleGroup,
+        pagesOnOffer,
         type NavGroup,
         type NavPage,
     } from '#lib/navigation.ts';
@@ -58,16 +59,17 @@
     </a>
 
     <!-- One group per line: the pages across modules, then each module. The
-         group you are in opens to show its pages, a glyph each (or its place
-         in the group when it has none); the tooltip says what each one is.
-         A module opens only once it holds data: until then every one of its
-         pages shows the same welcome. -->
+         group you are in opens to show its pages, a glyph each; the tooltip
+         says what each one is.
+         A module that holds nothing offers only its welcome and the guides
+         that read without data: its other pages would repeat the welcome. -->
     <nav aria-label="Main">
         <ul>
             {#each entries as { group, module }, index (group.id)}
                 {@const active = inGroup(group, page.route.id)}
                 {@const loaded = module ? dataStore.loaded[module] : false}
-                {@const open = active && group.pages.length > 1 && (!module || loaded)}
+                {@const pages = module ? pagesOnOffer(group, loaded) : group.pages}
+                {@const open = active && pages.length > 1}
                 {#if index === 1}
                     <li class="divider" aria-hidden="true"></li>
                 {/if}
@@ -96,7 +98,7 @@
                     </a>
                     {#if open}
                         <ul class="pages" aria-label="{group.label} pages">
-                            {#each group.pages as navPage, i (navPage.href)}
+                            {#each pages as navPage, i (navPage.href)}
                                 {@const current = isCurrent(navPage)}
                                 <li>
                                     <a
@@ -106,11 +108,7 @@
                                         aria-current={current ? 'page' : undefined}
                                         aria-describedby="tip-{group.id}-{i}"
                                     >
-                                        {#if navPage.icon}
-                                            <Icon name={navPage.icon} size={16} />
-                                        {:else}
-                                            <span class="number" aria-hidden="true">{i + 1}</span>
-                                        {/if}
+                                        <Icon name={navPage.icon} size={16} />
                                         <span class="sr-only">{navPage.label}</span>
                                         <span class="tip" aria-hidden="true">
                                             <strong>{navPage.label}</strong>
@@ -407,12 +405,6 @@
         color: var(--module-accent);
         background-color: hsl(var(--background));
         box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--module-accent) 45%, transparent);
-    }
-
-    .number {
-        font-family: var(--font-mono);
-        font-size: var(--text-small);
-        font-variant-numeric: tabular-nums;
     }
 
     /* What a glyph stands for, beside it on hover or focus: the rail has no
