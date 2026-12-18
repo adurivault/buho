@@ -119,8 +119,15 @@ const MODULE_PAGES: Record<ModuleId, NavPage[]> = {
             description: EXPLORE_DESCRIPTION,
         },
         {
-            label: 'Other',
+            label: 'Guide',
             href: 'messages/guide',
+            icon: 'book-open',
+            readsEmpty: true,
+            description: 'What a WhatsApp chat export holds, line by line, then day by day',
+        },
+        {
+            label: 'Others',
+            href: 'messages/others',
             icon: 'chart-no-axes-column',
             description: 'More charts of who you wrote to, and when',
         },

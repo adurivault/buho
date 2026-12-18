@@ -30,7 +30,7 @@ describe('navigation', () => {
     test('a page reads with nothing imported exactly when it is rendered on the server', () => {
         // Offering a page before any import is only honest if it has something
         // to say then, and a guide that gains a server render should be offered.
-        const guides = ['listening/guide', 'positions/guide', 'photos/guide'];
+        const guides = ['listening/guide', 'positions/guide', 'messages/guide', 'photos/guide'];
         for (const href of guides) expect(ssrByHref[href]).toBe(true);
         for (const module of DATA_MODULES) {
             for (const page of moduleGroup(module.id).pages) {
@@ -45,7 +45,8 @@ describe('navigation', () => {
 
         expect(hrefs('listening', false)).toEqual(['listening/explore', 'listening/guide']);
         expect(hrefs('photos', false)).toEqual(['photos/explore', 'photos/guide']);
-        expect(hrefs('messages', false)).toEqual(['messages/explore']);
+        expect(hrefs('messages', false)).toEqual(['messages/explore', 'messages/guide']);
+        expect(hrefs('steps', false)).toEqual(['steps/explore']);
         expect(hrefs('listening', true)).toEqual([
             'listening/explore',
             'listening/guide',

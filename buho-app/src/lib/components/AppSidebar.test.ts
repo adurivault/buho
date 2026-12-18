@@ -161,12 +161,17 @@ describe('AppSidebar', () => {
             );
         });
 
-        test('a module whose pages all need data stays closed until it holds some', () => {
+        test('a module with nothing in it holds back the pages that need data', () => {
             goTo('/messages/explore');
             render(AppSidebar);
 
             expect(link('Messages')).toHaveClass('active');
-            expect(screen.queryByRole('list', { name: 'Messages pages' })).toBeNull();
+            const pages = screen.getByRole('list', { name: 'Messages pages' });
+            expect(
+                within(pages)
+                    .getAllByRole('link')
+                    .map((a) => a.getAttribute('href'))
+            ).toEqual(['/messages/explore', '/messages/guide']);
         });
 
         test('only the group you are in opens', () => {
