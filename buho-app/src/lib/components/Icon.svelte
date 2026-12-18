@@ -2,6 +2,7 @@
     import Activity from '@lucide/svelte/icons/activity';
     import BookOpen from '@lucide/svelte/icons/book-open';
     import Calendar from '@lucide/svelte/icons/calendar';
+    import ChartNoAxesColumn from '@lucide/svelte/icons/chart-no-axes-column';
     import CirclePlay from '@lucide/svelte/icons/circle-play';
     import FoldedMap from '@lucide/svelte/icons/map';
     import Flower from '@lucide/svelte/icons/flower';
@@ -66,6 +67,9 @@
 {:else if name === 'book-open'}
     <!-- A guide: read from top to bottom. -->
     <BookOpen {size} />
+{:else if name === 'chart-no-axes-column'}
+    <!-- A module's other charts: the ones the guide and the Explorer left out. -->
+    <ChartNoAxesColumn {size} />
 {:else if name === 'trophy'}
     <!-- Photos' scores: its pictures ranked, the first of each score shown. -->
     <Trophy {size} />

@@ -2,7 +2,7 @@
     import { moduleById } from '#lib/data/modules.ts';
     import Icon from '#lib/components/Icon.svelte';
     import SourceNav from '#lib/components/SourceNav.svelte';
-    import { moduleGroup } from '#lib/navigation.ts';
+    import { moduleGroup, pagesOnOffer } from '#lib/navigation.ts';
     import ImportStatus from '#lib/components/ImportStatus.svelte';
     import ImportPill from '#lib/components/ImportPill.svelte';
     import HandheldGate from '#lib/components/handheld/HandheldGate.svelte';
@@ -16,21 +16,22 @@
     let { children } = $props();
 
     const group = moduleGroup(module.id);
+    const tabs = $derived(pagesOnOffer(group, dataStore.loaded[module.id]));
 </script>
 
 <div class="positions-shell" data-module={module.id}>
-    <header class="positions-header" class:bare={!dataStore.loaded[module.id]}>
+    <header class="positions-header" class:bare={tabs.length < 2}>
         <div class="header-left">
             <span class="source-title">
                 <Icon name={module.icon} size={18} />{title}
             </span>
         </div>
 
-        <!-- The views only differ once there is something to view: until then
-             each of them shows the same welcome. -->
+        <!-- Until something is loaded the views all show the same welcome,
+             but for a guide that reads without data: only those are offered. -->
         <div class="header-center">
-            {#if dataStore.loaded[module.id]}
-                <SourceNav {group} />
+            {#if tabs.length > 1}
+                <SourceNav {group} pages={tabs} />
             {/if}
         </div>
 

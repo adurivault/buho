@@ -130,7 +130,7 @@ describe('AppSidebar', () => {
             );
         });
 
-        test('a page has its glyph, or else its place in the group', () => {
+        test('every page has its glyph', () => {
             dataStore.loadUserData('listening');
             render(AppSidebar);
 
@@ -140,14 +140,33 @@ describe('AppSidebar', () => {
             const others = within(pages).getByRole('link', { name: 'Others' });
             expect(explore.querySelector('.lucide-layout-dashboard')).toBeTruthy();
             expect(guide.querySelector('.lucide-book-open')).toBeTruthy();
-            expect(others.querySelector('.number')).toHaveTextContent('3');
+            expect(others.querySelector('.lucide-chart-no-axes-column')).toBeTruthy();
             expect(tooltip(guide)).toBe('Your listening, told section by section');
         });
 
-        test('a module with nothing in it stays closed: its pages all show the welcome', () => {
+        test('a module with nothing in it offers its welcome and the guide that reads without it', () => {
+            // The guide's prose is there before any import; Others would only
+            // repeat the welcome, so it waits for data.
             render(AppSidebar);
 
-            expect(screen.queryByRole('list', { name: 'Listening pages' })).toBeNull();
+            const pages = screen.getByRole('list', { name: 'Listening pages' });
+            const links = within(pages).getAllByRole('link');
+            expect(links.map((a) => a.getAttribute('href'))).toEqual([
+                '/listening/explore',
+                '/listening/guide',
+            ]);
+            expect(within(pages).getByRole('link', { name: 'Guide' })).toHaveAttribute(
+                'aria-current',
+                'page'
+            );
+        });
+
+        test('a module whose pages all need data stays closed until it holds some', () => {
+            goTo('/messages/explore');
+            render(AppSidebar);
+
+            expect(link('Messages')).toHaveClass('active');
+            expect(screen.queryByRole('list', { name: 'Messages pages' })).toBeNull();
         });
 
         test('only the group you are in opens', () => {

@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/svelte';
 import '@testing-library/jest-dom/vitest';
 import { describe, expect, test, vi } from 'vitest';
 import SourceNav from './SourceNav.svelte';
-import { moduleGroup } from '#lib/navigation.ts';
+import { moduleGroup, pagesOnOffer } from '#lib/navigation.ts';
 
 // Mock $app/state — pathname is on the Explore view
 vi.mock('$app/state', () => ({
@@ -48,5 +48,14 @@ describe('SourceNav', () => {
         expect(exploreLink).toHaveAttribute('aria-current', 'page');
         expect(otherLink).not.toHaveClass('active');
         expect(otherLink).not.toHaveAttribute('aria-current');
+    });
+
+    test('lists only the pages it is given, as for a module that holds nothing', () => {
+        render(SourceNav, { group, pages: pagesOnOffer(group, false) });
+
+        expect(screen.getAllByRole('link').map((a) => a.textContent?.trim())).toEqual([
+            'Explore',
+            'Guide',
+        ]);
     });
 });
