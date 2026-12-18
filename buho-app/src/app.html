@@ -12,9 +12,11 @@
 	     Everything below is the site-wide fallback, and it has to stay: the
 	     dataset routes render no head at all without JavaScript, so a link to one
 	     shared into a chat app would come back as a bare URL. But a page that
-	     *does* declare its own title and description must win, and duplicated
-	     head tags are resolved by document order — the first one keeps. Hence the
-	     head slot above the defaults rather than below them.
+	     *does* declare its own title and description must win: after the build,
+	     scripts/write-seo-files.mjs drops each default a page's own head already
+	     set, keeping the first copy. Hence the head slot above the defaults
+	     rather than below them, which also makes the page's copy the one parsers
+	     keep in dev, where that step does not run.
 	-->
         %sveltekit.head%
 

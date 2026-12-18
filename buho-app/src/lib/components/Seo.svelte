@@ -7,11 +7,12 @@
      *
      * `app.html` carries the same set as a site-wide fallback, for the routes
      * that render no head of their own. This block is emitted into
-     * `%sveltekit.head%`, which sits *above* those defaults, so a page that uses
-     * this component wins every tag it sets — first title, first description
-     * and first card values are the ones parsers keep. The card *image* is not
-     * among them: it is the same picture on every page, and app.html states its
-     * dimensions, which scrapers need before they have fetched it.
+     * `%sveltekit.head%`, which sits *above* those defaults, and the build's
+     * last step (scripts/write-seo-files.mjs) drops every default this block
+     * already set, so the page ships one title, one description and one card.
+     * The card *image* is not among them: it is the same picture on every page,
+     * and app.html states its dimensions, which scrapers need before they have
+     * fetched it.
      */
     interface Props {
         title: string;
