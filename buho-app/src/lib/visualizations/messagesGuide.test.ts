@@ -1,24 +1,32 @@
 import { describe, expect, it } from 'vitest';
 import { parseWhatsappChat } from '#lib/data/sources/whatsappText/parser.ts';
 import { buildMessageRows } from '#lib/data/import/buildRows.ts';
-import { GAP_EDGES, type DayMessage } from '#lib/data/queries/messagesGuideQueries.ts';
+import {
+    GAP_EDGES,
+    type ChatsSummary,
+    type DayMessage,
+} from '#lib/data/queries/messagesGuideQueries.ts';
+import { fixMojibake } from '#lib/data/import/text.ts';
 import type { ImportEntry } from '#lib/data/sources/types.ts';
 import {
     EXAMPLE_CHAT,
-    EXAMPLE_MESSAGE,
-    LINE_GRAMMARS,
+    GUIDE_SOURCES,
     SESSION_BIN,
     busiestDay,
     chatListing,
+    chatRows,
     excerpt,
-    filesListing,
+    extraParts,
     focusDay,
     formatGap,
     gapRows,
-    messageListing,
+    mainGuideSource,
     messageMarks,
+    metaListing,
+    reactionRows,
     shareUnder,
 } from './messagesGuide';
+import { percent } from './listeningGuide';
 
 const entry = (name: string, text: string): ImportEntry => ({
     path: name,
@@ -47,24 +55,16 @@ describe('the example chat', () => {
         expect(thread.messages[1].text).toBe('Yes!\nLunch at the usual place?');
     });
 
-    it('stores the row the guide shows for it, with Alex as the one exporting', () => {
+    it('takes Alex, who wrote the most, for the one exporting', () => {
         const { rows, self } = buildMessageRows([{ ...thread, sourceId: 'whatsapp-text' }]);
         expect(self.whatsapp).toBe('Alex');
-        const answer = rows[1];
-        expect({
-            thread: answer.thread,
-            contact: answer.contact,
-            isGroup: answer.isGroup,
-            sender: answer.sender,
-            direction: answer.direction,
-            timestamp: answer.timestamp,
-            msgType: answer.msgType,
-            mediaKind: answer.mediaKind,
-            text: answer.text,
-            gapSeconds: answer.gapSeconds,
-            replyDelaySeconds: answer.replyDelaySeconds,
-            isSessionStart: answer.isSessionStart,
-        }).toEqual(EXAMPLE_MESSAGE);
+        expect(rows.map((row) => row.direction)).toEqual([
+            'received',
+            'sent',
+            'sent',
+            'sent',
+            'received',
+        ]);
     });
 
     it('fades the line the parser leaves out, and only that one', () => {
@@ -73,93 +73,8 @@ describe('the example chat', () => {
     });
 });
 
-describe('the three grammars', () => {
-    const at = (line: string) => new Date(parse(line)!.messages[0].timestampMs);
-
-    it('read the same minute on an iPhone and on Android', () => {
-        for (const { line } of LINE_GRAMMARS.slice(0, 2)) {
-            const date = at(line);
-            expect([date.getMonth(), date.getDate(), date.getHours(), date.getMinutes()]).toEqual([
-                2, 1, 14, 33,
-            ]);
-        }
-    });
-
-    it('need a date that settles the order before a US line reads as March', () => {
-        const [, , us] = LINE_GRAMMARS;
-        // Alone, 3/1/24 could be either, and the day comes first.
-        expect(at(us.line).getMonth()).toBe(0);
-        // One date that only reads one way settles the whole file.
-        const settled = parse(`${us.line}\n3/14/24, 9:00 AM - Sam: Pi day`)!;
-        const first = new Date(settled.messages[0].timestampMs);
-        expect([first.getMonth(), first.getDate(), first.getHours()]).toEqual([2, 1, 14]);
-    });
-});
-
-describe('filesListing', () => {
-    it('counts the chats and groups once there are some', () => {
-        const last = filesListing({ chats: 12, groups: 1 }).at(-1)!;
-        expect(last.note).toBe(
-            `${(12).toLocaleString()} chats, ${(1).toLocaleString()} of them a group`
-        );
-        expect(filesListing(null).at(-1)!.note).toBe('As many files as chats exported');
-    });
-});
-
-describe('messageListing', () => {
-    it('reads as JSON: an object, every field but the last followed by a comma', () => {
-        const lines = messageListing(EXAMPLE_MESSAGE);
-        expect(lines[0].value).toBe('{');
-        expect(lines.at(-1)!.value).toBe('}');
-        const fields = lines.slice(1, -1);
-        expect(fields.slice(0, -1).every((line) => line.comma)).toBe(true);
-        expect(fields.at(-1)!.comma).toBe(false);
-        expect(fields.map((line) => line.key)).not.toContain('media_kind');
-        expect(lines.find((line) => line.key === 'text')!.value).toBe(
-            JSON.stringify('Yes!\nLunch at the usual place?')
-        );
-    });
-
-    it('says what a gap, a reply and a new conversation mean for that row', () => {
-        const note = (key: string, row = EXAMPLE_MESSAGE) =>
-            messageListing(row).find((line) => line.key === key)!.note;
-        expect(note('gap_seconds')).toBe('2 minutes after the one before');
-        expect(note('reply_delay_seconds')).toBe('The sender changed: a reply');
-
-        const opener = {
-            ...EXAMPLE_MESSAGE,
-            gapSeconds: 86_400,
-            replyDelaySeconds: 86_400,
-            isSessionStart: true,
-        };
-        expect(note('reply_delay_seconds', opener)).toBe('A new conversation: not a reply');
-        expect(note('is_session_start', opener)).toBe('Opens a conversation');
-
-        const first = { ...EXAMPLE_MESSAGE, gapSeconds: null, replyDelaySeconds: null };
-        expect(note('gap_seconds', first)).toBe('The first message of the chat');
-
-        const value = (key: string, row: typeof EXAMPLE_MESSAGE) =>
-            messageListing(row).find((line) => line.key === key)!.value;
-        const fractional = { ...EXAMPLE_MESSAGE, gapSeconds: 64.058, replyDelaySeconds: 64.058 };
-        expect(value('gap_seconds', fractional)).toBe('64');
-        expect(value('reply_delay_seconds', fractional)).toBe('64');
-    });
-
-    it('names the media kind of a media row, and cuts a long text short', () => {
-        const lines = messageListing({
-            ...EXAMPLE_MESSAGE,
-            msgType: 'media',
-            mediaKind: 'photo',
-            text: 'x'.repeat(200),
-        });
-        expect(lines.find((line) => line.key === 'media_kind')?.value).toBe('"photo"');
-        expect(lines.find((line) => line.key === 'text')?.note).toBe('Cut short here');
-    });
-});
-
 describe('messageMarks', () => {
     const message = (overrides: Partial<DayMessage>): DayMessage => ({
-        msgIndex: 0,
         at: '2024-03-01 14:33:00',
         minute: 873,
         chat: 'Sam',
@@ -221,6 +136,7 @@ describe('gaps', () => {
             )
         );
         expect(rows.filter((row) => row.detail).map((row) => row.id)).toEqual(['5', '6', '7']);
+        expect(rows[5].detail).toBe('new conversation');
     });
 
     it('stops where replies stop', () => {
@@ -254,5 +170,100 @@ describe('wording', () => {
     it('cuts a long text with an ellipsis, and leaves a short one alone', () => {
         expect(excerpt('short')).toBe('short');
         expect(excerpt('a'.repeat(100), 10)).toBe(`${'a'.repeat(9)}…`);
+    });
+});
+
+describe('chatRows', () => {
+    it('ranks the chats against the busiest, the reader’s share beside each', () => {
+        const rows = chatRows([
+            { chat: 'Sam', isGroup: false, messages: 8, sent: 4 },
+            { chat: 'Climbing club', isGroup: true, messages: 2, sent: 1 },
+        ]);
+        expect(rows.map((row) => [row.label, row.detail, row.share])).toEqual([
+            ['Sam', `${percent(0.5)} yours`, 1],
+            ['Climbing club', `group · ${percent(0.5)} yours`, 0.25],
+        ]);
+    });
+});
+
+describe('the guides by service', () => {
+    it('has one guide per service, each with its own title', () => {
+        expect(GUIDE_SOURCES.map((source) => source.id)).toEqual([
+            'whatsapp',
+            'messenger',
+            'instagram',
+        ]);
+        expect(new Set(GUIDE_SOURCES.map((source) => source.title)).size).toBe(3);
+    });
+
+    it('opens on the service with the most messages loaded, WhatsApp before any', () => {
+        expect(mainGuideSource([])).toBe('whatsapp');
+        expect(
+            mainGuideSource([
+                { network: 'whatsapp', messages: 10 },
+                { network: 'instagram', messages: 400 },
+                // Meta JSON whose paths did not say which service: no guide is its.
+                { network: 'unknown', messages: 9000 },
+            ])
+        ).toBe('instagram');
+        expect(mainGuideSource([{ network: 'messenger', messages: 0 }])).toBe('whatsapp');
+    });
+});
+
+describe('metaListing', () => {
+    /** The listing's left column, as the text it prints. */
+    const text = metaListing
+        .map(
+            (line) =>
+                `${'  '.repeat(line.indent ?? 0)}${line.key === undefined ? '' : `"${line.key}": `}${line.value}${line.comma ? ',' : ''}`
+        )
+        .join('\n');
+
+    it('is a message as Meta writes it: valid JSON, its accents and emoji garbled', () => {
+        const message = JSON.parse(text);
+        expect(Object.keys(message)).toEqual([
+            'sender_name',
+            'timestamp_ms',
+            'content',
+            'reactions',
+        ]);
+        expect(message.content).toBe('Coffee at the cafÃ©?');
+        expect(fixMojibake(message.content)).toBe('Coffee at the café?');
+        expect(fixMojibake(message.reactions[0].reaction)).toBe('❤');
+    });
+});
+
+describe('extraParts', () => {
+    const summary = (media: Record<string, number>, link = 0) =>
+        ({ media, kinds: { link } }) as unknown as ChatsSummary;
+
+    it('lists the kinds there are, with how many, in a fixed order', () => {
+        expect(extraParts(summary({ voice: 1, photo: 12 }, 6))).toEqual([
+            { key: 'photo', value: (12).toLocaleString(), noun: 'photos' },
+            { key: 'voice', value: '1', noun: 'voice message' },
+            { key: 'link', value: '6', noun: 'links' },
+        ]);
+        expect(extraParts(summary({}))).toEqual([]);
+    });
+
+    it('holds three places before any export', () => {
+        expect(extraParts(null).map((part) => [part.value, part.noun])).toEqual([
+            [null, 'photos'],
+            [null, 'voice messages'],
+            [null, 'links'],
+        ]);
+    });
+});
+
+describe('reactionRows', () => {
+    it('ranks the reactions against the most used, with the share on the reader’s messages', () => {
+        const rows = reactionRows([
+            { emoji: '❤', onYours: 30, onTheirs: 10 },
+            { emoji: '😆', onYours: 0, onTheirs: 10 },
+        ]);
+        expect(rows.map((row) => [row.label, row.figure, row.share, row.detail])).toEqual([
+            ['❤', '40', 1, `${percent(0.75)} on yours`],
+            ['😆', '10', 0.25, `${percent(0)} on yours`],
+        ]);
     });
 });

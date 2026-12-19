@@ -1,5 +1,6 @@
 <script lang="ts">
     import { resolve } from '$app/paths';
+    import { resolvePage } from '#lib/paths.ts';
     import NetworkIcon from '#lib/components/NetworkIcon.svelte';
     import Icon from '#lib/components/Icon.svelte';
     import Seo from '#lib/components/Seo.svelte';
@@ -82,7 +83,7 @@
                 <div class="panel-head">
                     <div class="panel-title">
                         <h2 id="module-{module.id}">
-                            <a class="module-link" href={resolve(module.href)}>
+                            <a class="module-link" href={resolvePage(module.href)}>
                                 <span class="module-glyph">
                                     <Icon name={module.icon} size={18} />
                                 </span>

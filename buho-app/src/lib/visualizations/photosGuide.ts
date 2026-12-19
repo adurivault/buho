@@ -37,8 +37,6 @@ export const SUBTYPE_CODES: Record<PhotoSubtype, number> = {
 /** The marks beside a value: whether the Photos app shows it, whether this guide reads it. */
 export const SHOWN = { badge: 'Shown', badgeTone: 'muted' } as const;
 export const HIDDEN = { badge: 'Hidden', badgeTone: 'accent' } as const;
-const READ = { badge: 'Read', badgeTone: 'accent' } as const;
-const NOT_READ = { badge: 'Not read', badgeTone: 'muted', muted: true } as const;
 
 /** The UTC instant of a local wall-clock time taken at `offsetMinutes` from UTC, in ms. */
 export function instantOf(timestamp: string, offsetMinutes: number | null): number {
@@ -191,46 +189,6 @@ export const EXAMPLE_PHOTO: StoredPhotoRow = {
     faces: 2,
     scores: { overall: 0.6831, curation: 0.5, pleasant_composition: 0.4127, failure: -0.8713 },
 };
-
-/** The library folder, cut down to what this guide reads and what it does not. */
-export const LIBRARY_LINES: RecordLine[] = [
-    { value: 'Photos Library.photoslibrary/', tone: 'plain', note: 'Your library' },
-    {
-        indent: 1,
-        value: 'database/Photos.sqlite',
-        tone: 'string',
-        note: 'The database',
-        ...READ,
-    },
-    {
-        indent: 1,
-        value: 'database/Photos.sqlite-wal',
-        tone: 'string',
-        note: 'Its latest changes',
-        ...READ,
-    },
-    {
-        indent: 1,
-        value: 'resources/derivatives/',
-        tone: 'string',
-        note: 'Small copies of the pictures',
-        ...READ,
-    },
-    {
-        indent: 1,
-        value: 'originals/',
-        tone: 'plain',
-        note: 'The pictures at full size',
-        ...NOT_READ,
-    },
-    {
-        indent: 1,
-        value: '…',
-        tone: 'plain',
-        note: 'Search index, caches, shared albums',
-        ...NOT_READ,
-    },
-];
 
 /** The guesses a face's row prints, in this order; the others are counted after them. */
 const FACE_LISTED: FaceAttributeId[] = [

@@ -54,8 +54,8 @@ describe('SourceNav', () => {
         render(SourceNav, { group, pages: pagesOnOffer(group, false) });
 
         expect(screen.getAllByRole('link').map((a) => a.textContent?.trim())).toEqual([
-            'Explore',
             'Guide',
+            'Explore',
         ]);
     });
 });

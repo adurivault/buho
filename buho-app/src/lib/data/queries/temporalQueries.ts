@@ -1,7 +1,8 @@
 import { query } from '../db';
 import { trackKeySql } from '../sql/trackKey';
 import { measureConditions, measureSql, type Measure } from '../sql/measure';
-import { type DateRange, whereClause, type SqlNumber } from './common';
+import { type DateRange, sourceScope, whereClause, type SqlNumber } from './common';
+import type { PlaySource } from '#lib/types/play.ts';
 
 export interface DailyAnalysisData {
     date: string;
@@ -167,20 +168,22 @@ export async function getDailyAnalysis(dateRange?: DateRange): Promise<DailyAnal
  */
 export async function getDailyListeningCalendar(
     measure: Measure,
-    dateRange?: DateRange
+    dateRange?: DateRange,
+    source?: PlaySource
 ): Promise<DailyCalendarPoint[]> {
+    const scope = sourceScope(source);
     const sql = `
         SELECT
             CAST(date AS VARCHAR) as date,
             CAST(${measureSql(measure)} AS DOUBLE) as value
         FROM plays
-        ${whereClause(['date IS NOT NULL', ...measureConditions(measure)], 'date', dateRange)}
+        ${whereClause(['date IS NOT NULL', ...measureConditions(measure), ...scope.conditions], 'date', dateRange)}
         GROUP BY date
         ORDER BY date ASC
     `;
 
     try {
-        const result = await query<{ date: string; value: SqlNumber }>(sql);
+        const result = await query<{ date: string; value: SqlNumber }>(sql, scope.params);
         return result.map((row) => ({
             date: row.date,
             value: Math.max(0, Number(row.value) || 0),
@@ -202,7 +205,11 @@ export interface HourWeekdayCell {
  * Listening per (weekday, hour) — the constellation with its calendar axis folded
  * away, so every Monday 8am in the history lands in the same cell.
  */
-export async function getHourWeekdayMinutes(dateRange?: DateRange): Promise<HourWeekdayCell[]> {
+export async function getHourWeekdayMinutes(
+    dateRange?: DateRange,
+    source?: PlaySource
+): Promise<HourWeekdayCell[]> {
+    const scope = sourceScope(source);
     const sql = `
         SELECT
             CAST(DAYOFWEEK(timestamp) AS INTEGER) as dow,
@@ -210,7 +217,7 @@ export async function getHourWeekdayMinutes(dateRange?: DateRange): Promise<Hour
             CAST(SUM(ms_played) / 60000.0 AS DOUBLE) as minutes,
             CAST(COUNT(*) AS BIGINT) as plays
         FROM plays
-        ${whereClause(['timestamp IS NOT NULL'], 'timestamp', dateRange)}
+        ${whereClause(['timestamp IS NOT NULL', ...scope.conditions], 'timestamp', dateRange)}
         GROUP BY dow, hour
         ORDER BY dow ASC, hour ASC
     `;
@@ -221,7 +228,7 @@ export async function getHourWeekdayMinutes(dateRange?: DateRange): Promise<Hour
             hour: SqlNumber;
             minutes: SqlNumber;
             plays: SqlNumber;
-        }>(sql);
+        }>(sql, scope.params);
         return result.map((row) => ({
             dow: Number(row.dow) || 0,
             hour: Number(row.hour) || 0,

@@ -56,8 +56,16 @@ export interface DataModule {
      * one row inside the panel.
      */
     icon: IconName;
-    /** Landing route. Still needs `resolve()` — the app is served under a base path. */
+    /**
+     * Landing route: the module's guide, which reads before anything is
+     * imported. Still needs `resolve()` — the app is served under a base path.
+     */
     href: Path;
+    /**
+     * Its Explorer, every chart at once: the module's second page, and the one
+     * a phone shows a poster for instead (`HandheldGate`).
+     */
+    explorer: Path;
     /**
      * Every route whose id starts with this prefix counts as being in this
      * module's section.
@@ -102,7 +110,8 @@ export const DATA_MODULES: DataModule[] = [
         ],
         table: 'plays',
         icon: 'music-note',
-        href: 'listening/explore',
+        href: 'listening/guide',
+        explorer: 'listening/explore',
         section: '/listening',
         guide: 'listening/guide',
         hasDemo: true,
@@ -118,7 +127,8 @@ export const DATA_MODULES: DataModule[] = [
         ],
         table: 'location_segments',
         icon: 'map-pin',
-        href: 'positions/explore',
+        href: 'positions/guide',
+        explorer: 'positions/explore',
         section: '/positions',
         hasDemo: true,
         guide: 'positions/guide',
@@ -131,7 +141,8 @@ export const DATA_MODULES: DataModule[] = [
         questions: ['Who do you write to the most?', 'Do you send more messages than you receive?'],
         table: 'messages',
         icon: 'message',
-        href: 'messages/explore',
+        href: 'messages/guide',
+        explorer: 'messages/explore',
         section: '/messages',
         guide: 'messages/guide',
         hasDemo: true,
@@ -147,8 +158,10 @@ export const DATA_MODULES: DataModule[] = [
         ],
         table: 'google_activity',
         icon: 'google-activity',
-        href: 'activity/explore',
+        href: 'activity/guide',
+        explorer: 'activity/explore',
         section: '/activity',
+        guide: 'activity/guide',
         hasDemo: true,
     },
     {
@@ -164,8 +177,10 @@ export const DATA_MODULES: DataModule[] = [
         ],
         table: 'step_packets',
         icon: 'footprints',
-        href: 'steps/explore',
+        href: 'steps/guide',
+        explorer: 'steps/explore',
         section: '/steps',
+        guide: 'steps/guide',
         hasDemo: true,
     },
     {
@@ -179,8 +194,10 @@ export const DATA_MODULES: DataModule[] = [
         ],
         table: 'health_readings',
         icon: 'heartbeat',
-        href: 'health/explore',
+        href: 'health/guide',
+        explorer: 'health/explore',
         section: '/health',
+        guide: 'health/guide',
         hasDemo: true,
     },
     {
@@ -194,7 +211,8 @@ export const DATA_MODULES: DataModule[] = [
         ],
         table: 'photos',
         icon: 'image',
-        href: 'photos/explore',
+        href: 'photos/guide',
+        explorer: 'photos/explore',
         section: '/photos',
     },
 ];

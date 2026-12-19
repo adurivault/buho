@@ -6,6 +6,7 @@
     import ImportStatus from '#lib/components/ImportStatus.svelte';
     import ImportPill from '#lib/components/ImportPill.svelte';
     import HandheldGate from '#lib/components/handheld/HandheldGate.svelte';
+    import LandingWelcome from '#lib/components/LandingWelcome.svelte';
     import { dataStore } from '#lib/stores/dataStore.svelte.ts';
 
     /* Named after the data, not the service that recorded it — the same
@@ -43,6 +44,8 @@
     <ImportStatus />
 
     <div class="photos-content">
+        <!-- On the guide the module opens on, while it holds nothing. -->
+        <LandingWelcome {module} />
         <HandheldGate {module}>{@render children()}</HandheldGate>
     </div>
 </div>

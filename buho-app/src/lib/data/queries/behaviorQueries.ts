@@ -2,7 +2,8 @@ import { query } from '../db';
 import { trackKeySql } from '../sql/trackKey';
 import { searchSql } from '../sql/search';
 import { parseSearch, SEARCH_KEY, type SearchablePoint } from '#lib/explorer/search.ts';
-import { type DateRange, whereClause, type SqlNumber, type SqlText } from './common';
+import { type DateRange, sourceScope, whereClause, type SqlNumber, type SqlText } from './common';
+import type { PlaySource } from '#lib/types/play.ts';
 import type {
     DateRangeFilterValue,
     FilterScalar,
@@ -29,8 +30,10 @@ export interface MacroStatsFilters {
 
 export async function getMacroStats(
     filters?: MacroStatsFilters,
-    dateRange?: DateRange
+    dateRange?: DateRange,
+    source?: PlaySource
 ): Promise<MacroStats> {
+    const scope = sourceScope(source);
     const sql = `
         SELECT
             CAST(SUM(ms_played) / 60000.0 AS INTEGER) as totalMinutes,
@@ -40,7 +43,7 @@ export async function getMacroStats(
             -- and AVG skips them: the rate is Spotify's, over Spotify's plays.
             CAST(AVG(CASE WHEN skipped THEN 1.0 WHEN skipped IS NULL THEN NULL ELSE 0.0 END) AS DOUBLE) as skipRate
         FROM plays
-        ${whereClause(['track_name IS NOT NULL'], 'timestamp', dateRange)}
+        ${whereClause(['track_name IS NOT NULL', ...scope.conditions], 'timestamp', dateRange)}
     `;
 
     const EMPTY: MacroStats = {
@@ -56,7 +59,7 @@ export async function getMacroStats(
             uniqueArtists: number | null;
             uniqueTracks: number | null;
             skipRate: number | null;
-        }>(sql);
+        }>(sql, scope.params);
         if (!result || result.length === 0) return EMPTY;
 
         const row = result[0];
@@ -271,7 +274,11 @@ export function buildWhereExceptMultiple(filters: FilterState, keysToExclude: st
     return buildExplorerWhereClause(newFilters);
 }
 
-export async function getAllConnectablePoints(dateRange?: DateRange): Promise<ConnectablePoint[]> {
+export async function getAllConnectablePoints(
+    dateRange?: DateRange,
+    source?: PlaySource
+): Promise<ConnectablePoint[]> {
+    const scope = sourceScope(source);
     const sql = `
         SELECT
             CAST(epoch(timestamp) * 1000 AS BIGINT) as x,
@@ -281,7 +288,7 @@ export async function getAllConnectablePoints(dateRange?: DateRange): Promise<Co
             CAST(timestamp AS VARCHAR) as playedAt,
             track_uri as trackUri
         FROM plays
-        ${whereClause(['timestamp IS NOT NULL'], 'timestamp', dateRange)}
+        ${whereClause(['timestamp IS NOT NULL', ...scope.conditions], 'timestamp', dateRange)}
         ORDER BY x ASC
     `;
 
@@ -293,7 +300,7 @@ export async function getAllConnectablePoints(dateRange?: DateRange): Promise<Co
             artist: SqlText;
             playedAt: string;
             trackUri: SqlText;
-        }>(sql);
+        }>(sql, scope.params);
 
         const mapped = result.map((row) => ({
             x: Number(row.x),

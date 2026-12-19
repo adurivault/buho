@@ -80,7 +80,9 @@ describe('HandheldGate', () => {
     });
 
     test('offers no guide where there is none', () => {
-        render(HandheldGate, { props: { module: moduleById('steps'), children: page } });
+        // Every module has one now; the gate must still cope with one that does not.
+        const withoutGuide = { ...moduleById('steps'), guide: undefined };
+        render(HandheldGate, { props: { module: withoutGuide, children: page } });
 
         expect(screen.queryByRole('link', { name: /guide instead/i })).not.toBeInTheDocument();
     });

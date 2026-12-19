@@ -1,6 +1,6 @@
 <script lang="ts">
     import { page } from '$app/state';
-    import { resolve } from '$app/paths';
+    import { resolvePage } from '#lib/paths.ts';
     import type { NavGroup, NavPage } from '#lib/navigation.ts';
 
     /**
@@ -14,7 +14,7 @@
     let { group, pages = group.pages }: { group: NavGroup; pages?: NavPage[] } = $props();
 
     const tabs = $derived(
-        pages.map((navPage) => ({ label: navPage.label, href: resolve(navPage.href) }))
+        pages.map((navPage) => ({ label: navPage.label, href: resolvePage(navPage.href) }))
     );
 
     function isActive(href: string): boolean {

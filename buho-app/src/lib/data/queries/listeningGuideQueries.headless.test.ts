@@ -18,14 +18,21 @@ import { PLAYS_TABLE, formatLocalTimestamp, playCountsSql } from '../db';
 import { parseSpotifyData } from '../sources/spotify/parse';
 import { parseLastfmScrobbles } from '../sources/lastfm/parse';
 import type { RawSpotifyEntry } from '../sources/spotify/types';
+import { getAllConnectablePoints } from './behaviorQueries';
+import { getHourWeekdayMinutes } from './temporalQueries';
+import { getTopArtistsMonthly } from './artistQueries';
+import { getMonthlyDiscoveryCohorts } from './discoveryQueries';
 import {
     getDayPlays,
     getListeningSummary,
     getPlayFlags,
     getPlayLengthBins,
     getPlayReasons,
+    getPlaysBySource,
     getPresenceByMonth,
+    getStoredPlay,
     getStoredSpotifyRow,
+    getTopTracks,
 } from './listeningGuideQueries';
 
 const runQuery = vi.hoisted(() => vi.fn());
@@ -146,7 +153,7 @@ afterAll(() => {
 
 describe('getPlayLengthBins', () => {
     it('bins the plays that record a length, capping the long ones at ten minutes', async () => {
-        expect(await getPlayLengthBins()).toEqual([
+        expect(await getPlayLengthBins('spotify')).toEqual([
             { bin: 0, plays: 1, minutes: 4_000 / 60_000 },
             { bin: 36, plays: 1, minutes: 3 },
             { bin: 120, plays: 2, minutes: 2_500_000 / 60_000 },
@@ -156,7 +163,7 @@ describe('getPlayLengthBins', () => {
 
 describe('getPlayReasons', () => {
     it('counts both reasons, most common first, and nothing for a scrobble', async () => {
-        const reasons = await getPlayReasons();
+        const reasons = await getPlayReasons('spotify');
         expect(reasons.start).toEqual(
             [
                 { reason: 'clickrow', plays: 1 },
@@ -172,7 +179,7 @@ describe('getPlayReasons', () => {
 
 describe('getPresenceByMonth', () => {
     it('lays devices and countries out by month, leaving out the unnamed ones', async () => {
-        const cells = await getPresenceByMonth();
+        const cells = await getPresenceByMonth('spotify');
         const of = (kind: string) =>
             cells
                 .filter((cell) => cell.kind === kind)
@@ -186,7 +193,7 @@ describe('getPresenceByMonth', () => {
 
 describe('getPlayFlags', () => {
     it('counts each flag over the rows that record it', async () => {
-        expect(await getPlayFlags()).toEqual({
+        expect(await getPlayFlags('spotify')).toEqual({
             shuffle: { known: 4, on: 1 },
             offline: { known: 4, on: 1 },
             incognito: { known: 4, on: 1 },
@@ -196,7 +203,7 @@ describe('getPlayFlags', () => {
 
 describe('getDayPlays', () => {
     it("lists one day's plays in order, each with how long it played", async () => {
-        const plays = await getDayPlays('2024-03-01');
+        const plays = await getDayPlays('spotify', '2024-03-01');
         const local = (iso: string) => new Date(iso);
         const minuteOf = (iso: string) =>
             local(iso).getHours() * 60 + local(iso).getMinutes() + local(iso).getSeconds() / 60;
@@ -211,7 +218,7 @@ describe('getDayPlays', () => {
     });
 
     it('has nothing for a day without music', async () => {
-        expect(await getDayPlays('2023-01-01')).toEqual([]);
+        expect(await getDayPlays('spotify', '2023-01-01')).toEqual([]);
     });
 });
 
@@ -241,12 +248,74 @@ describe('getStoredSpotifyRow', () => {
 });
 
 describe('getListeningSummary', () => {
-    it('counts the plays, their days and where they came from', async () => {
-        const summary = await getListeningSummary();
-        expect(summary.plays).toBe(5);
-        expect(summary.days).toBe(4);
-        expect(summary.sources).toEqual(['lastfm', 'spotify']);
+    it('counts one service’s plays and their days', async () => {
+        const summary = await getListeningSummary('spotify');
+        expect(summary.plays).toBe(4);
         expect(summary.firstDate).toBe('2024-03-01');
-        expect(summary.lastDate).toBe('2024-04-04');
+        expect(summary.unknownLength).toBe(0);
+        expect(summary.tracks).toBe(4);
+    });
+
+    it('counts a scrobble as a play of unknown length', async () => {
+        expect(await getListeningSummary('lastfm')).toMatchObject({
+            plays: 1,
+            days: 1,
+            firstDate: '2024-04-04',
+            lastDate: '2024-04-04',
+            unknownLength: 1,
+            isrcs: 0,
+        });
+    });
+});
+
+describe('one service at a time', () => {
+    it('counts the plays of each service', async () => {
+        const counts = await getPlaysBySource();
+        expect(counts.sort((a, b) => a.source.localeCompare(b.source))).toEqual([
+            { source: 'lastfm', rows: 1 },
+            { source: 'spotify', rows: 4 },
+        ]);
+    });
+
+    it('keeps a scrobble out of Spotify’s figures and Spotify’s out of Last.fm’s', async () => {
+        expect(await getPlayLengthBins('lastfm')).toEqual([]);
+        expect(
+            await getDayPlays(
+                'spotify',
+                formatLocalTimestamp(new Date(SCROBBLE_AT * 1000)).slice(0, 10)
+            )
+        ).toEqual([]);
+        expect(
+            (await getAllConnectablePoints(undefined, 'lastfm')).map(
+                (point) => point.metadata.track
+            )
+        ).toEqual(['Shoreline']);
+        expect((await getAllConnectablePoints()).length).toBe(5);
+        const cells = await getHourWeekdayMinutes(undefined, 'lastfm');
+        expect(cells.reduce((sum, cell) => sum + cell.plays, 0)).toBe(1);
+    });
+
+    it('binds the service in both halves of the queries that read the table twice', async () => {
+        const artists = await getTopArtistsMonthly(1, 'plays', undefined, 'lastfm');
+        expect(artists.map((row) => row.artist)).toEqual(['Paper Coast']);
+        const cohorts = await getMonthlyDiscoveryCohorts(undefined, 'lastfm');
+        expect(cohorts).toEqual([{ month: '2024-04-01', cohort: '2024-04-01', plays: 1 }]);
+    });
+
+    it('finds the play stored at that local time, on that service only', async () => {
+        const at = formatLocalTimestamp(new Date(SCROBBLE_AT * 1000));
+        expect(await getStoredPlay('lastfm', at)).toMatchObject({
+            track: 'Shoreline',
+            artist: 'Paper Coast',
+            album: 'Driftwood',
+            msPlayed: null,
+        });
+        expect(await getStoredPlay('spotify', at)).toBeNull();
+    });
+
+    it('ranks one service’s tracks', async () => {
+        expect(await getTopTracks('lastfm')).toEqual([
+            { track: 'Shoreline', artist: 'Paper Coast', plays: 1 },
+        ]);
     });
 });

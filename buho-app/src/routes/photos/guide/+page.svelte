@@ -1,9 +1,9 @@
 <script lang="ts">
     import { resolve } from '$app/paths';
+    import { resolvePage } from '#lib/paths.ts';
     import Shuffle from '@lucide/svelte/icons/shuffle';
     import { dataStore } from '#lib/stores/dataStore.svelte.ts';
     import { photoPreviews } from '#lib/stores/photoPreviewsStore.svelte.ts';
-    import { moduleById } from '#lib/data/modules.ts';
     import { moduleGroup } from '#lib/navigation.ts';
     import { SITE_URL } from '#lib/seo.ts';
     import { storedPhotos } from '#lib/photos/scores.ts';
@@ -14,7 +14,7 @@
     import GuideHero from '#lib/components/guide/GuideHero.svelte';
     import GuideStep from '#lib/components/guide/GuideStep.svelte';
     import GuideFigure from '#lib/components/guide/GuideFigure.svelte';
-    import GuideStart from '#lib/components/guide/GuideStart.svelte';
+    import GuideValue from '#lib/components/guide/GuideValue.svelte';
     import JsonListing from '#lib/components/guide/JsonListing.svelte';
     import PhotoThumb from '#lib/components/photos/PhotoThumb.svelte';
     import OpenedMosaic from '#lib/components/photos/guide/OpenedMosaic.svelte';
@@ -43,36 +43,25 @@
         type ScoredPhoto,
         type StoredPhotoRow,
     } from '#lib/data/queries/photosGuideQueries.ts';
-    import {
-        EXAMPLE_PHOTO,
-        LIBRARY_LINES,
-        assetListing,
-        percent,
-    } from '#lib/visualizations/photosGuide.ts';
+    import { EXAMPLE_PHOTO, assetListing, percent } from '#lib/visualizations/photosGuide.ts';
 
     /**
      * What the Photos app writes down about every picture and never shows,
-     * read from the library's database: first the file and one picture's row,
-     * then, across the whole library, view counts, faces and the scores.
+     * read from the library's database, in three parts: one picture's row,
+     * then, across the whole library, view counts and faces, then the scores.
      *
-     * Every paragraph opens on what it is about and closes on what to take
-     * from it, so the page can be skimmed. "The Photos app" or "the app" is
-     * the app; "pictures" and "photos" are the pictures. The text holds for
-     * any library and is rendered on the server. A value read from the
-     * reader's own library, and only such a value, is printed as
-     * `.guide-value`: the invented example is not. It shows and counts, and
-     * reads nothing into it.
+     * "The Photos app" or "the app" is the app; "pictures" and "photos" are
+     * the pictures. The text holds for any library and is rendered on the
+     * server. A value read from the reader's own library, and only such a
+     * value, goes inside the sentences through `GuideValue`; before a library
+     * is read, a placeholder holds its place. The invented example is not a
+     * value. It shows and counts, and reads nothing into it.
      */
 
-    const photosModule = moduleById('photos');
-
     const STEPS = [
-        { id: 'photos-library', title: 'The database', part: 'The library' },
         { id: 'photos-row', title: 'One picture' },
-        { id: 'photos-views', title: 'View counts', part: 'Not shown in the app' },
-        { id: 'photos-faces', title: 'Faces' },
-        { id: 'photos-score', title: 'The overall score' },
-        { id: 'photos-scores', title: 'The other scores' },
+        { id: 'photos-seen', title: 'Views and faces' },
+        { id: 'photos-scores', title: 'Scores' },
     ].map((step, index) => ({ ...step, number: index + 1 }));
 
     const step = (id: string) => STEPS.find((candidate) => candidate.id === id)!;
@@ -158,6 +147,10 @@
     });
 
     const ready = $derived(hasData && loaded);
+    /** Nothing read yet: the figures in the sentences are placeholders. */
+    const blank = $derived(!ready);
+    const noun = (count: number | undefined, one: string, many: string) =>
+        count === 1 ? one : many;
     const placeholder = $derived(
         hasData
             ? 'Reading your library…'
@@ -245,100 +238,48 @@
         value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 </script>
 
-<!-- Values read from the reader's library, each in the value face. -->
-{#snippet count(n: number, one: string, many: string)}
-    <data class="guide-value" value={n}>{n.toLocaleString()}</data>
-    {n === 1 ? one : many}
-{/snippet}
-
-{#snippet datum(value: number, text: string)}
-    <data class="guide-value" {value}>{text}</data>
-{/snippet}
-
-{#snippet day(date: string)}
-    <time class="guide-value" datetime={date}>{formatDay(date)}</time>
-{/snippet}
-
 <Seo title="{TITLE} — Buho" description={DESCRIPTION} jsonLd={articleLd} />
 
 <GuideArticle contents={STEPS}>
     <GuideHero kicker="Photos guide" title={TITLE}>
         {#snippet lede()}
             <p>
-                You know your pictures through the Photos app. It sorts them by day, by place and by
-                the people in them.
-            </p>
-            <p>
-                The app keeps a database inside your library. For each picture, it writes down when
-                and where it was taken. It also writes down things it never shows you: a score for
-                how good the picture looks, how many times it was viewed, the faces in it and a
-                guess at each person's age.
-            </p>
-            <p>
-                This guide reads that database and shows you what is in it. Nothing leaves this
-                browser tab.
+                The Photos app keeps a database inside your library. For each picture it has when
+                and where it was taken, and things the app never shows: a score for how good the
+                picture looks, how many times it was viewed, the faces in it and a guess at each
+                person's age.
+                {#if blank || (summary && summary.firstDate && summary.lastDate)}
+                    Yours has <GuideValue value={blank ? null : summary!.photos.toLocaleString()} />
+                    {noun(summary?.photos, 'photo', 'photos')} and
+                    <GuideValue value={blank ? null : summary!.videos.toLocaleString()} />
+                    {noun(summary?.videos, 'video', 'videos')}, taken between
+                    <GuideValue value={blank ? null : formatDay(summary!.firstDate!)} /> and
+                    <GuideValue value={blank ? null : formatDay(summary!.lastDate!)} />.
+                {:else if summary}
+                    Yours has no pictures.
+                {/if}
+                Let's open that database and see what's in it.
             </p>
         {/snippet}
-
-        {#if hasData}
-            <div class="guide-prose">
-                <p>
-                    {#if summary && ready && summary.firstDate && summary.lastDate}
-                        Your library holds {@render count(summary.photos, 'photo', 'photos')} and
-                        {@render count(summary.videos, 'video', 'videos')}, taken between
-                        {@render day(summary.firstDate)} and {@render day(summary.lastDate)}.
-                    {:else if summary && ready}
-                        Your library holds no pictures.
-                    {:else}
-                        Reading your library…
-                    {/if}
-                </p>
-            </div>
-        {:else}
-            <GuideStart module={photosModule} />
-        {/if}
     </GuideHero>
 
-    <GuideStep {...step('photos-library')} kicker="Photos Library.photoslibrary">
+    <GuideStep {...step('photos-row')}>
         <div class="guide-prose">
             <p>
-                Your library looks like one file in the Finder, but it is a folder. It contains your
-                pictures at full size, small copies of them, and the database. The database is a
-                single file called <code>Photos.sqlite</code>.
-            </p>
-        </div>
-
-        <JsonListing lines={LIBRARY_LINES} label="What is in the library folder" />
-
-        <div class="guide-prose">
-            <p>
-                This guide reads the database, and the small copies when it shows you a picture. It
-                never opens your pictures at full size.
-            </p>
-            {#if ready && !previews}
-                <p>
-                    Only the database was dropped here, so no picture can be shown. Drop the whole
-                    library to see them.
-                </p>
-            {/if}
-        </div>
-    </GuideStep>
-
-    <GuideStep {...step('photos-row')} kicker="ZASSET">
-        <div class="guide-prose">
-            <p>
-                The database has one row for each picture, in a table called <code>ZASSET</code>.
-                Other tables add more rows about the same picture. Apple named every table and
-                column with a Z at the start, and has never documented them.
+                Your library looks like one file in the Finder, but it is a folder: the pictures at
+                full size, small copies of them, and the database, a single file called
+                <code>Photos.sqlite</code>. Each picture has a row in a table called
+                <code>ZASSET</code>, and more rows about it in other tables. Apple named every table
+                and column with a Z at the start, and has never documented them.
             </p>
             <p>
                 {#if ownRow && rowIsTop}
                     Below is the picture in your library with the highest overall score, and the
-                    values the database holds for it.
+                    values the database has for it.
                 {:else if ownRow}
-                    Below is a picture from your library, and the values the database holds for it.
+                    Below is a picture from your library, and the values the database has for it.
                 {:else}
-                    Below is an invented picture, and the values the database would hold for it.
+                    Below is an invented picture, and the values the database would have for it.
                 {/if}
             </p>
         </div>
@@ -397,18 +338,30 @@
         <div class="guide-prose">
             <p>
                 Values marked Shown appear in the Photos app: the date, the place, the heart of a
-                favourite. Values marked Hidden appear nowhere in the app. The rest of this guide
-                looks at the hidden values across your whole library.
+                favourite. Values marked Hidden appear nowhere in the app, and the rest of this
+                guide is about them. This guide reads the database, and the small copies when it
+                shows a picture, never the pictures at full size.
             </p>
+            {#if ready && !previews}
+                <p>
+                    Only the database was dropped here, so no picture can be shown. Drop the whole
+                    library to see them.
+                </p>
+            {/if}
         </div>
     </GuideStep>
 
-    <GuideStep {...step('photos-views')} kicker="ZVIEWCOUNT">
+    <GuideStep {...step('photos-seen')}>
         <div class="guide-prose">
             <p>
-                The app keeps a view count for every picture, in a column called
-                <code>ZVIEWCOUNT</code>. You cannot see this count anywhere in the app. Below are
-                the pictures with the highest counts, each drawn as large as its count.
+                Some of the hidden values are counts. The app counts how many times each picture was
+                viewed, in a column called
+                <code>ZVIEWCOUNT</code>, and shows the count nowhere{#if blank || (opened && opened.counted > 0 && opened.top.length > 0)}:
+                    <GuideValue value={blank ? null : percent(opened!.never / opened!.counted)} /> of
+                    your pictures have a count of 0, and the highest is
+                    <GuideValue
+                        value={blank ? null : opened!.top[0].views.toLocaleString()}
+                    />{/if}.
             </p>
         </div>
 
@@ -422,34 +375,20 @@
             <OpenedMosaic photos={opened?.top ?? []} />
         </GuideFigure>
 
-        {#if ready && opened && opened.counted > 0 && opened.top.length > 0}
-            {@const never = opened.never / opened.counted}
-            {@const highest = opened.top[0].views}
-            <div class="guide-prose">
-                <p>
-                    {@render datum(never, percent(never))} of your pictures have a view count of 0, and
-                    the highest count is {@render datum(highest, highest.toLocaleString())}.
-                </p>
-            </div>
-        {/if}
-    </GuideStep>
-
-    <GuideStep {...step('photos-faces')} kicker="ZDETECTEDFACE">
         <div class="guide-prose">
             <p>
-                The app looks for faces in every picture. Each face it finds gets a row in a table
-                called <code>ZDETECTEDFACE</code>, with its position in the picture. The app then
-                groups faces that look alike as one person, even if you never named that person.
+                The app also looks for faces in every picture. Each face it finds has a row in a
+                table called <code>ZDETECTEDFACE</code>, with its position in the picture, and the
+                faces that look alike are grouped as one person, named or not{#if blank || faceSummary}:
+                    <GuideValue value={blank ? null : faceSummary!.faces.toLocaleString()} />
+                    {noun(faceSummary?.faces, 'face', 'faces')} in
+                    <GuideValue value={blank ? null : faceSummary!.pictures.toLocaleString()} />
+                    {noun(faceSummary?.pictures, 'picture', 'pictures')} here, grouped into
+                    <GuideValue value={blank ? null : faceSummary!.people.toLocaleString()} />
+                    {noun(faceSummary?.people, 'person', 'people')},
+                    <GuideValue value={blank ? null : faceSummary!.named.toLocaleString()} /> of them
+                    with a name{/if}.
             </p>
-            {#if ready && faceSummary}
-                <p>
-                    The app found {@render count(faceSummary.faces, 'face', 'faces')} in
-                    {@render count(faceSummary.pictures, 'picture', 'pictures')} and grouped them into
-                    {@render count(faceSummary.people, 'person', 'people')},
-                    {@render datum(faceSummary.named, faceSummary.named.toLocaleString())} of them with
-                    a name.
-                </p>
-            {/if}
             <p>
                 For most faces, the app also stores guesses about the person: an age group, a
                 gender, a smile, glasses, a beard, a skin tone. None of these guesses appears in the
@@ -470,19 +409,24 @@
 
         {#if ready && facesPage}
             <div class="guide-links">
-                <a class="guide-link" href={resolve(facesPage.href)}>
+                <a class="guide-link" href={resolvePage(facesPage.href)}>
                     Go through one person's faces, and the guesses about each, on the Faces page
                 </a>
             </div>
         {/if}
     </GuideStep>
 
-    <GuideStep {...step('photos-score')} kicker="ZOVERALLAESTHETICSCORE">
+    <GuideStep {...step('photos-scores')}>
         <div class="guide-prose">
             <p>
-                The app gives every picture an overall score from 0 to 1, stored as
-                <code>ZOVERALLAESTHETICSCORE</code>. The name means "overall aesthetic score": how
-                good the picture looks, as the app judges it. The app never shows this score.
+                Every picture has an overall score from 0 to 1, stored as
+                <code>
+                    ZOVERALLAESTHETICSCORE
+                </code>{#if blank || (spread && spread.scored > 0 && spread.median !== null)}:
+                    <GuideValue value={blank ? null : spread!.scored.toLocaleString()} />
+                    {noun(spread?.scored, 'picture has', 'pictures have')} one here, half of them below
+                    <GuideValue value={blank ? null : formatScore(spread!.median!)} />{/if}. It is
+                how good the picture looks, as the app judges it, and the app never shows it.
             </p>
         </div>
 
@@ -497,31 +441,17 @@
             {/if}
         </GuideFigure>
 
-        {#if ready && spread && spread.scored > 0 && spread.median !== null}
-            <div class="guide-prose">
-                <p>
-                    {@render count(spread.scored, 'picture has', 'pictures have')} this score, and half
-                    of them are below {@render datum(spread.median, formatScore(spread.median))}.
-                </p>
-            </div>
-        {/if}
-    </GuideStep>
-
-    <GuideStep {...step('photos-scores')} kicker="ZCOMPUTEDASSETATTRIBUTES">
         <div class="guide-prose">
             <p>
-                The app stores about twenty other scores for each picture, in a table called
-                <code>ZCOMPUTEDASSETATTRIBUTES</code>. Each has a name, such as composition,
-                lighting, sharp subject, well-timed shot or failure. Most of them go from −1 to 1.
-            </p>
-            <p>
-                Below are up to a hundred of your photos, taken across the years. Pick a score to
-                sort them by it, highest first. Click a photo to see all its scores.
+                The overall score is not the only one. About twenty others are in a table called
+                <code>ZCOMPUTEDASSETATTRIBUTES</code>, each for one quality: composition, lighting,
+                a sharp subject, a well-timed shot, and one for failure… Most go from −1 to 1. Pick
+                one to sort up to a hundred of your photos by it.
             </p>
         </div>
 
         <GuideFigure
-            caption="Sorted left to right, then down. The coloured strip under each photo is its year. Photos without the chosen score come last, faded."
+            caption="Up to a hundred of your photos across the years, sorted by the score picked, highest first, left to right, then down. The coloured strip under each photo is its year; photos without that score come last, faded. Click a photo to see all its scores."
             ready={ready && sample.length > 0 && wallScores.length > 0}
             placeholder={ready ? 'This library has none of these scores.' : placeholder}
             placeholderHeight={560}

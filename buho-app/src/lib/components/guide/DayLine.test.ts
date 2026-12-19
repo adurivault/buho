@@ -30,4 +30,20 @@ describe('DayLine', () => {
         await fireEvent.keyDown(line, { key: 'ArrowRight' });
         expect(onSelect).toHaveBeenLastCalledWith('late');
     });
+
+    it('stands a mark with a level from the bottom of the track, as tall as its level', () => {
+        const { container } = render(DayLine, {
+            marks: [
+                { id: 'full', start: 420, end: 450, title: 'A', level: 1 },
+                { id: 'half', start: 450, end: 480, title: 'B', level: 0.5 },
+            ],
+            label: 'A day',
+        });
+        const [full, half] = [...container.querySelectorAll('rect.mark')].map((rect) => ({
+            y: Number(rect.getAttribute('y')),
+            height: Number(rect.getAttribute('height')),
+        }));
+        expect(half.height).toBeCloseTo(full.height / 2);
+        expect(half.y + half.height).toBeCloseTo(full.y + full.height);
+    });
 });

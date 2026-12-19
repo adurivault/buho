@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { resolve } from '$app/paths';
+    import { resolvePage } from '#lib/paths.ts';
     import Icon from '#lib/components/Icon.svelte';
     import DropZone from '#lib/components/DropZone.svelte';
     import Shot from '#lib/components/Shot.svelte';
@@ -63,7 +63,7 @@
              with no demo yet has none. -->
         {#each DATA_MODULES.filter((m) => moduleShots(m.id)) as module (module.id)}
             <li>
-                <a class="tile" data-module={module.id} href={resolve(module.href)}>
+                <a class="tile" data-module={module.id} href={resolvePage(module.href)}>
                     <span class="picture">
                         <Shot shot={moduleShots(module.id)!.page} />
                     </span>

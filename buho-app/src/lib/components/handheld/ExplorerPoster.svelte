@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { resolve } from '$app/paths';
+    import { resolvePage } from '#lib/paths.ts';
     import { trackEvent } from '#lib/analytics.ts';
     import ModuleFeeds from '#lib/components/ModuleFeeds.svelte';
     import Shot from '#lib/components/Shot.svelte';
@@ -63,7 +63,7 @@
 
     <div class="ways">
         {#if module.guide}
-            <a class="guide" href={resolve(module.guide)}>
+            <a class="guide" href={resolvePage(module.guide)}>
                 Read the {module.label.toLowerCase()} guide instead
             </a>
         {/if}

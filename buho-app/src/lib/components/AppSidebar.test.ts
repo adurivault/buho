@@ -42,9 +42,10 @@ describe('AppSidebar', () => {
 
         expect(home()).toHaveAttribute('href', '/');
         expect(link('Across modules')).toHaveAttribute('href', '/calendar');
-        expect(link('Listening')).toHaveAttribute('href', '/listening/explore');
-        expect(link('Positions')).toHaveAttribute('href', '/positions/explore');
-        expect(link('Messages')).toHaveAttribute('href', '/messages/explore');
+        // A module opens on its guide.
+        expect(link('Listening')).toHaveAttribute('href', '/listening/guide');
+        expect(link('Positions')).toHaveAttribute('href', '/positions/guide');
+        expect(link('Messages')).toHaveAttribute('href', '/messages/guide');
     });
 
     test('has a theme toggle button and no collapse toggle', () => {
@@ -117,8 +118,8 @@ describe('AppSidebar', () => {
             const pages = screen.getByRole('list', { name: 'Listening pages' });
             const links = within(pages).getAllByRole('link');
             expect(links.map((a) => a.getAttribute('href'))).toEqual([
-                '/listening/explore',
                 '/listening/guide',
+                '/listening/explore',
                 '/listening/others',
             ]);
             expect(within(pages).getByRole('link', { name: 'Guide' })).toHaveAttribute(
@@ -141,10 +142,12 @@ describe('AppSidebar', () => {
             expect(explore.querySelector('.lucide-layout-dashboard')).toBeTruthy();
             expect(guide.querySelector('.lucide-book-open')).toBeTruthy();
             expect(others.querySelector('.lucide-chart-no-axes-column')).toBeTruthy();
-            expect(tooltip(guide)).toBe('Your listening, told section by section');
+            expect(tooltip(guide)).toBe(
+                'What a Spotify, Deezer or Last.fm export holds, then year by year'
+            );
         });
 
-        test('a module with nothing in it offers its welcome and the guide that reads without it', () => {
+        test('a module with nothing in it offers its guide, and its Explorer for the welcome', () => {
             // The guide's prose is there before any import; Others would only
             // repeat the welcome, so it waits for data.
             render(AppSidebar);
@@ -152,8 +155,8 @@ describe('AppSidebar', () => {
             const pages = screen.getByRole('list', { name: 'Listening pages' });
             const links = within(pages).getAllByRole('link');
             expect(links.map((a) => a.getAttribute('href'))).toEqual([
-                '/listening/explore',
                 '/listening/guide',
+                '/listening/explore',
             ]);
             expect(within(pages).getByRole('link', { name: 'Guide' })).toHaveAttribute(
                 'aria-current',
@@ -171,7 +174,7 @@ describe('AppSidebar', () => {
                 within(pages)
                     .getAllByRole('link')
                     .map((a) => a.getAttribute('href'))
-            ).toEqual(['/messages/explore', '/messages/guide']);
+            ).toEqual(['/messages/guide', '/messages/explore']);
         });
 
         test('only the group you are in opens', () => {
@@ -200,13 +203,18 @@ describe('AppSidebar', () => {
             expect(replay.querySelector('.lucide-circle-play')).toBeTruthy();
         });
 
-        test('a module with a single page has nothing to open', () => {
+        test('a module with an Explorer and a guide opens on both', () => {
             dataStore.loadUserData('steps');
             goTo('/steps/explore');
             render(AppSidebar);
 
             expect(link('Steps')).toHaveClass('active');
-            expect(screen.queryByRole('list', { name: 'Steps pages' })).toBeNull();
+            const pages = screen.getByRole('list', { name: 'Steps pages' });
+            expect(
+                within(pages)
+                    .getAllByRole('link')
+                    .map((a) => a.getAttribute('href'))
+            ).toEqual(['/steps/guide', '/steps/explore']);
         });
     });
 

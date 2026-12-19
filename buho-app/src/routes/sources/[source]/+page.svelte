@@ -1,5 +1,6 @@
 <script lang="ts">
     import { resolve } from '$app/paths';
+    import { resolvePage } from '#lib/paths.ts';
     import Clock from '@lucide/svelte/icons/clock';
     import Icon from '#lib/components/Icon.svelte';
     import NetworkIcon from '#lib/components/NetworkIcon.svelte';
@@ -123,7 +124,7 @@
                     : index === modules.length - 1
                       ? ' and '
                       : ', '}<span class="module" data-module={module.id}>
-                    <span class="dot"></span><a class="module-link" href={resolve(module.href)}>
+                    <span class="dot"></span><a class="module-link" href={resolvePage(module.href)}>
                         {module.label}
                     </a>
                 </span>{/each}.

@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/svelte';
 import '@testing-library/jest-dom/vitest';
 import { describe, expect, test } from 'vitest';
-import { resolve } from '$app/paths';
+import { resolvePage } from '#lib/paths.ts';
 import FaqPage from './+page.svelte';
 import { FAQ_ENTRIES, FAQ_GROUPS } from '#lib/faq.ts';
 
@@ -40,7 +40,7 @@ describe('faq page', () => {
             for (const link of entry.links ?? []) {
                 expect(screen.getByRole('link', { name: `${link.label} →` })).toHaveAttribute(
                     'href',
-                    resolve(link.href)
+                    resolvePage(link.href)
                 );
             }
         }

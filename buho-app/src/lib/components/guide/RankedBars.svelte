@@ -22,12 +22,19 @@
         rows: RankedRow[];
         /** The list's accessible name. */
         label: string;
+        /** Labels as written, not capitalised: searches, titles, names. */
+        verbatim?: boolean;
+        /** Said in place of the list when there are no rows. */
+        empty?: string;
     }
 
-    let { rows, label }: Props = $props();
+    let { rows, label, verbatim = false, empty }: Props = $props();
 </script>
 
-<ol class="ranked" aria-label={label}>
+{#if rows.length === 0 && empty}
+    <p class="empty">{empty}</p>
+{/if}
+<ol class="ranked" class:verbatim aria-label={label}>
     {#each rows as row (row.id)}
         <li>
             <div class="text">
@@ -76,8 +83,14 @@
         color: hsl(var(--foreground));
     }
 
-    .label::first-letter {
+    .ranked:not(.verbatim) .label::first-letter {
         text-transform: uppercase;
+    }
+
+    .empty {
+        margin: 0;
+        font-size: var(--text-small);
+        color: hsl(var(--muted-foreground));
     }
 
     .detail {

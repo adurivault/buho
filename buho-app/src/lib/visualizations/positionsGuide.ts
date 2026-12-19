@@ -1,7 +1,16 @@
 import type { DayRecord } from '#lib/data/queries/positionsQueries.ts';
-import type { DayPoint, ZoneHours } from '#lib/data/queries/positionsGuideQueries.ts';
+import type {
+    DayPoint,
+    Outing,
+    TrackPoint,
+    ZoneHours,
+} from '#lib/data/queries/positionsGuideQueries.ts';
 import type { RawTimelineEntry } from '#lib/data/sources/googleTimeline/types.ts';
 import type { DayMark } from '#lib/components/guide/DayLine.svelte';
+import type { DayCurve } from '#lib/components/guide/DayCurves.svelte';
+import type { RankedRow } from '#lib/components/guide/RankedBars.svelte';
+import type { GuideSource } from '#lib/guideSources.ts';
+import type { LocationSource } from '#lib/types/positions.ts';
 import type { DayValue } from './d3/yearStrips';
 import { jsonLines, type RecordLine } from './jsonListing';
 import { buildPathHierarchy, type PathLevel, type SunburstNode } from './sunburstHierarchy';
@@ -262,4 +271,234 @@ export function dayKm(points: DayPoint[]): number {
 export function formatKm(km: number): string {
     if (km < 10) return `${(Math.round(km * 10) / 10).toLocaleString()} km`;
     return `${Math.round(km).toLocaleString()} km`;
+}
+
+/* --- one guide per source -------------------------------------------------------- */
+
+/** The sources with a guide of their own, in the order the picker lists them. */
+export const POSITIONS_SOURCES: GuideSource<LocationSource>[] = [
+    {
+        id: 'google-timeline',
+        label: 'Google Timeline',
+        title: 'Inside a Google Timeline export',
+        seoTitle: 'Google Timeline export, explained point by point — Buho',
+        description:
+            'What a Google Maps Timeline export holds: visits, activities and the timelinePath points your phone recorded, read point by point, then day by day.',
+        about: 'Google Maps Timeline export',
+    },
+    {
+        id: 'garmin',
+        label: 'Garmin',
+        title: 'GPS tracks in a Garmin export',
+        seoTitle: 'Garmin GPS tracks, explained point by point — Buho',
+        description:
+            'What the activity files of a Garmin export hold: a position every second or two while an activity runs, with heart rate and altitude, read point by point, then outing by outing.',
+        about: 'Garmin Connect data export',
+    },
+    {
+        id: 'strava',
+        label: 'Strava',
+        title: 'Inside a Strava archive',
+        seoTitle: 'Strava archive, explained point by point — Buho',
+        description:
+            'What a Strava archive holds: one GPX, FIT or TCX file per activity, every point with its time, read point by point, then outing by outing.',
+        about: 'Strava archive',
+    },
+    {
+        id: 'arc',
+        label: 'Arc',
+        title: 'Inside an Arc Timeline export',
+        seoTitle: 'Arc Timeline export, explained visit by visit — Buho',
+        description:
+            'What an Arc Timeline export holds: the visits and trips of every day, a location every few seconds, read sample by sample, then day by day.',
+        about: 'Arc Timeline export',
+    },
+];
+
+/* --- the files of recorded tracks ---------------------------------------------- */
+
+/** FIT counts time from the last day of 1989, in UTC: its epoch, in Unix seconds. */
+const FIT_EPOCH = 631_065_600;
+
+/** Degrees as FIT stores them: 2³¹ semicircles make 180°. */
+export const semicircles = (degrees: number) => Math.round((degrees * 2 ** 31) / 180);
+
+/** A field and its value, padded so the values line up: a binary record, read out. */
+const fieldLine = (key: string, value: string, note: string, indent = 1): RecordLine => ({
+    value: `${'  '.repeat(indent)}${key.padEnd(18)} ${value}`,
+    tone: 'plain',
+    note,
+});
+
+/** The invented point every track listing shows: on the Seine, one March morning. */
+const EXAMPLE_FIX = { lat: 48.8566, lon: 2.3522, at: Date.UTC(2024, 2, 14, 7, 2, 11) / 1000 };
+
+/**
+ * One record of a Garmin activity file, decoded: the fields as the FIT profile
+ * names them, in the file's own units. No JSON punctuation: the file is binary.
+ */
+export function garminRecordListing(): RecordLine[] {
+    const { lat, lon, at } = EXAMPLE_FIX;
+    return [
+        { value: 'record', tone: 'plain', note: 'One point, every second or two' },
+        fieldLine('timestamp', String(at - FIT_EPOCH), 'Seconds since 31 December 1989, in UTC'),
+        fieldLine('position_lat', String(semicircles(lat)), `${lat}° north, in semicircles`),
+        fieldLine('position_long', String(semicircles(lon)), `${lon}° east`),
+        fieldLine('enhanced_altitude', '35.2', 'Metres'),
+        fieldLine('heart_rate', '141', 'Beats a minute'),
+        fieldLine('enhanced_speed', '3.105', 'Metres a second: 11.2 km/h'),
+    ];
+}
+
+/** One point of a GPX file, as Strava hands back a phone's recording: XML, one tag a line. */
+export function gpxListing(): RecordLine[] {
+    const { lat, lon, at } = EXAMPLE_FIX;
+    const line = (value: string, note = ''): RecordLine => ({ value, tone: 'plain', note });
+    return [
+        line(
+            `<trkpt lat="${lat.toFixed(7)}" lon="${lon.toFixed(7)}">`,
+            'One point, its place in degrees'
+        ),
+        line('  <ele>35.2</ele>', 'Altitude, in metres'),
+        line(
+            `  <time>${new Date(at * 1000).toISOString().replace('.000', '')}</time>`,
+            'When, in UTC'
+        ),
+        line('  <extensions><gpxtpx:TrackPointExtension>', 'Room for what a sensor adds…'),
+        line('    <gpxtpx:hr>141</gpxtpx:hr>', '…a heart rate'),
+        line('  </gpxtpx:TrackPointExtension></extensions>'),
+        line('</trkpt>'),
+    ];
+}
+
+/**
+ * One trip of an Arc export with one of its samples, as the JSON spells it.
+ * Invented, in the app's own field names.
+ */
+export function arcItemListing(): RecordLine[] {
+    const lines = jsonLines({
+        isVisit: false,
+        activityType: 'walking',
+        startDate: '2024-03-14T07:02:11Z',
+        endDate: '2024-03-14T07:19:40Z',
+        samples: [
+            {
+                date: '2024-03-14T07:02:11Z',
+                secondsFromGMT: 3600,
+                movingState: 'moving',
+                stepHz: 1.9,
+                location: { latitude: 48.8566, longitude: 2.3522, horizontalAccuracy: 8 },
+            },
+        ],
+    });
+    const notes: Record<string, string> = {
+        isVisit: 'A trip: false; a visit: true',
+        activityType: 'How Arc names the trip',
+        startDate: 'When it began…',
+        endDate: '…and ended, in UTC',
+        samples: 'Every sample the phone took',
+        secondsFromGMT: 'The time zone, sample by sample',
+        movingState: 'Moving or still',
+        stepHz: 'Steps a second',
+        horizontalAccuracy: 'How sure, in metres',
+    };
+    return lines.map((line) =>
+        line.key && notes[line.key] ? { ...line, note: notes[line.key] } : line
+    );
+}
+
+/* --- outings, days and curves ------------------------------------------------------- */
+
+/** A sport as a label: "running" → "Running". */
+export const sportLabel = (sport: string | null) =>
+    sport ? sport.charAt(0).toUpperCase() + sport.slice(1) : 'No sport named';
+
+/** The outing that covered the most ground. */
+export function longestOuting(outings: Outing[]): Outing | null {
+    return outings.reduce<Outing | null>(
+        (best, outing) => (!best || outing.km > best.km ? outing : best),
+        null
+    );
+}
+
+/** Outings added up by sport, most kilometres first, as ranked rows. */
+export function sportRows(outings: Outing[]): RankedRow[] {
+    const totals = new Map<string, { sport: string | null; km: number; outings: number }>();
+    for (const outing of outings) {
+        const key = outing.sport ?? '';
+        const total = totals.get(key) ?? { sport: outing.sport, km: 0, outings: 0 };
+        total.km += outing.km;
+        total.outings += 1;
+        totals.set(key, total);
+    }
+    const ranked = [...totals.values()].sort((a, b) => b.km - a.km || b.outings - a.outings);
+    const most = ranked[0]?.km ?? 0;
+    return ranked.map((total) => ({
+        id: total.sport ?? '',
+        label: sportLabel(total.sport),
+        detail: `${total.outings.toLocaleString()} ${total.outings === 1 ? 'outing' : 'outings'}`,
+        figure: formatKm(total.km),
+        share: most > 0 ? total.km / most : 0,
+    }));
+}
+
+/** One day's fixes as curves: speed, heart rate, altitude, whichever the source recorded. */
+export function trackCurves(points: TrackPoint[]): DayCurve[] {
+    const moving = points.filter((point) => !point.stationary);
+    const curve = (
+        id: string,
+        label: string,
+        unit: string,
+        read: (point: TrackPoint) => number | null
+    ): DayCurve => ({
+        id,
+        label,
+        unit,
+        points: moving.flatMap((point) => {
+            const value = read(point);
+            return value === null ? [] : [{ minute: point.minute, value }];
+        }),
+    });
+    return [
+        curve('speed', 'Speed', 'km/h', (point) => point.kmh),
+        curve('heart', 'Heart rate', 'bpm', (point) => point.heart),
+        curve('altitude', 'Altitude', 'm', (point) => point.altitude),
+    ].filter((one) => one.points.length > 1);
+}
+
+/** Kilometres per day, for the year strips. */
+export const trackDailyKm = (days: Array<{ date: string; km: number }>): DayValue[] =>
+    days.map((day) => ({ date: day.date, value: day.km }));
+
+/** A day of fixes and visits: the one picked, or a full but ordinary one. */
+export function trackFocusDay(days: Array<{ date: string; points: number }>): string | null {
+    if (days.length === 0) return null;
+    const ranked = [...days].sort((a, b) => a.points - b.points || (a.date < b.date ? -1 : 1));
+    return ranked[Math.round(0.85 * (ranked.length - 1))].date;
+}
+
+/** Hours and minutes, the way a duration is read: "1 h 05", "42 min". */
+export function formatDuration(seconds: number): string {
+    const minutes = Math.round(seconds / 60);
+    if (minutes < 60) return `${minutes.toLocaleString()} min`;
+    return `${Math.floor(minutes / 60).toLocaleString()} h ${String(minutes % 60).padStart(2, '0')}`;
+}
+
+/**
+ * A day of fixes and visits as marks on its line: a visit spans its stay, a
+ * fix is a tick, each with what it was.
+ */
+export function trackMarks(points: TrackPoint[]): DayMark[] {
+    return points.map((point, index) => ({
+        id: String(index),
+        start: point.minute,
+        ...(point.stationary ? { end: Math.min(1440, point.minute + point.seconds / 60) } : {}),
+        title: point.at.slice(11, 16),
+        lines: point.stationary
+            ? [`A visit, ${formatDuration(point.seconds)}`, geoString(point)]
+            : [
+                  geoString(point),
+                  ...(point.kmh === null ? [] : [`${Math.round(point.kmh).toLocaleString()} km/h`]),
+              ],
+    }));
 }

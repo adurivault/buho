@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/svelte';
 import '@testing-library/jest-dom/vitest';
 import { afterEach, describe, expect, test } from 'vitest';
-import { resolve } from '$app/paths';
+import { resolvePage } from '#lib/paths.ts';
 import SourcePage from './+page.svelte';
 import { entries, load } from './+page.ts';
 import { CATALOG_SOURCES, modulesFilledBy, type CatalogSource } from '#lib/data/sources/catalog.ts';
@@ -89,7 +89,7 @@ describe('source detail page', () => {
         for (const module of modulesFilledBy(garmin)) {
             const links = screen.getAllByRole('link', { name: new RegExp(`^${module.label}`) });
             expect(links.length).toBe(1);
-            expect(links[0]).toHaveAttribute('href', resolve(module.href));
+            expect(links[0]).toHaveAttribute('href', resolvePage(module.href));
             expect(screen.queryByText(module.table)).not.toBeInTheDocument();
         }
     });

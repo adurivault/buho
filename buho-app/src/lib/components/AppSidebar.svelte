@@ -1,6 +1,7 @@
 <script lang="ts">
     import { page } from '$app/state';
     import { resolve } from '$app/paths';
+    import { resolvePage } from '#lib/paths.ts';
     import OwlLogo from './OwlLogo.svelte';
     import Icon from './Icon.svelte';
     import { themeStore, toggleTheme } from '#lib/stores/themeStore.svelte.ts';
@@ -44,7 +45,7 @@
         return `From ${feeders(module)}${loaded ? ' · data loaded' : ''}`;
     }
 
-    const isCurrent = (navPage: NavPage) => page.url.pathname.startsWith(resolve(navPage.href));
+    const isCurrent = (navPage: NavPage) => page.url.pathname.startsWith(resolvePage(navPage.href));
 </script>
 
 <aside class="sidebar">
@@ -61,8 +62,9 @@
     <!-- One group per line: the pages across modules, then each module. The
          group you are in opens to show its pages, a glyph each; the tooltip
          says what each one is.
-         A module that holds nothing offers only its welcome and the guides
-         that read without data: its other pages would repeat the welcome. -->
+         A module that holds nothing offers only its guide, which reads
+         without data, and its Explorer, whose welcome takes the file: its
+         other pages would repeat that welcome. -->
     <nav aria-label="Main">
         <ul>
             {#each entries as { group, module }, index (group.id)}
@@ -83,7 +85,7 @@
                          the module's colour (it holds data), then the colour on
                          its tinted pill (you're in it). -->
                     <a
-                        href={resolve(group.pages[0].href)}
+                        href={resolvePage(group.pages[0].href)}
                         class="nav-link"
                         class:loaded
                         class:active
@@ -102,7 +104,7 @@
                                 {@const current = isCurrent(navPage)}
                                 <li>
                                     <a
-                                        href={resolve(navPage.href)}
+                                        href={resolvePage(navPage.href)}
                                         class="page"
                                         class:active={current}
                                         aria-current={current ? 'page' : undefined}

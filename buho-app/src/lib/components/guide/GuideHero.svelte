@@ -7,17 +7,20 @@
      */
     interface Props {
         kicker: string;
+        /** Between the kicker and the title: the guides of the other services, when there are some. */
+        picker?: Snippet;
         title: string;
         lede: Snippet;
         /** Under the lede: the facts about the export, then the reader's own summary or the way in. */
         children?: Snippet;
     }
 
-    let { kicker, title, lede, children }: Props = $props();
+    let { kicker, picker, title, lede, children }: Props = $props();
 </script>
 
 <header class="hero">
     <p class="kicker">{kicker}</p>
+    {#if picker}{@render picker()}{/if}
     <h1>{title}</h1>
     <div class="lede guide-prose">{@render lede()}</div>
     {#if children}

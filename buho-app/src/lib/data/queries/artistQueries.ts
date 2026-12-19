@@ -1,7 +1,8 @@
 import { query } from '../db';
 import { trackKeySql } from '../sql/trackKey';
 import { measureConditions, measureSql, type Measure } from '../sql/measure';
-import { type DateRange, whereClause, type SqlNumber, type SqlText } from './common';
+import { type DateRange, sourceScope, whereClause, type SqlNumber, type SqlText } from './common';
+import type { PlaySource } from '#lib/types/play.ts';
 import { buildWhereExceptMultiple } from './behaviorQueries';
 import type { FilterState } from '#lib/types/filters.ts';
 
@@ -57,13 +58,21 @@ export interface ArtistSunburstRow {
 export async function getTopArtistsMonthly(
     limit: number | null = null,
     measure: Measure = 'minutes',
-    dateRange?: DateRange
+    dateRange?: DateRange,
+    source?: PlaySource
 ): Promise<ArtistMonthlyPoint[]> {
+    const scope = sourceScope(source);
+    const scoped = sourceScope(source, 'p.');
     const hasLimit = limit !== null && Number.isFinite(limit) && Number(limit) > 0;
     const safeLimit = hasLimit ? Math.max(1, Math.floor(Number(limit))) : 0;
     const total = measureSql(measure);
     const monthly = measureSql(measure, 'p.');
-    const base = ['artist_name IS NOT NULL', 'date IS NOT NULL', ...measureConditions(measure)];
+    const base = [
+        'artist_name IS NOT NULL',
+        'date IS NOT NULL',
+        ...measureConditions(measure),
+        ...scope.conditions,
+    ];
 
     const sql = hasLimit
         ? `
@@ -83,7 +92,7 @@ export async function getTopArtistsMonthly(
             CAST(${monthly} AS DOUBLE) as value
         FROM plays p
         INNER JOIN top_artists t ON p.artist_name = t.artist
-        ${whereClause(['p.date IS NOT NULL', ...measureConditions(measure, 'p.')], 'p.date', dateRange)}
+        ${whereClause(['p.date IS NOT NULL', ...measureConditions(measure, 'p.'), ...scoped.conditions], 'p.date', dateRange)}
         GROUP BY p.artist_name, DATE_TRUNC('month', p.date)
         ORDER BY DATE_TRUNC('month', p.date) ASC, value DESC, p.artist_name ASC
     `
@@ -98,7 +107,11 @@ export async function getTopArtistsMonthly(
         ORDER BY DATE_TRUNC('month', date) ASC, value DESC, artist_name ASC
     `;
 
-    const result = await query<{ artist: SqlText; month: SqlText; value: SqlNumber }>(sql);
+    // The ranked form reads the table twice, so it binds the service twice.
+    const result = await query<{ artist: SqlText; month: SqlText; value: SqlNumber }>(
+        sql,
+        hasLimit ? [...scope.params, ...scoped.params] : scope.params
+    );
     return result.map((row) => ({
         artist: row.artist || 'Unknown',
         month: row.month || '',

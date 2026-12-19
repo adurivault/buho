@@ -209,14 +209,13 @@
         margin-top: 1rem;
     }
 
-    .guide-article :global(.guide-prose strong),
-    .guide-article :global(.guide-note strong) {
+    .guide-article :global(.guide-prose strong) {
         font-weight: 600;
         color: hsl(var(--foreground));
     }
 
     /* A field name, as the export spells it, wherever the guide writes one in a sentence. */
-    .guide-article :global(:is(.guide-prose, .guide-note, .guide-tile, figcaption, h3) code) {
+    .guide-article :global(:is(.guide-prose, figcaption, h3) code) {
         font-family: var(--font-mono);
         font-size: 0.85em;
         padding: 0.1em 0.35em;
@@ -224,43 +223,6 @@
         background: var(--module-soft);
         color: hsl(var(--foreground));
         white-space: nowrap;
-    }
-
-    /* Headline figures: a row of tiles, a figure over what it counts. */
-    .guide-article :global(.guide-tiles) {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
-        gap: 0.75rem;
-    }
-
-    .guide-article :global(.guide-tile) {
-        display: flex;
-        flex-direction: column;
-        gap: 0.3rem;
-        padding: 1rem 1.1rem;
-        border: 1px solid hsl(var(--border));
-        border-radius: var(--radius-lg);
-        background: hsl(var(--card));
-    }
-
-    .guide-article :global(.guide-tile code) {
-        align-self: flex-start;
-        margin-top: 0.2rem;
-        font-size: var(--text-label);
-    }
-
-    .guide-article :global(.guide-tile-value) {
-        font-size: var(--text-figure);
-        font-weight: 700;
-        line-height: 1.15;
-        font-variant-numeric: tabular-nums;
-        color: hsl(var(--foreground));
-    }
-
-    .guide-article :global(.guide-tile-label) {
-        font-size: var(--text-small);
-        line-height: 1.4;
-        color: hsl(var(--muted-foreground));
     }
 
     /*
@@ -275,6 +237,11 @@
         font-variant-numeric: tabular-nums;
         color: var(--module-accent);
         white-space: nowrap;
+    }
+
+    /* A figure a link or a button scrolls to, inside a part. */
+    .guide-article :global(.guide-anchor) {
+        scroll-margin-top: 2rem;
     }
 
     /* The way on, at the end of a guide. */

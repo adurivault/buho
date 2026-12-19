@@ -3,7 +3,6 @@ import type { FaceCard } from '#lib/data/queries/photosGuideQueries.ts';
 import {
     CORE_DATA_EPOCH,
     EXAMPLE_PHOTO,
-    LIBRARY_LINES,
     assetListing,
     coreDataSeconds,
     faceListing,
@@ -98,18 +97,6 @@ describe('assetListing', () => {
             note: 'No face found',
         });
         expect(none.at(-1)?.badge).toBeUndefined();
-    });
-
-    it('names what the guide reads in the library folder, and what it does not', () => {
-        const read = LIBRARY_LINES.filter((entry) => entry.badge === 'Read');
-        const notRead = LIBRARY_LINES.filter((entry) => entry.badge === 'Not read');
-        expect(read.map((entry) => entry.value)).toEqual([
-            'database/Photos.sqlite',
-            'database/Photos.sqlite-wal',
-            'resources/derivatives/',
-        ]);
-        expect(notRead.map((entry) => entry.value)).toEqual(['originals/', '…']);
-        expect(notRead.every((entry) => entry.muted)).toBe(true);
     });
 });
 

@@ -30,9 +30,11 @@
      */
     interface Props {
         module: DataModule;
+        /** Once the sample is in, for a page with a better place to show it. */
+        onSampleLoaded?: () => void;
     }
 
-    let { module }: Props = $props();
+    let { module, onSampleLoaded }: Props = $props();
 
     let building = $state(false);
 
@@ -66,6 +68,7 @@
         try {
             const { loadDemo } = await import('#lib/demo/load.ts');
             await loadDemo(module.id);
+            onSampleLoaded?.();
         } finally {
             building = false;
         }

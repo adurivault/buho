@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { DATA_MODULES } from '#lib/data/modules.ts';
-import { ACROSS_MODULES, inGroup, moduleGroup, pagesOnOffer } from './navigation';
+import { ACROSS_MODULES, inGroup, moduleGroup, pagesOnOffer, tabTitle } from './navigation';
 
 /**
  * Each module page's `ssr` flag, by href (`listening/guide`). A page rendered on
@@ -13,10 +13,31 @@ const ssrByHref = Object.fromEntries(
     ).map(([file, ssr]) => [file.replace(/^\/src\/routes\//, '').replace(/\/\+page\.ts$/, ''), ssr])
 );
 
+/** Every route's page and the components beside it, as source, by file. */
+const routeSources = import.meta.glob<string>('/src/routes/**/*.svelte', {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+});
+
+/** The pages whose load sends every visit on to another address: they never show. */
+const redirected = Object.entries(
+    import.meta.glob<string>('/src/routes/**/+page.ts', {
+        query: '?raw',
+        import: 'default',
+        eager: true,
+    })
+)
+    .filter(([, source]) => /\bredirect\(/.test(source))
+    .map(([file]) => file.replace(/\+page\.ts$/, '+page.svelte'));
+
 describe('navigation', () => {
-    test('a module opens on the page its sidebar entry has always pointed at', () => {
+    test('a module opens on its guide, its Explorer second', () => {
         for (const module of DATA_MODULES) {
-            expect(moduleGroup(module.id).pages[0].href).toBe(module.href);
+            const pages = moduleGroup(module.id).pages;
+            expect(pages[0].href).toBe(module.href);
+            expect(pages[0].readsEmpty, module.id).toBe(true);
+            expect(pages[1].href).toBe(module.explorer);
         }
     });
 
@@ -30,7 +51,15 @@ describe('navigation', () => {
     test('a page reads with nothing imported exactly when it is rendered on the server', () => {
         // Offering a page before any import is only honest if it has something
         // to say then, and a guide that gains a server render should be offered.
-        const guides = ['listening/guide', 'positions/guide', 'messages/guide', 'photos/guide'];
+        const guides = [
+            'listening/guide',
+            'positions/guide',
+            'messages/guide',
+            'activity/guide',
+            'steps/guide',
+            'health/guide',
+            'photos/guide',
+        ];
         for (const href of guides) expect(ssrByHref[href]).toBe(true);
         for (const module of DATA_MODULES) {
             for (const page of moduleGroup(module.id).pages) {
@@ -39,19 +68,73 @@ describe('navigation', () => {
         }
     });
 
-    test('a module holding nothing offers its welcome and the pages that read without data', () => {
+    test('a module holding nothing offers its guide, and its Explorer for the welcome', () => {
         const hrefs = (id: Parameters<typeof moduleGroup>[0], loaded: boolean) =>
             pagesOnOffer(moduleGroup(id), loaded).map((page) => page.href);
 
-        expect(hrefs('listening', false)).toEqual(['listening/explore', 'listening/guide']);
-        expect(hrefs('photos', false)).toEqual(['photos/explore', 'photos/guide']);
-        expect(hrefs('messages', false)).toEqual(['messages/explore', 'messages/guide']);
-        expect(hrefs('steps', false)).toEqual(['steps/explore']);
+        expect(hrefs('listening', false)).toEqual(['listening/guide', 'listening/explore']);
+        expect(hrefs('photos', false)).toEqual(['photos/guide', 'photos/explore']);
+        expect(hrefs('messages', false)).toEqual(['messages/guide', 'messages/explore']);
+        expect(hrefs('steps', false)).toEqual(['steps/guide', 'steps/explore']);
         expect(hrefs('listening', true)).toEqual([
-            'listening/explore',
             'listening/guide',
+            'listening/explore',
             'listening/others',
         ]);
+        expect(hrefs('photos', true)).toEqual([
+            'photos/guide',
+            'photos/explore',
+            'photos/faces',
+            'photos/scores',
+        ]);
+    });
+
+    test('a page of the rail names its tab after its module and its label', () => {
+        expect(tabTitle('/listening/explore')).toBe('Listening · Explore — Buho');
+        expect(tabTitle('/activity/explore')).toBe('Google activity · Explore — Buho');
+        expect(tabTitle('/positions/others')).toBe('Positions · Others — Buho');
+        expect(tabTitle('/photos/faces')).toBe('Photos · Faces — Buho');
+        expect(tabTitle('/calendar')).toBe('Calendar — Buho');
+        expect(tabTitle('/spotify-mapped')).toBe('Spotify Mapped — Buho');
+    });
+
+    test('a guide, and a page outside the rail, keep the title they set themselves', () => {
+        expect(tabTitle('/listening/guide')).toBeNull();
+        expect(tabTitle('/listening/guide/[source]')).toBeNull();
+        expect(tabTitle('/steps/guide')).toBeNull();
+        expect(tabTitle('/')).toBeNull();
+        expect(tabTitle('/faq')).toBeNull();
+        expect(tabTitle('/sources/[source]')).toBeNull();
+        expect(tabTitle('/listeningparty')).toBeNull();
+        expect(tabTitle(null)).toBeNull();
+    });
+
+    test('every page names its tab: from the rail, or in a head of its own', () => {
+        // Svelte never puts `document.title` back, so a page with neither keeps
+        // the title of whichever page came before it.
+        const pages = Object.keys(routeSources).filter((file) => file.endsWith('/+page.svelte'));
+        expect(pages.length).toBeGreaterThan(20);
+        for (const file of pages) {
+            if (redirected.includes(file)) continue;
+            const routeId =
+                file.replace(/^\/src\/routes/, '').replace(/\/\+page\.svelte$/, '') || '/';
+            if (tabTitle(routeId)) continue;
+            // `Seo` in the page, or in a component of its own folder that it renders.
+            const folder = file.slice(0, file.length - '+page.svelte'.length);
+            const own = Object.entries(routeSources).filter(([other]) => {
+                const name = other.slice(folder.length);
+                return (
+                    other === file ||
+                    (other.startsWith(folder) &&
+                        !name.includes('/') &&
+                        routeSources[file].includes(`'./${name}'`))
+                );
+            });
+            expect(
+                own.some(([, source]) => source.includes('<Seo')),
+                routeId
+            ).toBe(true);
+        }
     });
 
     test('every page says what it is, for the tooltip', () => {

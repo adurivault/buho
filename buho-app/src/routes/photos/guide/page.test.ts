@@ -42,14 +42,7 @@ vi.mock('#lib/data/queries/photosGuideQueries.ts', () => ({
 
 import * as queries from '#lib/data/queries/photosGuideQueries.ts';
 
-const STEP_TITLES = [
-    'The database',
-    'One picture',
-    'View counts',
-    'Faces',
-    'The overall score',
-    'The other scores',
-];
+const STEP_TITLES = ['One picture', 'Views and faces', 'Scores'];
 
 beforeEach(() => {
     state.loaded = false;
@@ -124,17 +117,18 @@ describe('Photos guide, before a library is dropped', () => {
             expect(screen.getByRole('heading', { level: 2, name: title })).toBeInTheDocument();
         }
         expect(
-            screen.getByText(/You know your pictures through the Photos app/)
+            screen.getByText(/The Photos app keeps a database inside your library/)
         ).toBeInTheDocument();
     });
 
-    it('shows an invented picture, marked shown and hidden, and the way in', () => {
+    it('shows an invented picture, marked shown and hidden', () => {
         render(Page);
         const row = screen.getByRole('group', { name: 'An example picture' });
         expect(within(row).getAllByText('Hidden').length).toBeGreaterThan(3);
         expect(within(row).getAllByText('Shown').length).toBeGreaterThan(1);
         expect(screen.getByText('An invented picture')).toBeInTheDocument();
-        expect(screen.getByText('Drop your Photos Library to draw them')).toBeInTheDocument();
+        // The way in is the module's welcome, above the guide.
+        expect(screen.queryByText(/to draw them/)).not.toBeInTheDocument();
         expect(screen.queryByText('In your library')).not.toBeInTheDocument();
         expect(queries.getPhotoGuideSummary).not.toHaveBeenCalled();
     });
@@ -144,9 +138,12 @@ describe('Photos guide, before a library is dropped', () => {
         expect(container.querySelector('.guide-article')?.textContent).not.toMatch(/Buho/);
     });
 
-    it('prints no value as if it came from a library: the example is invented', () => {
+    it('prints no value as if it came from a library, only places for them', () => {
         const { container } = render(Page);
-        expect(container.querySelectorAll('.guide-value')).toHaveLength(0);
+        expect(container.querySelectorAll('.guide-value:not(.placeholder)')).toHaveLength(0);
+        const lede = container.querySelector('.lede')!;
+        expect(lede.querySelectorAll('.guide-value.placeholder')).toHaveLength(4);
+        expect(lede).toHaveTextContent(/Yours has … photos and … videos, taken between … and …\./);
     });
 });
 
@@ -155,26 +152,27 @@ describe('Photos guide, with a library', () => {
         state.loaded = true;
     });
 
-    it("says what the library holds in one sentence, the library's values set apart", async () => {
-        render(Page);
-        const sentence = (await screen.findByText(/Your library holds/)).closest('p')!;
-        expect(sentence).toHaveTextContent(
-            /^Your library holds 4 photos and 1 video, taken between/
+    it("says what the library has in the lede, the library's values set apart", async () => {
+        const { container } = render(Page);
+        const lede = container.querySelector('.lede')!;
+        await waitFor(() =>
+            expect(lede).toHaveTextContent(/Yours has 4 photos and 1 video, taken between/)
         );
-        const values = [...sentence.querySelectorAll('.guide-value')];
         expect(
-            values.map((value) => value.getAttribute('value') ?? value.getAttribute('datetime'))
-        ).toEqual(['4', '1', '2024-01-05', '2024-03-02']);
-        expect(screen.queryByText('In your library')).not.toBeInTheDocument();
+            [...lede.querySelectorAll('.guide-value')].map((value) => value.textContent)
+        ).toHaveLength(4);
+        expect(lede.querySelectorAll('.placeholder')).toHaveLength(0);
         expect(screen.getByText(/Only the database was dropped/)).toBeInTheDocument();
     });
 
-    it('sets the view counts in a sentence under the mosaic', async () => {
+    it('sets the view counts inside the sentence about them', async () => {
         render(Page);
-        const sentence = (
-            await screen.findByText(/of your pictures have a view count of 0/)
-        ).closest('p')!;
-        expect(sentence).toHaveTextContent(/25\s?% of your pictures .* the highest count is 12\./);
+        const sentence = (await screen.findByText(/shows the count nowhere/)).closest('p')!;
+        await waitFor(() =>
+            expect(sentence).toHaveTextContent(
+                /25\s?% of your pictures have a count of 0, and the highest is 12\./
+            )
+        );
         expect(sentence.querySelectorAll('.guide-value')).toHaveLength(2);
     });
 
@@ -196,11 +194,13 @@ describe('Photos guide, with a library', () => {
 
     it('counts the faces and shows one face with the guesses about it', async () => {
         render(Page);
-        const sentence = (await screen.findByText(/The app found/)).closest('p')!;
-        expect(sentence).toHaveTextContent(
-            'The app found 9 faces in 6 pictures and grouped them into 3 people, 1 of them with a name.'
+        const sentence = (await screen.findByText(/The app also looks for faces/)).closest('p')!;
+        await waitFor(() =>
+            expect(sentence).toHaveTextContent(
+                'named or not: 9 faces in 6 pictures here, grouped into 3 people, 1 of them with a name.'
+            )
         );
-        expect(sentence.querySelectorAll('.guide-value')).toHaveLength(4);
+        expect(sentence.querySelectorAll('.guide-value:not(.placeholder)')).toHaveLength(4);
         const row = screen.getByRole('group', { name: 'This face, as the database stores it' });
         expect(within(row).getByText(/Age: adult/)).toBeInTheDocument();
         const spread = screen.getByText(/Across this person's/);
@@ -212,9 +212,13 @@ describe('Photos guide, with a library', () => {
 
     it('gives the median score in a sentence', async () => {
         render(Page);
-        const sentence = (await screen.findByText(/this score, and half/)).closest('p')!;
-        expect(sentence).toHaveTextContent(
-            /^3 pictures have this score, and half of them are below 0[.,]50\.$/
+        const sentence = (await screen.findByText(/Every picture has an overall score/)).closest(
+            'p'
+        )!;
+        await waitFor(() =>
+            expect(sentence).toHaveTextContent(
+                /3 pictures have one here, half of them below 0[.,]50\. It is how good/
+            )
         );
     });
 

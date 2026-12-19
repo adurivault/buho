@@ -239,7 +239,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
                 id: 'guide-or-explore',
                 question: 'Guide or Explore?',
                 answer: [
-                    'The guide walks you through your data, one chart at a time. Explore gives you everything at once, with filters that update all the charts together. Listening, Positions and Messages have a guide. Start there.',
+                    'The guide walks you through your data, one chart at a time. Explore gives you everything at once, with filters that update all the charts together. Every dataset has one. Start there.',
                 ],
             },
             {

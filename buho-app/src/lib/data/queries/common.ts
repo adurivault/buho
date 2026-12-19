@@ -1,4 +1,5 @@
 import { query } from '../db';
+import type { PlaySource } from '#lib/types/play.ts';
 
 /** A numeric cell as DuckDB returns it: BIGINT arrives as a BigInt, and any cell can be NULL. */
 export type SqlNumber = number | bigint | null;
@@ -33,6 +34,20 @@ export function getDateFilterCondition(
     // compare it directly instead of evaluating DATE() once per row on every query.
     const dateColumn = column.replace(/timestamp$/, 'date');
     return `${dateColumn} BETWEEN DATE '${startDate}' AND DATE '${endDate}'`;
+}
+
+/**
+ * One service's plays, as WHERE conditions and the values they bind: nothing
+ * at all when the query reads every service, as the Explorer does. Each
+ * service has its own guide, and a guide reads its own rows only.
+ */
+export function sourceScope(
+    source?: PlaySource,
+    prefix = ''
+): { conditions: string[]; params: PlaySource[] } {
+    return source
+        ? { conditions: [`${prefix}source = ?`], params: [source] }
+        : { conditions: [], params: [] };
 }
 
 export function whereClause(

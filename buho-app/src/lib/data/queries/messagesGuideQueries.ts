@@ -1,25 +1,31 @@
 import { query } from '../db';
+import { REACTION_SEPARATOR } from '../import/buildRows';
 import type { SqlNumber, SqlText } from './common';
 
 /**
- * The WhatsApp guide's questions about `messages`: what the chat files held,
- * one day of them, one stored row, and the two columns Buho works out from
- * the times alone, the gap before a message and the reply delay.
+ * The messages guides' questions about `messages`: what the export held, the
+ * chats themselves, one day of them, every message by weekday and hour, and
+ * the two columns derived from the times alone, the gap before a message and
+ * the reply delay.
  *
- * Every query reads the WhatsApp rows only. The guide explains one export, the
- * text file WhatsApp writes, and a Messenger message never went through it.
- * They stay unfiltered otherwise: the guide describes the whole export before
- * anybody starts narrowing it down.
+ * There is one guide per service, and every query reads that service's rows
+ * only: each guide explains one export, and a Messenger message never went
+ * through WhatsApp's text file. They stay unfiltered otherwise: a guide
+ * describes the whole export before anybody starts narrowing it down.
  */
 
-const WHATSAPP = `network = 'whatsapp'`;
+/** The services a guide is written for. */
+export type GuideNetwork = 'whatsapp' | 'messenger' | 'instagram';
+
+/** The rows of one service; its name goes in as the query's first value. */
+const OF_NETWORK = 'network = ?';
 
 /** A reply delay only counts inside a conversation, as everywhere in the module. */
 const REPLY = 'reply_delay_seconds IS NOT NULL AND NOT is_session_start';
 
 /**
  * Where the gap histogram cuts, in seconds: a minute, five, half an hour, an
- * hour, six hours (where Buho starts a new conversation), a day, a week.
+ * hour, six hours (where a new conversation starts), a day, a week.
  */
 export const GAP_EDGES = [60, 300, 1_800, 3_600, 21_600, 86_400, 604_800] as const;
 
@@ -29,21 +35,30 @@ const gapBinSql = (column: string) =>
 
 export interface ChatsSummary {
     chats: number;
-    /** Chats where more than two names write. */
+    /** Chats with more than two people. */
     groups: number;
     messages: number;
-    /** Written under the name Buho took for the reader. */
-    sent: number;
+    /** Days with at least one message. */
     days: number;
+    /** Days from the first message's to the last's, both counted. */
+    spanDays: number;
     firstDate: string | null;
     lastDate: string | null;
     words: number;
-    /** Every name that writes, the reader's included. */
-    senders: number;
     conversations: number;
+    /** Conversations whose first message is the reader's. */
+    startedByYou: number;
     /** By `msg_type`: text, media, link, placeholder. */
     kinds: Record<string, number>;
-    /** The names Buho took for the reader, most messages first. */
+    /** Attachments by `media_kind`: photo, video, voice, gif, other. */
+    media: Record<string, number>;
+    /** Reactions, all messages together. */
+    reactions: number;
+    /** Messages with at least one reaction. */
+    reacted: number;
+    /** Messages unsent by their sender, kept as an empty entry. */
+    unsent: number;
+    /** The names taken for the reader's own, most messages first. */
     selves: string[];
 }
 
@@ -51,84 +66,187 @@ const EMPTY_SUMMARY: ChatsSummary = {
     chats: 0,
     groups: 0,
     messages: 0,
-    sent: 0,
     days: 0,
+    spanDays: 0,
     firstDate: null,
     lastDate: null,
     words: 0,
-    senders: 0,
     conversations: 0,
+    startedByYou: 0,
     kinds: {},
+    media: {},
+    reactions: 0,
+    reacted: 0,
+    unsent: 0,
     selves: [],
 };
 
-/** What the chat files added up to. */
-export async function getChatsSummary(): Promise<ChatsSummary> {
+/** What one service's export added up to. */
+export async function getChatsSummary(network: GuideNetwork): Promise<ChatsSummary> {
     const totals = `
         SELECT
             CAST(COUNT(DISTINCT thread) AS INTEGER) AS chats,
             CAST(COUNT(DISTINCT thread) FILTER (WHERE is_group) AS INTEGER) AS groups,
             CAST(COUNT(*) AS INTEGER) AS messages,
-            CAST(COUNT(*) FILTER (WHERE direction = 'sent') AS INTEGER) AS sent,
             CAST(COUNT(DISTINCT date) AS INTEGER) AS days,
+            CAST(COALESCE(date_diff('day', MIN(date), MAX(date)) + 1, 0) AS INTEGER) AS span_days,
             CAST(MIN(date) AS VARCHAR) AS first_date,
             CAST(MAX(date) AS VARCHAR) AS last_date,
             CAST(COALESCE(SUM(word_count), 0) AS BIGINT) AS words,
-            CAST(COUNT(DISTINCT sender) AS INTEGER) AS senders,
-            CAST(COUNT(*) FILTER (WHERE is_session_start) AS INTEGER) AS conversations
+            CAST(COUNT(*) FILTER (WHERE is_session_start) AS INTEGER) AS conversations,
+            CAST(COUNT(*) FILTER (WHERE is_session_start AND direction = 'sent') AS INTEGER)
+                AS started_by_you,
+            CAST(COALESCE(SUM(reaction_count), 0) AS INTEGER) AS reactions,
+            CAST(COUNT(*) FILTER (WHERE reaction_count > 0) AS INTEGER) AS reacted,
+            CAST(COUNT(*) FILTER (WHERE is_unsent) AS INTEGER) AS unsent
         FROM messages
-        WHERE ${WHATSAPP}
+        WHERE ${OF_NETWORK}
     `;
     const kinds = `
         SELECT COALESCE(NULLIF(msg_type, ''), 'text') AS kind, CAST(COUNT(*) AS INTEGER) AS messages
         FROM messages
-        WHERE ${WHATSAPP}
+        WHERE ${OF_NETWORK}
+        GROUP BY 1
+    `;
+    const media = `
+        SELECT media_kind AS kind, CAST(COUNT(*) AS INTEGER) AS messages
+        FROM messages
+        WHERE ${OF_NETWORK} AND media_kind IS NOT NULL AND media_kind NOT IN ('', 'none')
         GROUP BY 1
     `;
     const selves = `
         SELECT sender
         FROM messages
-        WHERE ${WHATSAPP} AND direction = 'sent'
+        WHERE ${OF_NETWORK} AND direction = 'sent'
         GROUP BY sender
         ORDER BY COUNT(*) DESC, sender
     `;
     try {
-        const [[row], kindRows, selfRows] = await Promise.all([
+        const [[row], kindRows, mediaRows, selfRows] = await Promise.all([
             query<{
                 chats: SqlNumber;
                 groups: SqlNumber;
                 messages: SqlNumber;
-                sent: SqlNumber;
                 days: SqlNumber;
+                spanDays: SqlNumber;
                 firstDate: SqlText;
                 lastDate: SqlText;
                 words: SqlNumber;
-                senders: SqlNumber;
                 conversations: SqlNumber;
-            }>(totals),
-            query<{ kind: SqlText; messages: SqlNumber }>(kinds),
-            query<{ sender: SqlText }>(selves),
+                startedByYou: SqlNumber;
+                reactions: SqlNumber;
+                reacted: SqlNumber;
+                unsent: SqlNumber;
+            }>(totals, [network]),
+            query<{ kind: SqlText; messages: SqlNumber }>(kinds, [network]),
+            query<{ kind: SqlText; messages: SqlNumber }>(media, [network]),
+            query<{ sender: SqlText }>(selves, [network]),
         ]);
         if (!row) return EMPTY_SUMMARY;
         return {
             chats: Number(row.chats ?? 0),
             groups: Number(row.groups ?? 0),
             messages: Number(row.messages ?? 0),
-            sent: Number(row.sent ?? 0),
             days: Number(row.days ?? 0),
+            spanDays: Number(row.spanDays ?? 0),
             firstDate: row.firstDate ?? null,
             lastDate: row.lastDate ?? null,
             words: Number(row.words ?? 0),
-            senders: Number(row.senders ?? 0),
             conversations: Number(row.conversations ?? 0),
+            startedByYou: Number(row.startedByYou ?? 0),
             kinds: Object.fromEntries(
                 kindRows.map((kind) => [kind.kind ?? 'text', Number(kind.messages ?? 0)])
             ),
+            media: Object.fromEntries(
+                mediaRows.map((kind) => [kind.kind ?? 'other', Number(kind.messages ?? 0)])
+            ),
+            reactions: Number(row.reactions ?? 0),
+            reacted: Number(row.reacted ?? 0),
+            unsent: Number(row.unsent ?? 0),
             selves: selfRows.flatMap((self) => (self.sender ? [self.sender] : [])),
         };
     } catch (error) {
-        console.error('Error fetching the WhatsApp summary:', error);
+        console.error('Error fetching the messages summary:', error);
         return EMPTY_SUMMARY;
+    }
+}
+
+export interface ChatCount {
+    chat: string;
+    isGroup: boolean;
+    messages: number;
+    /** The reader's own messages among them. */
+    sent: number;
+}
+
+/** The chats with the most messages, and how many of those were the reader's. */
+export async function getChatRanking(network: GuideNetwork, limit = 8): Promise<ChatCount[]> {
+    const sql = `
+        SELECT
+            thread AS chat,
+            BOOL_OR(COALESCE(is_group, FALSE)) AS is_group,
+            CAST(COUNT(*) AS INTEGER) AS messages,
+            CAST(COUNT(*) FILTER (WHERE direction = 'sent') AS INTEGER) AS sent
+        FROM messages
+        WHERE ${OF_NETWORK}
+        GROUP BY thread
+        ORDER BY messages DESC, chat
+        LIMIT ${Math.max(1, Math.floor(limit))}
+    `;
+    try {
+        const rows = await query<{
+            chat: SqlText;
+            isGroup: boolean | null;
+            messages: SqlNumber;
+            sent: SqlNumber;
+        }>(sql, [network]);
+        return rows.map((row) => ({
+            chat: row.chat ?? '',
+            isGroup: Boolean(row.isGroup),
+            messages: Number(row.messages ?? 0),
+            sent: Number(row.sent ?? 0),
+        }));
+    } catch (error) {
+        console.error('Error fetching the chats:', error);
+        return [];
+    }
+}
+
+export interface ChatWeekHour {
+    /** 0 is Sunday, as DuckDB's `dayofweek` counts. */
+    dow: number;
+    hour: number;
+    messages: number;
+}
+
+/** Messages by weekday and hour: everybody's, the reader's, or the others'. */
+export async function getChatWeekHours(
+    network: GuideNetwork,
+    direction: 'sent' | 'received' | null = null
+): Promise<ChatWeekHour[]> {
+    const sql = `
+        SELECT
+            CAST(dayofweek(timestamp) AS INTEGER) AS dow,
+            CAST(hour(timestamp) AS INTEGER) AS hour,
+            CAST(COUNT(*) AS INTEGER) AS messages
+        FROM messages
+        WHERE ${OF_NETWORK} AND timestamp IS NOT NULL${direction ? ' AND direction = ?' : ''}
+        GROUP BY 1, 2
+        ORDER BY 1, 2
+    `;
+    try {
+        const rows = await query<{ dow: SqlNumber; hour: SqlNumber; messages: SqlNumber }>(
+            sql,
+            direction ? [network, direction] : [network]
+        );
+        return rows.map((row) => ({
+            dow: Number(row.dow),
+            hour: Number(row.hour),
+            messages: Number(row.messages ?? 0),
+        }));
+    } catch (error) {
+        console.error('Error fetching the messages by weekday and hour:', error);
+        return [];
     }
 }
 
@@ -139,26 +257,24 @@ export interface ChatDay {
 }
 
 /** Messages per day, for the day picker and the year strips. */
-export async function getChatDays(): Promise<ChatDay[]> {
+export async function getChatDays(network: GuideNetwork): Promise<ChatDay[]> {
     const sql = `
         SELECT CAST(date AS VARCHAR) AS date, CAST(COUNT(*) AS INTEGER) AS messages
         FROM messages
-        WHERE ${WHATSAPP} AND date IS NOT NULL
+        WHERE ${OF_NETWORK} AND date IS NOT NULL
         GROUP BY date
         ORDER BY date
     `;
     try {
-        const rows = await query<{ date: string; messages: SqlNumber }>(sql);
+        const rows = await query<{ date: string; messages: SqlNumber }>(sql, [network]);
         return rows.map((row) => ({ date: row.date, messages: Number(row.messages ?? 0) }));
     } catch (error) {
-        console.error('Error fetching the WhatsApp days:', error);
+        console.error('Error fetching the days of messages:', error);
         return [];
     }
 }
 
 export interface DayMessage {
-    /** The row's key, to read it whole with {@link getStoredMessage}. */
-    msgIndex: number;
     /** Local wall-clock time, `YYYY-MM-DD HH:MM:SS`. */
     at: string;
     /** Minutes after midnight. */
@@ -173,10 +289,9 @@ export interface DayMessage {
 }
 
 /** One day's messages, every chat at once, in the order they were sent. */
-export async function getDayMessages(date: string): Promise<DayMessage[]> {
+export async function getDayMessages(network: GuideNetwork, date: string): Promise<DayMessage[]> {
     const sql = `
         SELECT
-            msg_index,
             CAST(timestamp AS VARCHAR) AS at,
             CAST(hour(timestamp) * 60 + minute(timestamp) + second(timestamp) / 60.0 AS DOUBLE)
                 AS minute,
@@ -188,12 +303,11 @@ export async function getDayMessages(date: string): Promise<DayMessage[]> {
             COALESCE(NULLIF(media_kind, ''), 'none') AS media_kind,
             COALESCE(text, '') AS text
         FROM messages
-        WHERE ${WHATSAPP} AND date = CAST(? AS DATE)
+        WHERE ${OF_NETWORK} AND date = CAST(? AS DATE)
         ORDER BY timestamp, msg_index
     `;
     try {
         const rows = await query<{
-            msgIndex: SqlNumber;
             at: string;
             minute: SqlNumber;
             chat: SqlText;
@@ -203,9 +317,8 @@ export async function getDayMessages(date: string): Promise<DayMessage[]> {
             kind: SqlText;
             mediaKind: SqlText;
             text: SqlText;
-        }>(sql, [date]);
+        }>(sql, [network, date]);
         return rows.map((row) => ({
-            msgIndex: Number(row.msgIndex ?? 0),
             at: row.at,
             minute: Number(row.minute ?? 0),
             chat: row.chat ?? '',
@@ -222,78 +335,6 @@ export async function getDayMessages(date: string): Promise<DayMessage[]> {
     }
 }
 
-/** One stored row, in the columns the guide shows. */
-export interface StoredMessage {
-    thread: string;
-    contact: string;
-    isGroup: boolean;
-    sender: string;
-    direction: 'sent' | 'received';
-    timestamp: string;
-    msgType: string;
-    mediaKind: string;
-    text: string;
-    gapSeconds: number | null;
-    replyDelaySeconds: number | null;
-    isSessionStart: boolean;
-}
-
-/** The WhatsApp row with this key, or null. */
-export async function getStoredMessage(msgIndex: number): Promise<StoredMessage | null> {
-    const sql = `
-        SELECT
-            thread,
-            contact,
-            COALESCE(is_group, FALSE) AS is_group,
-            sender,
-            direction,
-            CAST(timestamp AS VARCHAR) AS timestamp,
-            COALESCE(NULLIF(msg_type, ''), 'text') AS msg_type,
-            COALESCE(NULLIF(media_kind, ''), 'none') AS media_kind,
-            COALESCE(text, '') AS text,
-            gap_seconds,
-            reply_delay_seconds,
-            COALESCE(is_session_start, FALSE) AS is_session_start
-        FROM messages
-        WHERE ${WHATSAPP} AND msg_index = ?
-        LIMIT 1
-    `;
-    try {
-        const [row] = await query<{
-            thread: SqlText;
-            contact: SqlText;
-            isGroup: boolean | null;
-            sender: SqlText;
-            direction: SqlText;
-            timestamp: string;
-            msgType: SqlText;
-            mediaKind: SqlText;
-            text: SqlText;
-            gapSeconds: SqlNumber;
-            replyDelaySeconds: SqlNumber;
-            isSessionStart: boolean | null;
-        }>(sql, [msgIndex]);
-        if (!row) return null;
-        return {
-            thread: row.thread ?? '',
-            contact: row.contact ?? '',
-            isGroup: Boolean(row.isGroup),
-            sender: row.sender ?? '',
-            direction: row.direction === 'sent' ? 'sent' : 'received',
-            timestamp: row.timestamp,
-            msgType: row.msgType ?? 'text',
-            mediaKind: row.mediaKind ?? 'none',
-            text: row.text ?? '',
-            gapSeconds: row.gapSeconds == null ? null : Number(row.gapSeconds),
-            replyDelaySeconds: row.replyDelaySeconds == null ? null : Number(row.replyDelaySeconds),
-            isSessionStart: Boolean(row.isSessionStart),
-        };
-    } catch (error) {
-        console.error('Error fetching the stored message:', error);
-        return null;
-    }
-}
-
 export interface ChatPoint {
     /** The day, epoch milliseconds at midnight UTC. */
     x: number;
@@ -304,7 +345,7 @@ export interface ChatPoint {
 }
 
 /** Every message as a dot, by day and time of day. */
-export async function getChatPoints(): Promise<ChatPoint[]> {
+export async function getChatPoints(network: GuideNetwork): Promise<ChatPoint[]> {
     const sql = `
         SELECT
             CAST(epoch(DATE(timestamp)) * 1000 AS BIGINT) AS x,
@@ -316,7 +357,7 @@ export async function getChatPoints(): Promise<ChatPoint[]> {
             COALESCE(NULLIF(msg_type, ''), 'text') AS kind,
             LEFT(COALESCE(text, ''), 120) AS text
         FROM messages
-        WHERE ${WHATSAPP} AND timestamp IS NOT NULL
+        WHERE ${OF_NETWORK} AND timestamp IS NOT NULL
         ORDER BY timestamp
     `;
     try {
@@ -328,7 +369,7 @@ export async function getChatPoints(): Promise<ChatPoint[]> {
             sender: SqlText;
             kind: SqlText;
             text: SqlText;
-        }>(sql);
+        }>(sql, [network]);
         return rows.map((row) => ({
             x: Number(row.x),
             y: Number(row.y),
@@ -342,7 +383,7 @@ export async function getChatPoints(): Promise<ChatPoint[]> {
             },
         }));
     } catch (error) {
-        console.error('Error fetching the WhatsApp points:', error);
+        console.error('Error fetching the messages as points:', error);
         return [];
     }
 }
@@ -357,16 +398,16 @@ export interface GapBin {
  * Messages by the silence before them, in the chat they belong to. The first
  * message of each chat has nothing before it and is left out.
  */
-export async function getGapBins(): Promise<GapBin[]> {
+export async function getGapBins(network: GuideNetwork): Promise<GapBin[]> {
     const sql = `
         SELECT CAST(${gapBinSql('gap_seconds')} AS INTEGER) AS bin, CAST(COUNT(*) AS INTEGER) AS messages
         FROM messages
-        WHERE ${WHATSAPP} AND gap_seconds IS NOT NULL
+        WHERE ${OF_NETWORK} AND gap_seconds IS NOT NULL
         GROUP BY 1
         ORDER BY 1
     `;
     try {
-        const rows = await query<{ bin: SqlNumber; messages: SqlNumber }>(sql);
+        const rows = await query<{ bin: SqlNumber; messages: SqlNumber }>(sql, [network]);
         return rows.map((row) => ({ bin: Number(row.bin), messages: Number(row.messages ?? 0) }));
     } catch (error) {
         console.error('Error fetching the gaps between messages:', error);
@@ -386,14 +427,14 @@ export interface ReplyTimes {
  * How long a reply took, on each side, in one-to-one chats only: in a group a
  * change of sender is rarely an answer to you.
  */
-export async function getReplyTimes(): Promise<ReplyTimes> {
+export async function getReplyTimes(network: GuideNetwork): Promise<ReplyTimes> {
     const bins = `
         SELECT
             direction,
             CAST(${gapBinSql('reply_delay_seconds')} AS INTEGER) AS bin,
             CAST(COUNT(*) AS INTEGER) AS messages
         FROM messages
-        WHERE ${WHATSAPP} AND NOT COALESCE(is_group, FALSE) AND ${REPLY}
+        WHERE ${OF_NETWORK} AND NOT COALESCE(is_group, FALSE) AND ${REPLY}
         GROUP BY 1, 2
         ORDER BY 2
     `;
@@ -404,12 +445,12 @@ export async function getReplyTimes(): Promise<ReplyTimes> {
             CAST(QUANTILE_CONT(reply_delay_seconds, 0.5) FILTER (WHERE direction = 'received') AS DOUBLE)
                 AS theirs
         FROM messages
-        WHERE ${WHATSAPP} AND NOT COALESCE(is_group, FALSE) AND ${REPLY}
+        WHERE ${OF_NETWORK} AND NOT COALESCE(is_group, FALSE) AND ${REPLY}
     `;
     try {
         const [binRows, [median]] = await Promise.all([
-            query<{ direction: SqlText; bin: SqlNumber; messages: SqlNumber }>(bins),
-            query<{ mine: SqlNumber; theirs: SqlNumber }>(medians),
+            query<{ direction: SqlText; bin: SqlNumber; messages: SqlNumber }>(bins, [network]),
+            query<{ mine: SqlNumber; theirs: SqlNumber }>(medians, [network]),
         ]);
         const side = (direction: string) =>
             binRows
@@ -424,5 +465,53 @@ export async function getReplyTimes(): Promise<ReplyTimes> {
     } catch (error) {
         console.error('Error fetching the reply times:', error);
         return { mine: [], theirs: [], myMedianSeconds: null, theirMedianSeconds: null };
+    }
+}
+
+export interface ReactionCount {
+    emoji: string;
+    /** On the reader's own messages. */
+    onYours: number;
+    /** On everybody else's. */
+    onTheirs: number;
+}
+
+/**
+ * The reactions used most, split by whose message they went on. The export
+ * also names who reacted, but the table keeps only the emoji: on whose
+ * message is what it can tell.
+ */
+export async function getReactionRanking(
+    network: GuideNetwork,
+    limit = 6
+): Promise<ReactionCount[]> {
+    const sql = `
+        WITH exploded AS (
+            SELECT direction, UNNEST(STRING_SPLIT(reactions, '${REACTION_SEPARATOR}')) AS emoji
+            FROM messages
+            WHERE ${OF_NETWORK} AND reactions IS NOT NULL AND reactions <> ''
+        )
+        SELECT
+            emoji,
+            CAST(COUNT(*) FILTER (WHERE direction = 'sent') AS INTEGER) AS on_yours,
+            CAST(COUNT(*) FILTER (WHERE direction = 'received') AS INTEGER) AS on_theirs
+        FROM exploded
+        WHERE emoji <> ''
+        GROUP BY emoji
+        ORDER BY COUNT(*) DESC, emoji
+        LIMIT ${Math.max(1, Math.floor(limit))}
+    `;
+    try {
+        const rows = await query<{ emoji: SqlText; onYours: SqlNumber; onTheirs: SqlNumber }>(sql, [
+            network,
+        ]);
+        return rows.map((row) => ({
+            emoji: row.emoji ?? '',
+            onYours: Number(row.onYours ?? 0),
+            onTheirs: Number(row.onTheirs ?? 0),
+        }));
+    } catch (error) {
+        console.error('Error fetching the reactions:', error);
+        return [];
     }
 }

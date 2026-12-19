@@ -4,21 +4,34 @@
     import { loadMaplibre } from '#lib/visualizations/maplibre.ts';
     import { themeStore, type Theme } from '#lib/stores/themeStore.svelte.ts';
     import { chartColors, peakColor } from '#lib/visualizations/themeColors.ts';
+    import type { ModuleId } from '#lib/data/modules.ts';
 
     /**
      * One day's points on a map, joined in the order they were recorded, with
      * the one being read drawn large: the "where was I" half of the day step,
      * next to its line of ticks.
      *
-     * On the same OpenFreeMap basemap as the other Positions maps.
+     * On the same OpenFreeMap basemap as the other Positions maps. Unjoined,
+     * it is a plain scatter: places with no order between them.
      */
     interface Props {
         points: Array<{ lat: number; lon: number }>;
         /** Index of the point being read, or null. */
         active: number | null;
+        /** Whether a line joins the points in order. */
+        joined?: boolean;
+        /** Whose colour the points take. */
+        module?: ModuleId;
+        label?: string;
     }
 
-    let { points, active }: Props = $props();
+    let {
+        points,
+        active,
+        joined = true,
+        module = 'positions',
+        label = "The day's points on a map",
+    }: Props = $props();
 
     const STYLE_URL: Record<Theme, string> = {
         dark: 'https://tiles.openfreemap.org/styles/dark',
@@ -35,7 +48,7 @@
         properties: {},
         geometry: {
             type: 'LineString' as const,
-            coordinates: points.map((point) => [point.lon, point.lat]),
+            coordinates: joined ? points.map((point) => [point.lon, point.lat]) : [],
         },
     });
 
@@ -83,7 +96,7 @@
     /** The sources and layers, again after every style change wipes them. */
     function addLayers() {
         if (!map) return;
-        const colour = peakColor('positions');
+        const colour = peakColor(module);
         const { surface } = chartColors();
         map.addSource('day-line', { type: 'geojson', data: lineFeature });
         map.addSource('day-points', { type: 'geojson', data: pointFeatures });
@@ -169,7 +182,7 @@
     });
 </script>
 
-<div class="day-map" bind:this={container} role="img" aria-label="The day's points on a map"></div>
+<div class="day-map" bind:this={container} role="img" aria-label={label}></div>
 
 <style>
     .day-map {

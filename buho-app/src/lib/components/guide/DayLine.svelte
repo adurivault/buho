@@ -10,6 +10,12 @@
         lines?: string[];
         /** Drawn paler: a skip, a guess, whatever the step wants set back. */
         faint?: boolean;
+        /**
+         * How tall the bar stands, 0 to 1, from the bottom of the track: for
+         * marks that carry an amount, such as steps a minute. Left out, every
+         * mark is full height.
+         */
+        level?: number;
     }
 </script>
 
@@ -157,14 +163,23 @@
             {@const x0 = xOf(mark.start)}
             {@const x1 = xOf(mark.end ?? mark.start)}
             {@const picked = mark.id === selected || mark.id === hovered?.mark.id}
+            {@const full = picked ? TRACK_HEIGHT + 8 : TRACK_HEIGHT - 8}
+            {@const tall =
+                mark.level === undefined
+                    ? full
+                    : Math.max(2, Math.min(1, mark.level) * (TRACK_HEIGHT - 8))}
             <rect
                 class="mark"
                 class:faint={mark.faint}
                 class:picked
                 x={x1 - x0 >= 2 ? x0 : x0 - 0.75}
-                y={picked ? TRACK_TOP - 4 : TRACK_TOP + 4}
+                y={mark.level === undefined
+                    ? picked
+                        ? TRACK_TOP - 4
+                        : TRACK_TOP + 4
+                    : TRACK_TOP + TRACK_HEIGHT - 4 - tall}
                 width={Math.max(1.5, x1 - x0)}
-                height={picked ? TRACK_HEIGHT + 8 : TRACK_HEIGHT - 8}
+                height={tall}
                 rx={x1 - x0 >= 4 ? 2 : 0}
             />
         {/each}

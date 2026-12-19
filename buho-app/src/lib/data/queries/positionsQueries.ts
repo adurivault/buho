@@ -392,11 +392,11 @@ export interface SpeedDistribution {
 // travelled distance over its duration (see sources/googleTimeline/parse). Values above this
 // are GPS glitches — the tail reaches into the thousands of km/h — so we drop
 // them as noise.
-const SPEED_GLITCH_KMH = 400;
+export const SPEED_GLITCH_KMH = 400;
 
 // Top of the 1-km/h histogram; everything from here up (to the glitch cap) folds
 // into the '300+' overflow bin.
-const SPEED_MAX_KMH = 300;
+export const SPEED_MAX_KMH = 300;
 
 // Every moving segment's derived speed, glitches excluded (shared by the queries).
 const SPEED_MOVING_CTE = `

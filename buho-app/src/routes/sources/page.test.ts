@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/svelte';
 import '@testing-library/jest-dom/vitest';
 import { afterEach, describe, expect, test } from 'vitest';
-import { resolve } from '$app/paths';
+import { resolvePage } from '#lib/paths.ts';
 import SourcesPage from './+page.svelte';
 import { CATALOG_SOURCES, modulesFilledBy, sourcesFilling } from '#lib/data/sources/catalog.ts';
 import { DATA_MODULES } from '#lib/data/modules.ts';
@@ -133,7 +133,10 @@ describe('sources page', () => {
 
         for (const module of DATA_MODULES) {
             const heading = within(panel(module.label)).getByRole('heading', { level: 2 });
-            expect(within(heading).getByRole('link')).toHaveAttribute('href', resolve(module.href));
+            expect(within(heading).getByRole('link')).toHaveAttribute(
+                'href',
+                resolvePage(module.href)
+            );
         }
     });
 

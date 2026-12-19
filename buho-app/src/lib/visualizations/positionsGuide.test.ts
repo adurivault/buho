@@ -17,6 +17,14 @@ import {
     stepDay,
     timelineListing,
     zoneTree,
+    arcItemListing,
+    formatDuration,
+    garminRecordListing,
+    longestOuting,
+    semicircles,
+    sportRows,
+    trackCurves,
+    trackMarks,
 } from './positionsGuide';
 
 describe('the example entries', () => {
@@ -190,5 +198,86 @@ describe('formatHours', () => {
         expect(formatHours(0.5)).toBe(`${(30).toLocaleString()} min`);
         expect(formatHours(6.54)).toBe(`${(6.5).toLocaleString()} h`);
         expect(formatHours(1240.4)).toBe(`${(1240).toLocaleString()} h`);
+    });
+});
+
+describe('the guides of recorded tracks', () => {
+    const outing = (sport: string | null, km: number, date = '2024-03-01') => ({
+        start: `${date} 08:00:00`,
+        end: `${date} 09:00:00`,
+        date,
+        sport,
+        km,
+        seconds: 3_600,
+        points: 100,
+        heart: null,
+    });
+    const point = (minute: number, extra: Record<string, unknown> = {}) => ({
+        at: `2024-03-01 ${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}:00`,
+        minute,
+        lat: 45,
+        lon: 5,
+        meters: 100,
+        city: null,
+        seconds: 60,
+        kmh: 10,
+        heart: 140,
+        altitude: null,
+        stationary: false,
+        ...extra,
+    });
+
+    it('writes degrees in semicircles, 2³¹ to 180°', () => {
+        expect(semicircles(180)).toBe(2 ** 31);
+        expect(semicircles(-90)).toBe(-(2 ** 30));
+        const lat = garminRecordListing().find((line) => line.value.includes('position_lat'))!;
+        expect(lat.value).toContain(String(semicircles(48.8566)));
+    });
+
+    it('counts FIT’s time from the last day of 1989', () => {
+        const stamp = garminRecordListing().find((line) => line.value.includes('timestamp'))!;
+        const seconds = Number(stamp.value.trim().split(/\s+/).at(-1));
+        expect(new Date((seconds + 631_065_600) * 1000).toISOString()).toBe(
+            '2024-03-14T07:02:11.000Z'
+        );
+    });
+
+    it('prints an Arc trip as valid JSON', () => {
+        const text = arcItemListing()
+            .map(
+                (line) =>
+                    `${line.key === undefined ? '' : `"${line.key}": `}${line.value}${line.comma ? ',' : ''}`
+            )
+            .join('\n');
+        expect(JSON.parse(text).samples[0].location.horizontalAccuracy).toBe(8);
+    });
+
+    it('adds up the outings by sport, most ground first', () => {
+        const rows = sportRows([
+            outing('running', 10),
+            outing('cycling', 30),
+            outing('running', 5),
+        ]);
+        expect(rows.map((row) => [row.label, row.figure, row.detail])).toEqual([
+            ['Cycling', '30 km', '1 outing'],
+            ['Running', '15 km', '2 outings'],
+        ]);
+        expect(rows[1].share).toBe(0.5);
+        expect(longestOuting([outing('running', 10), outing('cycling', 30)])?.sport).toBe(
+            'cycling'
+        );
+    });
+
+    it('draws the curves a source recorded, and only those', () => {
+        const curves = trackCurves([point(480), point(481, { heart: 150 })]);
+        expect(curves.map((curve) => curve.id)).toEqual(['speed', 'heart']);
+    });
+
+    it('spans a visit across its stay, a fix as a tick', () => {
+        const marks = trackMarks([point(480, { stationary: true, seconds: 3_900 }), point(546)]);
+        expect(marks[0]).toMatchObject({ start: 480, end: 545 });
+        expect(marks[0].lines?.[0]).toBe('A visit, 1 h 05');
+        expect(marks[1].end).toBeUndefined();
+        expect(formatDuration(42 * 60)).toBe('42 min');
     });
 });

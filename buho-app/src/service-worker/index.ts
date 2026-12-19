@@ -20,18 +20,20 @@ import { asset, resolve } from '$app/paths';
 import { self as sw } from '$app/service-worker';
 import type { Path } from '$app/types';
 import { duckdbEngine, precacheList, type Manifest } from '#lib/offline.ts';
+import { resolvePage } from '#lib/paths.ts';
 
 const CACHE = `buho-${version}`;
 
 /**
  * The build's files as the addresses the tab requests them by. `resolve` types
  * its argument as a route's path, which a chunk is not, but all it does to
- * either is prefix the base path.
+ * either is prefix the base path; `resolvePage` is `resolve` for a path that
+ * could be any page (see `#lib/paths.ts`).
  */
 const manifest: Manifest = {
-    immutable: immutable.map(({ path }) => resolve(path as Path)),
+    immutable: immutable.map(({ path }) => resolvePage(path as Path)),
     assets: assets.map(({ path }) => asset(path)),
-    prerendered: prerendered.map(({ path }) => resolve(path)),
+    prerendered: prerendered.map(({ path }) => resolvePage(path)),
 };
 const STATIC_FILES = new Set(manifest.assets);
 const PAGES = new Set(manifest.prerendered);

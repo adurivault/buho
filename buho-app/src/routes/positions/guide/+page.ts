@@ -1,9 +1,25 @@
+import { redirect } from '@sveltejs/kit';
+import { resolve } from '$app/paths';
+import { dataStore } from '#lib/stores/dataStore.svelte.ts';
+import { getSegmentsBySource } from '#lib/data/queries/positionsGuideQueries.ts';
+import { mainSource } from '#lib/guideSources.ts';
+import { POSITIONS_SOURCES } from '#lib/visualizations/positionsGuide.ts';
+
 /**
- * Rendered on the server, like `/` and `/sources`.
+ * The way into the positions guides, one per source: the one for the source
+ * with the most rows loaded, or Google Timeline's before any are.
  *
- * The guide's maps draw an export that only exists in the tab, but its prose
- * explains what a Google Timeline export holds and how to read it, which is
- * worth finding before you have one. Prerendered with nothing loaded, the page
- * is that prose; the maps and charts join it once an export is dropped.
+ * Rendered on the server like the guides themselves, where nothing is loaded:
+ * prerendered, this address is a redirect to the Timeline guide. In the tab,
+ * after an import, the sidebar's Guide opens the guide that reads it.
  */
 export const ssr = true;
+
+export async function load() {
+    const counts =
+        typeof window !== 'undefined' && dataStore.loaded.positions
+            ? await getSegmentsBySource()
+            : [];
+    const source = mainSource(POSITIONS_SOURCES, counts);
+    redirect(307, resolve('/positions/guide/[source]', { source }));
+}

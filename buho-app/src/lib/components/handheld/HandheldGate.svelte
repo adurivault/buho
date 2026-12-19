@@ -1,7 +1,7 @@
 <script lang="ts">
     import type { Snippet } from 'svelte';
     import { page } from '$app/state';
-    import { resolve } from '$app/paths';
+    import { resolvePage } from '#lib/paths.ts';
     import type { DataModule } from '#lib/data/modules.ts';
     import { deviceStore } from '#lib/stores/deviceStore.svelte.ts';
     import ExplorerPoster from './ExplorerPoster.svelte';
@@ -21,7 +21,7 @@
 
     let { module, children }: Props = $props();
 
-    const exploring = $derived(page.url.pathname.startsWith(resolve(module.href)));
+    const exploring = $derived(page.url.pathname.startsWith(resolvePage(module.explorer)));
 </script>
 
 {#if deviceStore.showcase && exploring}

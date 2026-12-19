@@ -90,12 +90,9 @@ describe('ImportStatus', () => {
         // Locale-independent: the link is addressed by module name, not by digits.
         expect(screen.getByRole('link', { name: /Positions/ })).toHaveAttribute(
             'href',
-            '/positions/explore'
+            '/positions/guide'
         );
-        expect(screen.getByRole('link', { name: /Steps/ })).toHaveAttribute(
-            'href',
-            '/steps/explore'
-        );
+        expect(screen.getByRole('link', { name: /Steps/ })).toHaveAttribute('href', '/steps/guide');
         expect(screen.getByText(/from Google Timeline/)).toBeInTheDocument();
     });
 

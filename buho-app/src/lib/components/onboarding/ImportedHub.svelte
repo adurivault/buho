@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { resolve } from '$app/paths';
+    import { resolvePage } from '#lib/paths.ts';
     import Icon from '#lib/components/Icon.svelte';
     import { dataStore } from '#lib/stores/dataStore.svelte.ts';
     import { DATA_MODULES, type ModuleId } from '#lib/data/modules.ts';
@@ -48,7 +48,7 @@
 <ul class="modules">
     {#each filled as entry (entry.module.id)}
         <li data-module={entry.module.id}>
-            <a href={resolve(entry.module.href)}>
+            <a href={resolvePage(entry.module.href)}>
                 <span class="glyph">
                     <Icon name={entry.module.icon} size={22} />
                 </span>

@@ -308,7 +308,7 @@ describe('once something is imported', () => {
         ).not.toBeInTheDocument();
 
         const link = screen.getByRole('link', { name: /Messages/ });
-        expect(link).toHaveAttribute('href', '/messages/explore');
+        expect(link).toHaveAttribute('href', '/messages/guide');
     });
 
     // `loaded.listening` is set by the demo too, and somebody who has only seen

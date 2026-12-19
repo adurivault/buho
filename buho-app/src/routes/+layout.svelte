@@ -1,15 +1,22 @@
 <script lang="ts">
     import { onMount } from 'svelte';
+    import { page } from '$app/state';
     import '../app.css';
     import AppSidebar from '#lib/components/AppSidebar.svelte';
     import DropOverlay from '#lib/components/DropOverlay.svelte';
     import UpdateNotice from '#lib/components/UpdateNotice.svelte';
     import { initErrorTracking } from '#lib/analytics.ts';
+    import { tabTitle } from '#lib/navigation.ts';
     import { initStaleChunkRecovery } from '#lib/stores/appUpdate.svelte.ts';
     import { dataStore } from '#lib/stores/dataStore.svelte.ts';
     import { initTheme } from '#lib/stores/themeStore.svelte.ts';
 
     let { children } = $props();
+
+    /* The tab's name on the app's own pages, from the rail's labels. The guides
+       and the pages written to be found set theirs, with the rest of their
+       head (`Seo`). */
+    const title = $derived(tabTitle(page.route.id));
 
     // DuckDB boots on demand (`initDuckDB` in #lib/data/db), never with the page.
     onMount(() => {
@@ -18,6 +25,10 @@
         initStaleChunkRecovery(() => dataStore.holdsOwnData);
     });
 </script>
+
+<svelte:head>
+    {#if title}<title>{title}</title>{/if}
+</svelte:head>
 
 <!-- Mounted once, at the root: the drop zone is the window, on every route. -->
 <DropOverlay />

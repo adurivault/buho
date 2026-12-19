@@ -1,19 +1,84 @@
 import type { DayMark } from '#lib/components/guide/DayLine.svelte';
 import type { RankedRow } from '#lib/components/guide/RankedBars.svelte';
 import type {
+    ChatCount,
     ChatDay,
+    ChatsSummary,
     DayMessage,
     GapBin,
-    StoredMessage,
+    GuideNetwork,
+    ReactionCount,
 } from '#lib/data/queries/messagesGuideQueries.ts';
 import type { DayValue } from './d3/yearStrips';
-import { jsonScalar, type RecordLine } from './jsonListing';
+import type { RecordLine } from './jsonListing';
 import { percent } from './listeningGuide';
 
 /**
- * What the WhatsApp guide works out before drawing, as plain functions over
- * plain rows, so each figure its prose quotes can be tested.
+ * What the messages guides work out before drawing, as plain functions over
+ * plain rows, so each figure their prose quotes can be tested.
  */
+
+/* --- one guide per service --------------------------------------------------- */
+
+export interface GuideSource {
+    id: GuideNetwork;
+    label: string;
+    /** The guide's title, the one a search result shows. */
+    title: string;
+    /** The tab's title. */
+    seoTitle: string;
+    description: string;
+    /** What the article is about, for its structured data. */
+    about: string;
+}
+
+/** The services with a guide of their own, in the order the picker lists them. */
+export const GUIDE_SOURCES: GuideSource[] = [
+    {
+        id: 'whatsapp',
+        label: 'WhatsApp',
+        title: 'Inside a WhatsApp chat export',
+        seoTitle: 'WhatsApp chat export, explained line by line — Buho',
+        description:
+            'What a WhatsApp chat export holds: every message with its date, time and sender, enough to see when you write, to whom, and how fast the replies come.',
+        about: 'WhatsApp chat export',
+    },
+    {
+        id: 'messenger',
+        label: 'Messenger',
+        title: 'Inside a Messenger export',
+        seoTitle: 'Messenger export, explained message by message — Buho',
+        description:
+            'What Facebook’s download of your Messenger messages holds: every message with its sender, time and reactions, enough to see when you write, to whom, and how fast the replies come.',
+        about: 'Facebook Messenger data export',
+    },
+    {
+        id: 'instagram',
+        label: 'Instagram',
+        title: 'Inside an Instagram messages export',
+        seoTitle: 'Instagram messages export, explained message by message — Buho',
+        description:
+            'What Instagram’s download of your direct messages holds: every message with its sender, time and reactions, enough to see when you write, to whom, and how fast the replies come.',
+        about: 'Instagram data export',
+    },
+];
+
+export const isGuideSource = (id: string): id is GuideNetwork =>
+    GUIDE_SOURCES.some((source) => source.id === id);
+
+export const guideSource = (id: GuideNetwork): GuideSource =>
+    GUIDE_SOURCES.find((source) => source.id === id)!;
+
+/**
+ * The guide to open on: the service with the most messages loaded, or
+ * WhatsApp's before there are any.
+ */
+export function mainGuideSource(loaded: { network: string; messages: number }[]): GuideNetwork {
+    const ranked = loaded
+        .filter((entry) => isGuideSource(entry.network) && entry.messages > 0)
+        .sort((a, b) => b.messages - a.messages);
+    return (ranked[0]?.network as GuideNetwork | undefined) ?? 'whatsapp';
+}
 
 /** As many characters of a message as a listing or a tooltip shows. */
 const EXCERPT = 60;
@@ -24,69 +89,7 @@ export function excerpt(text: string, length = EXCERPT): string {
     return flat.length > length ? `${flat.slice(0, length - 1).trimEnd()}…` : flat;
 }
 
-/* --- the files ------------------------------------------------------------- */
-
-/** What an export of a few chats looks like on disk. The names are invented. */
-export function filesListing(counts: { chats: number; groups: number } | null): RecordLine[] {
-    return [
-        {
-            value: 'WhatsApp Chat with Sam.txt',
-            tone: 'plain',
-            note: 'One chat, one text file',
-        },
-        {
-            value: 'WhatsApp Chat with Climbing club.txt',
-            tone: 'plain',
-            note: 'A group: one file too',
-        },
-        {
-            value: 'WhatsApp Chat - Noor.zip',
-            tone: 'plain',
-            note: 'From an iPhone, often in a zip',
-        },
-        { indent: 1, value: '_chat.txt', tone: 'plain', note: 'The same kind of text file' },
-        {
-            value: '…',
-            tone: 'plain',
-            note: counts
-                ? `${counts.chats.toLocaleString()} ${counts.chats === 1 ? 'chat' : 'chats'}, ${counts.groups.toLocaleString()} of them ${counts.groups === 1 ? 'a group' : 'groups'}`
-                : 'As many files as chats exported',
-        },
-    ];
-}
-
-/* --- one line -------------------------------------------------------------- */
-
-/** The same message, as three phones write it. */
-export const LINE_GRAMMARS: { line: string; note: string }[] = [
-    {
-        line: '[01/03/2024, 14:33:05] Sam: Are you free tomorrow?',
-        note: 'iPhone: brackets, and seconds',
-    },
-    {
-        line: '01/03/2024, 14:33 - Sam: Are you free tomorrow?',
-        note: 'Android: a dash, no seconds',
-    },
-    {
-        line: '3/1/24, 2:33 PM - Sam: Are you free tomorrow?',
-        note: 'A US phone: month first, 12-hour clock',
-    },
-];
-
-export const grammarListing: RecordLine[] = LINE_GRAMMARS.map(({ line, note }) => ({
-    value: line,
-    tone: 'plain',
-    note,
-}));
-
-/** Dates that settle the order, and one that does not. */
-export const dateListing: RecordLine[] = [
-    { value: '01/03/2024', tone: 'plain', note: '1 March, or 3 January?' },
-    { value: '14/03/2024', tone: 'plain', note: 'No month 14: day first' },
-    { value: '3/14/24', tone: 'plain', note: 'No month 14: month first' },
-];
-
-/* --- the other lines -------------------------------------------------------- */
+/* --- the file ------------------------------------------------------------------ */
 
 /**
  * A few minutes of a chat, as an Android phone exports it without media: a
@@ -96,7 +99,7 @@ export const dateListing: RecordLine[] = [
 export const EXAMPLE_CHAT_LINES: { line: string; note: string; muted?: boolean }[] = [
     {
         line: '01/03/2024, 14:32 - Messages and calls are end-to-end encrypted.',
-        note: 'From WhatsApp, no name: left out',
+        note: 'A notice from WhatsApp, not a message',
         muted: true,
     },
     { line: '01/03/2024, 14:33 - Sam: Are you free tomorrow?', note: 'A message' },
@@ -119,30 +122,100 @@ export const chatListing: RecordLine[] = EXAMPLE_CHAT_LINES.map(({ line, note, m
     muted,
 }));
 
-/* --- one message, as Buho stores it ------------------------------------------ */
+/**
+ * One message of a Messenger or Instagram chat as the JSON file spells it:
+ * the text and the reaction garbled the way Meta writes every accent and
+ * emoji, é as \u00c3\u00a9. Invented.
+ */
+export const metaListing: RecordLine[] = [
+    { indent: 0, value: '{' },
+    {
+        indent: 1,
+        key: 'sender_name',
+        value: '"Sam Sample"',
+        tone: 'string',
+        comma: true,
+        note: 'Who wrote it, by display name',
+    },
+    {
+        indent: 1,
+        key: 'timestamp_ms',
+        value: '1709302500000',
+        tone: 'number',
+        comma: true,
+        note: 'When, in milliseconds since 1970',
+    },
+    {
+        indent: 1,
+        key: 'content',
+        value: '"Coffee at the caf\\u00c3\\u00a9?"',
+        tone: 'string',
+        comma: true,
+        note: '“café”, its é garbled',
+    },
+    { indent: 1, key: 'reactions', value: '[', note: 'Every reaction…' },
+    { indent: 2, value: '{' },
+    {
+        indent: 3,
+        key: 'reaction',
+        value: '"\\u00e2\\u009d\\u00a4"',
+        tone: 'string',
+        comma: true,
+        note: '…a ❤, garbled too…',
+    },
+    { indent: 3, key: 'actor', value: '"Alex Example"', tone: 'string', note: '…and who gave it' },
+    { indent: 2, value: '}' },
+    { indent: 1, value: ']' },
+    { indent: 0, value: '}' },
+];
 
-/** Alex's two-line answer above, as the import stores it: Alex is the one exporting. */
-export const EXAMPLE_MESSAGE: StoredMessage = {
-    thread: 'Sam',
-    contact: 'Sam',
-    isGroup: false,
-    sender: 'Alex',
-    direction: 'sent',
-    timestamp: '2024-03-01 14:35:00',
-    msgType: 'text',
-    mediaKind: 'none',
-    text: 'Yes!\nLunch at the usual place?',
-    gapSeconds: 120,
-    replyDelaySeconds: 120,
-    isSessionStart: false,
-};
+/** What a message holds besides text, in the order a sentence lists it. */
+const EXTRAS: Array<{ key: string; one: string; many: string }> = [
+    { key: 'photo', one: 'photo', many: 'photos' },
+    { key: 'video', one: 'video', many: 'videos' },
+    { key: 'voice', one: 'voice message', many: 'voice messages' },
+    { key: 'gif', one: 'GIF', many: 'GIFs' },
+    { key: 'link', one: 'link', many: 'links' },
+    { key: 'other', one: 'file', many: 'files' },
+];
 
-const KIND_NOTES: Record<string, string> = {
-    text: 'Words, nothing else',
-    media: 'A photo, a video, a voice note…',
-    link: 'A web address in the text',
-    placeholder: 'A deleted message',
-};
+/**
+ * The attachments and links of an export, as the parts of a sentence: each
+ * kind there is, with how many. Before any export, three kinds with no figure,
+ * for placeholders to stand in.
+ */
+export function extraParts(
+    summary: ChatsSummary | null
+): Array<{ key: string; value: string | null; noun: string }> {
+    if (!summary) {
+        return EXTRAS.filter((extra) => ['photo', 'voice', 'link'].includes(extra.key)).map(
+            (extra) => ({ key: extra.key, value: null, noun: extra.many })
+        );
+    }
+    return EXTRAS.map((extra) => ({
+        extra,
+        count: extra.key === 'link' ? (summary.kinds.link ?? 0) : (summary.media[extra.key] ?? 0),
+    }))
+        .filter(({ count }) => count > 0)
+        .map(({ extra, count }) => ({
+            key: extra.key,
+            value: count.toLocaleString(),
+            noun: count === 1 ? extra.one : extra.many,
+        }));
+}
+
+/** The reactions as ranked rows, each against the most used, with the share on the reader's messages. */
+export function reactionRows(reactions: ReactionCount[]): RankedRow[] {
+    const totals = reactions.map((reaction) => reaction.onYours + reaction.onTheirs);
+    const most = Math.max(0, ...totals);
+    return reactions.map((reaction, index) => ({
+        id: reaction.emoji,
+        label: reaction.emoji,
+        detail: `${percent(totals[index] > 0 ? reaction.onYours / totals[index] : 0)} on yours`,
+        figure: totals[index].toLocaleString(),
+        share: most > 0 ? totals[index] / most : 0,
+    }));
+}
 
 /** A duration in words: "45 seconds", "12 minutes", "3 hours", "2 days". */
 export function formatGap(seconds: number): string {
@@ -154,66 +227,6 @@ export function formatGap(seconds: number): string {
     if (seconds < 3_600) return unit(seconds / 60, 'minute');
     if (seconds < 86_400) return unit(seconds / 3_600, 'hour');
     return unit(seconds / 86_400, 'day');
-}
-
-/** Whole seconds: a line carries no finer time than that, so neither do its gaps. */
-const wholeSeconds = (seconds: number | null) => (seconds === null ? null : Math.round(seconds));
-
-/**
- * One stored row, its columns in the order a line gives them: what the line
- * says, then what Buho worked out. The text is cut short so the listing fits.
- */
-export function messageListing(row: StoredMessage): RecordLine[] {
-    const field = (key: string, value: unknown, note: string): RecordLine => ({
-        indent: 1,
-        key,
-        ...jsonScalar(value),
-        comma: true,
-        note,
-    });
-    const cut = excerpt(row.text, 48);
-    const lines: RecordLine[] = [
-        { value: '{' },
-        field('thread', row.thread, 'From the name of the file'),
-        field('sender', row.sender, 'The name before the colon'),
-        field('timestamp', row.timestamp, 'The date and time, read'),
-        field('msg_type', row.msgType, KIND_NOTES[row.msgType] ?? 'What the text looks like'),
-        ...(row.msgType === 'media'
-            ? [field('media_kind', row.mediaKind, 'From the file name, when there is one')]
-            : []),
-        field('text', cut, cut === row.text.trim() ? 'Every line of it' : 'Cut short here'),
-        field(
-            'direction',
-            row.direction,
-            row.direction === 'sent' ? 'Worked out: this name is you' : 'Worked out: not you'
-        ),
-        field(
-            'gap_seconds',
-            wholeSeconds(row.gapSeconds),
-            row.gapSeconds === null
-                ? 'The first message of the chat'
-                : `${formatGap(row.gapSeconds)} after the one before`
-        ),
-        field(
-            'reply_delay_seconds',
-            wholeSeconds(row.replyDelaySeconds),
-            row.replyDelaySeconds === null
-                ? 'Same sender as before: no reply'
-                : row.isSessionStart
-                  ? 'A new conversation: not a reply'
-                  : 'The sender changed: a reply'
-        ),
-        {
-            ...field(
-                'is_session_start',
-                row.isSessionStart,
-                row.isSessionStart ? 'Opens a conversation' : 'Under six hours after the one before'
-            ),
-            comma: false,
-        },
-        { value: '}' },
-    ];
-    return lines;
 }
 
 /* --- one day ----------------------------------------------------------------- */
@@ -266,7 +279,7 @@ const GAP_LABELS = [
 ];
 
 /**
- * The first bin where Buho starts a new conversation: six hours and up. Kept
+ * The first bin where a message opens a new conversation: six hours and up. Kept
  * as a literal so this module needs nothing from the database layer; a test
  * holds it to `GAP_EDGES`.
  */
@@ -284,7 +297,7 @@ export function gapRows(counts: GapBin[], bins = GAP_LABELS.length): RankedRow[]
         return {
             id: String(bin),
             label,
-            detail: bin >= SESSION_BIN ? 'is_session_start' : null,
+            detail: bin >= SESSION_BIN ? 'new conversation' : null,
             figure: percent(share),
             share,
         };
@@ -299,4 +312,16 @@ export function shareUnder(counts: GapBin[], bins: number): number {
         counts.filter((count) => count.bin < bins).reduce((sum, count) => sum + count.messages, 0) /
         total
     );
+}
+
+/** The chats as ranked rows, each against the busiest, with the reader's share beside it. */
+export function chatRows(chats: ChatCount[]): RankedRow[] {
+    const most = chats[0]?.messages ?? 0;
+    return chats.map((chat) => ({
+        id: chat.chat,
+        label: chat.chat,
+        detail: `${chat.isGroup ? 'group · ' : ''}${percent(chat.messages > 0 ? chat.sent / chat.messages : 0)} yours`,
+        figure: chat.messages.toLocaleString(),
+        share: most > 0 ? chat.messages / most : 0,
+    }));
 }

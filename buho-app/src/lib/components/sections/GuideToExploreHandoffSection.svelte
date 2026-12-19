@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { resolve } from '$app/paths';
+    import { resolvePage } from '#lib/paths.ts';
     import type { Path } from '$app/types';
 
     interface Props {
@@ -12,7 +12,7 @@
 
 <section class="handoff-section" aria-label="Explorer Handoff">
     <div class="handoff-content">
-        <a href={resolve(explorePath)} class="cta-button" data-testid="explore-cta">
+        <a href={resolvePage(explorePath)} class="cta-button" data-testid="explore-cta">
             Want to explore on your own?
         </a>
     </div>

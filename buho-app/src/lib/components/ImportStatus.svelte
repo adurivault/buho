@@ -11,7 +11,7 @@
 </script>
 
 <script lang="ts">
-    import { resolve } from '$app/paths';
+    import { resolvePage } from '#lib/paths.ts';
     import { dataStore } from '#lib/stores/dataStore.svelte.ts';
     import { moduleById } from '#lib/data/modules.ts';
     import { sourceLabel } from '#lib/data/sources/catalog.ts';
@@ -113,7 +113,7 @@
             {#each report.modules as found (found.module)}
                 {@const module = moduleById(found.module)}
                 <li data-module={module.id}>
-                    <a href={resolve(module.href)}>
+                    <a href={resolvePage(module.href)}>
                         {module.label} · {found.rows.toLocaleString()}
                     </a>
                     <span class="result-from">

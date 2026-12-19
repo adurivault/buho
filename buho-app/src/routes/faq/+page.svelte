@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { resolve } from '$app/paths';
+    import { resolvePage } from '#lib/paths.ts';
     import Seo from '#lib/components/Seo.svelte';
     import { entryText, FAQ_ENTRIES, FAQ_GROUPS } from '#lib/faq.ts';
     import { FEEDBACK_EMAIL, FEEDBACK_HREF } from '#lib/feedback.ts';
@@ -68,7 +68,7 @@
                     {#if entry.links}
                         <p class="onward">
                             {#each entry.links as link (link.href)}
-                                <a href={resolve(link.href)}>{link.label} →</a>
+                                <a href={resolvePage(link.href)}>{link.label} →</a>
                             {/each}
                         </p>
                     {/if}

@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { resolve } from '$app/paths';
+    import { resolvePage } from '#lib/paths.ts';
     import ChevronRight from '@lucide/svelte/icons/chevron-right';
     import Icon from '#lib/components/Icon.svelte';
     import Shot from '#lib/components/Shot.svelte';
@@ -21,7 +21,7 @@
      *
      * What it draws comes first, as on the desktop door: the six explorer
      * pages, drawn from the demo, in a row swiped sideways rather than a
-     * screen and a half of tiles. Each opens its module's poster.
+     * screen and a half of tiles. Each opens its module, on its guide.
      */
     interface Props {
         /** Opens that export's how-to, the funnel's second step. */
@@ -69,7 +69,7 @@
              with no demo yet has none. -->
         {#each DATA_MODULES.filter((m) => moduleShots(m.id)) as module (module.id)}
             <li>
-                <a class="tile" data-module={module.id} href={resolve(module.href)}>
+                <a class="tile" data-module={module.id} href={resolvePage(module.href)}>
                     <span class="picture">
                         <Shot shot={moduleShots(module.id)!.page} />
                     </span>
@@ -125,7 +125,7 @@
             </p>
             {#each guides as module (module.id)}
                 {#if module.guide}
-                    <a class="guide" href={resolve(module.guide)} data-module={module.id}>
+                    <a class="guide" href={resolvePage(module.guide)} data-module={module.id}>
                         <span class="badge"><Icon name={module.icon} size={20} /></span>
                         <span class="text">
                             <span class="name">The {module.label.toLowerCase()} guide</span>

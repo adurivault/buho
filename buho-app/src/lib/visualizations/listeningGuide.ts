@@ -3,20 +3,58 @@ import type {
     PlayLengthBin,
     PresenceCell,
     PresenceKind,
+    StoredPlay,
     StoredSpotifyRow,
+    TrackCount,
 } from '#lib/data/queries/listeningGuideQueries.ts';
+import type { RankedRow } from '#lib/components/guide/RankedBars.svelte';
+import type { GuideSource } from '#lib/guideSources.ts';
+import type { PlaySource } from '#lib/types/play.ts';
 import type { ConnectablePoint } from '#lib/data/queries/behaviorQueries.ts';
 import type { DayMark } from '#lib/components/guide/DayLine.svelte';
 import { formatPlayReason } from '#lib/utils/spotify.ts';
 import { dayKeyOf } from './listeningStory';
 import { PLAY_LENGTH_BIN_MS } from '#lib/data/queries/listeningGuideQueries.ts';
 import type { RawSpotifyEntry } from '#lib/data/sources/spotify/types.ts';
-import { jsonScalar, type RecordLine } from './jsonListing';
+import { jsonLines, jsonScalar, type RecordLine } from './jsonListing';
 
 /**
- * What the listening guide works out from its queries before drawing: plain
+ * What the listening guides work out from their queries before drawing: plain
  * functions over plain rows, so each figure the prose quotes can be tested.
  */
+
+/* --- one guide per service --------------------------------------------------- */
+
+/** The services with a guide of their own, in the order the picker lists them. */
+export const LISTENING_SOURCES: GuideSource<PlaySource>[] = [
+    {
+        id: 'spotify',
+        label: 'Spotify',
+        title: 'Inside a Spotify streaming history',
+        seoTitle: 'Spotify streaming history, explained play by play — Buho',
+        description:
+            "What Spotify's extended streaming history records about every play: ms_played, reason_start, conn_country, incognito_mode and more, read play by play.",
+        about: 'Spotify extended streaming history',
+    },
+    {
+        id: 'deezer',
+        label: 'Deezer',
+        title: 'Inside a Deezer listening history',
+        seoTitle: 'Deezer listening history, explained play by play — Buho',
+        description:
+            "What Deezer's personal data export records about every play: the song and its ISRC, how long you listened, the device and the IP address, read play by play.",
+        about: 'Deezer personal data export',
+    },
+    {
+        id: 'lastfm',
+        label: 'Last.fm',
+        title: 'Inside a Last.fm scrobbles export',
+        seoTitle: 'Last.fm scrobbles export, explained scrobble by scrobble — Buho',
+        description:
+            'What a Last.fm scrobbles export holds: the artist, album and title of every track your players reported, with its time, over every year since the first.',
+        about: 'Last.fm scrobbles export',
+    },
+];
 
 /**
  * Spotify's own line between a listen and a pass: a play only counts as a
@@ -296,11 +334,11 @@ function rowNote(
         case 'shuffle':
             return value ? 'Shuffle was on' : 'Shuffle was off';
         case 'skipped':
-            return "Spotify's flag; Buho reads reason_end";
+            return "Spotify's own skip flag";
         case 'offline':
             return value ? 'Played offline' : 'Played online';
         case 'offline_timestamp':
-            return 'Not used by Buho';
+            return 'When offline mode was used';
         case 'incognito_mode':
             return value ? 'Private session' : 'Not a private session';
         default:
@@ -391,4 +429,124 @@ export function percent(share: number): string {
     const value = share * 100;
     if (value > 0 && value < 10) return `${(Math.round(value * 10) / 10).toLocaleString()}%`;
     return `${Math.round(value).toLocaleString()}%`;
+}
+
+/* --- Deezer's row, Last.fm's scrobble -------------------------------------------- */
+
+/** A play as the guides show it before any export: invented, and nobody's. */
+const EXAMPLE_PLAY: StoredPlay = {
+    playedAt: '2024-03-14 08:52:31',
+    track: 'Paper Lanterns',
+    artist: 'Hollow Pines',
+    album: 'Low Tide Hours',
+    isrc: 'ZZ0A12400017',
+    // 203.0.113.0/24 is reserved for documentation; masked on screen anyway.
+    ipAddr: '203.0.113.24',
+    msPlayed: 212_000,
+    platform: 'android',
+};
+
+/** A column of a spreadsheet row, as `sqlite3 -line` would print it. */
+const cellLine = (key: string, value: string, note: string): RecordLine => ({
+    indent: 1,
+    key,
+    value,
+    tone: 'plain',
+    note,
+});
+
+/**
+ * One play as Deezer's sheet holds it, column by column in the sheet's
+ * order: the play picked on its day once there is an export, an invented one
+ * before. The address is masked, as on Spotify's row.
+ */
+export function deezerRowListing(play: StoredPlay | null): RecordLine[] {
+    const row = play ?? EXAMPLE_PLAY;
+    const seconds = row.msPlayed === null ? -1 : Math.round(row.msPlayed / 1000);
+    return [
+        { value: '10_listeningHistory', tone: 'plain', note: 'The sheet with the plays' },
+        cellLine('Song Title', row.track ?? 'None', 'The track'),
+        cellLine('Artist', row.artist ?? 'None', 'Its artist'),
+        cellLine('ISRC', row.isrc ?? 'None', 'The recording’s code, the same on every service'),
+        cellLine('Album Title', row.album ?? 'None', 'Its album'),
+        cellLine('IP Address', MASKED_ADDRESS, 'Where you connected from'),
+        cellLine(
+            'Listening Time',
+            String(seconds),
+            seconds < 0 ? 'Not recorded: Deezer writes −1' : 'How long you listened, in seconds'
+        ),
+        cellLine('Platform Name', row.platform ?? 'None', 'The app'),
+        cellLine('Platform Model', play ? '…' : 'phone', 'The device'),
+        cellLine('Date', row.playedAt, 'When, on your clock: there is no time zone'),
+    ];
+}
+
+/** Seconds since 1970 from a stored local time, read back on this browser's clock as the import wrote it. */
+function epochSeconds(localTimestamp: string): number {
+    const parsed = new Date(localTimestamp.replace(' ', 'T'));
+    return Number.isNaN(parsed.getTime()) ? 0 : Math.round(parsed.getTime() / 1000);
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** A moment as Last.fm's API words it: "14 Mar 2024, 07:52", in UTC. */
+function utcWords(seconds: number): string {
+    const at = new Date(seconds * 1000);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${pad(at.getUTCDate())} ${MONTHS[at.getUTCMonth()]} ${at.getUTCFullYear()}, ${pad(at.getUTCHours())}:${pad(at.getUTCMinutes())}`;
+}
+
+/** The Last.fm page of a track, as the API spells it. */
+const lastfmUrl = (artist: string, track: string) =>
+    `https://www.last.fm/music/${encodeURIComponent(artist).replace(/%20/g, '+')}/_/${encodeURIComponent(track).replace(/%20/g, '+')}`;
+
+/**
+ * One scrobble as the exporter writes it, in the order of Last.fm's API: the
+ * scrobble picked on its day once there is an export, an invented one before.
+ * The four links to the cover art fold into one line.
+ */
+export function scrobbleListing(play: StoredPlay | null): RecordLine[] {
+    const row = play ?? EXAMPLE_PLAY;
+    const artist = row.artist ?? '';
+    const track = row.track ?? '';
+    const seconds = epochSeconds(row.playedAt);
+    const lines = jsonLines({
+        artist: { mbid: '', '#text': artist },
+        album: { mbid: '', '#text': row.album ?? '' },
+        image: '…',
+        name: track,
+        url: lastfmUrl(artist, track),
+        date: { uts: String(seconds), '#text': utcWords(seconds) },
+    });
+    const notes: Record<string, string> = {
+        '#text:1': 'The artist…',
+        '#text:2': '…and the album',
+        '#text:3': 'The same moment in words, in UTC',
+        mbid: 'A MusicBrainz id, often empty',
+        image: 'Four links to the cover: most of the file’s weight',
+        name: 'The track',
+        url: 'Its page on Last.fm',
+        uts: 'When it started, in seconds since 1970',
+    };
+    let texts = 0;
+    let mbids = 0;
+    return lines.map((line) => {
+        if (line.key === 'image')
+            return { ...line, value: '[ … ]', tone: 'plain' as const, note: notes.image };
+        if (line.key === '#text') return { ...line, note: notes[`#text:${++texts}`] };
+        if (line.key === 'mbid') return { ...line, note: ++mbids === 1 ? notes.mbid : undefined };
+        return line.key && notes[line.key] ? { ...line, note: notes[line.key] } : line;
+    });
+}
+
+/** The tracks as ranked rows, each against the most played, its artist under it. */
+export function trackRows(tracks: TrackCount[]): RankedRow[] {
+    const most = tracks[0]?.plays ?? 0;
+    return tracks.map((track) => ({
+        id: `${track.track}\u0000${track.artist ?? ''}`,
+        label: track.track,
+        detail: track.artist,
+        figure: track.plays.toLocaleString(),
+        share: most > 0 ? track.plays / most : 0,
+    }));
 }

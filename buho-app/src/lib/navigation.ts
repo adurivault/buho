@@ -35,6 +35,8 @@ export interface NavGroup {
     /** Route ids starting with one of these are in the group. */
     sections: string[];
     pages: NavPage[];
+    /** A module's Explorer, whose welcome takes the file while the module holds nothing. */
+    explorer?: Path;
 }
 
 /** The pages that hold no data of their own and lay every module side by side. */
@@ -67,21 +69,24 @@ export const ACROSS_MODULES: NavGroup = {
 
 const EXPLORE_DESCRIPTION = 'Every chart at once, each one filtering the others';
 
-/** Each module's pages, its Explorer first: the page the module opens on. */
+/**
+ * Each module's pages, its guide first: the page the module opens on, which
+ * reads before any import. Its Explorer comes second.
+ */
 const MODULE_PAGES: Record<ModuleId, NavPage[]> = {
     listening: [
-        {
-            label: 'Explore',
-            href: 'listening/explore',
-            icon: 'layout-dashboard',
-            description: EXPLORE_DESCRIPTION,
-        },
         {
             label: 'Guide',
             href: 'listening/guide',
             icon: 'book-open',
             readsEmpty: true,
-            description: 'Your listening, told section by section',
+            description: 'What a Spotify, Deezer or Last.fm export holds, then year by year',
+        },
+        {
+            label: 'Explore',
+            href: 'listening/explore',
+            icon: 'layout-dashboard',
+            description: EXPLORE_DESCRIPTION,
         },
         {
             label: 'Others',
@@ -92,17 +97,17 @@ const MODULE_PAGES: Record<ModuleId, NavPage[]> = {
     ],
     positions: [
         {
-            label: 'Explore',
-            href: 'positions/explore',
-            icon: 'layout-dashboard',
-            description: EXPLORE_DESCRIPTION,
-        },
-        {
             label: 'Guide',
             href: 'positions/guide',
             icon: 'book-open',
             readsEmpty: true,
-            description: 'What a Timeline export holds, point by point, then day by day',
+            description: 'What a Timeline, Garmin, Strava or Arc export holds, then day by day',
+        },
+        {
+            label: 'Explore',
+            href: 'positions/explore',
+            icon: 'layout-dashboard',
+            description: EXPLORE_DESCRIPTION,
         },
         {
             label: 'Others',
@@ -113,17 +118,17 @@ const MODULE_PAGES: Record<ModuleId, NavPage[]> = {
     ],
     messages: [
         {
-            label: 'Explore',
-            href: 'messages/explore',
-            icon: 'layout-dashboard',
-            description: EXPLORE_DESCRIPTION,
-        },
-        {
             label: 'Guide',
             href: 'messages/guide',
             icon: 'book-open',
             readsEmpty: true,
-            description: 'What a WhatsApp chat export holds, line by line, then day by day',
+            description: 'What a WhatsApp, Messenger or Instagram export holds, then day by day',
+        },
+        {
+            label: 'Explore',
+            href: 'messages/explore',
+            icon: 'layout-dashboard',
+            description: EXPLORE_DESCRIPTION,
         },
         {
             label: 'Others',
@@ -134,6 +139,13 @@ const MODULE_PAGES: Record<ModuleId, NavPage[]> = {
     ],
     activity: [
         {
+            label: 'Guide',
+            href: 'activity/guide',
+            icon: 'book-open',
+            readsEmpty: true,
+            description: 'What Google My Activity lists, and what it leaves out',
+        },
+        {
             label: 'Explore',
             href: 'activity/explore',
             icon: 'layout-dashboard',
@@ -141,6 +153,13 @@ const MODULE_PAGES: Record<ModuleId, NavPage[]> = {
         },
     ],
     steps: [
+        {
+            label: 'Guide',
+            href: 'steps/guide',
+            icon: 'book-open',
+            readsEmpty: true,
+            description: 'How a Garmin watch counts your steps, window by window',
+        },
         {
             label: 'Explore',
             href: 'steps/explore',
@@ -150,6 +169,13 @@ const MODULE_PAGES: Record<ModuleId, NavPage[]> = {
     ],
     health: [
         {
+            label: 'Guide',
+            href: 'health/guide',
+            icon: 'book-open',
+            readsEmpty: true,
+            description: 'What a Garmin watch writes about your heart, stress and breathing',
+        },
+        {
             label: 'Explore',
             href: 'health/explore',
             icon: 'layout-dashboard',
@@ -157,6 +183,13 @@ const MODULE_PAGES: Record<ModuleId, NavPage[]> = {
         },
     ],
     photos: [
+        {
+            label: 'Guide',
+            href: 'photos/guide',
+            icon: 'book-open',
+            readsEmpty: true,
+            description: 'What the library knows that Photos never shows',
+        },
         {
             label: 'Explore',
             href: 'photos/explore',
@@ -175,13 +208,6 @@ const MODULE_PAGES: Record<ModuleId, NavPage[]> = {
             icon: 'trophy',
             description: 'How Photos scored each picture, and the ones it ranks first',
         },
-        {
-            label: 'Guide',
-            href: 'photos/guide',
-            icon: 'book-open',
-            readsEmpty: true,
-            description: 'What the library knows that Photos never shows',
-        },
     ],
 };
 
@@ -195,17 +221,43 @@ export function moduleGroup(id: ModuleId): NavGroup {
         icon: module.icon,
         sections: [module.section],
         pages: MODULE_PAGES[id],
+        explorer: module.explorer,
     };
 }
 
 /**
  * The pages of a module worth linking to: every one once it holds data. Until
- * then, the page it opens on, whose welcome takes the file, and the ones that
- * read without data; the rest would only repeat that welcome.
+ * then, the ones that read without data, the guide it opens on first, and its
+ * Explorer, whose welcome takes the file; the rest would only repeat that
+ * welcome.
  */
 export function pagesOnOffer(group: NavGroup, loaded: boolean): NavPage[] {
     if (loaded) return group.pages;
-    return group.pages.filter((page, index) => index === 0 || page.readsEmpty);
+    return group.pages.filter((page) => page.readsEmpty || page.href === group.explorer);
+}
+
+/**
+ * What the browser tab says on a page of the rail: the module, then the page.
+ *
+ * Every page needs a title, because Svelte sets `document.title` and never
+ * puts it back: a page without one keeps the last page's, a guide's included.
+ * The guides set theirs themselves, written for search results along with the
+ * rest of their head (`Seo`), and so do the routes outside the rail: for those
+ * this is null.
+ */
+export function tabTitle(routeId: string | null | undefined): string | null {
+    if (!routeId) return null;
+    for (const group of [ACROSS_MODULES, ...DATA_MODULES.map((m) => moduleGroup(m.id))]) {
+        const here = group.pages.find(
+            (page) => routeId === `/${page.href}` || routeId.startsWith(`/${page.href}/`)
+        );
+        if (!here) continue;
+        if (here.readsEmpty) return null;
+        return group.id === 'across'
+            ? `${here.label} — Buho`
+            : `${group.label} · ${here.label} — Buho`;
+    }
+    return null;
 }
 
 /** Whether the route `routeId` (SvelteKit's `page.route.id`) is in `group`. */

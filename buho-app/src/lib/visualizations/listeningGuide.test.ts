@@ -18,6 +18,9 @@ import {
     rowListing,
     summarisePlayLengths,
     utcStampOf,
+    deezerRowListing,
+    scrobbleListing,
+    trackRows,
 } from './listeningGuide';
 
 describe('summarisePlayLengths', () => {
@@ -255,5 +258,53 @@ describe('formatting', () => {
     it('falls back to the code for a region it cannot name', () => {
         expect(countryName('not a region')).toBe('not a region');
         expect(countryName('JP').length).toBeGreaterThan(0);
+    });
+});
+
+describe('the Deezer and Last.fm rows', () => {
+    const play = {
+        playedAt: '2024-04-04 14:00:00',
+        track: 'Shoreline',
+        artist: 'Paper Coast',
+        album: 'Driftwood',
+        isrc: null,
+        ipAddr: '203.0.113.9',
+        msPlayed: null,
+        platform: 'web',
+    };
+
+    it('prints Deezer’s −1 for a length it did not record, and masks the address', () => {
+        const lines = deezerRowListing(play);
+        const cell = (key: string) => lines.find((line) => line.key === key)!;
+        expect(cell('Listening Time')).toMatchObject({ value: '-1' });
+        expect(cell('Listening Time').note).toContain('−1');
+        expect(cell('ISRC').value).toBe('None');
+        expect(lines.map((line) => line.value).join(' ')).not.toContain('203.0.113.9');
+    });
+
+    it('writes a scrobble as valid JSON, its time back in seconds since 1970', () => {
+        const text = scrobbleListing(play)
+            .map(
+                (line) =>
+                    `${line.key === undefined ? '' : `"${line.key}": `}${line.key === 'image' ? '[]' : line.value}${line.comma ? ',' : ''}`
+            )
+            .join('\n');
+        const scrobble = JSON.parse(text);
+        expect(scrobble.artist['#text']).toBe('Paper Coast');
+        expect(scrobble.name).toBe('Shoreline');
+        expect(Number(scrobble.date.uts) * 1000).toBe(new Date('2024-04-04T14:00:00').getTime());
+        expect(scrobble.url).toBe('https://www.last.fm/music/Paper+Coast/_/Shoreline');
+    });
+
+    it('ranks the tracks against the most played, the artist under each', () => {
+        expect(
+            trackRows([
+                { track: 'Shoreline', artist: 'Paper Coast', plays: 120 },
+                { track: 'Kite', artist: null, plays: 60 },
+            ]).map((row) => [row.label, row.detail, row.share])
+        ).toEqual([
+            ['Shoreline', 'Paper Coast', 1],
+            ['Kite', null, 0.5],
+        ]);
     });
 });
