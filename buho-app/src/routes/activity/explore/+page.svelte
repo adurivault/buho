@@ -7,7 +7,7 @@
     import { peakColor } from '#lib/visualizations/themeColors.ts';
     import { onDestroy, untrack } from 'svelte';
     import ConstellationChart from '#lib/components/visualizations/ConstellationChart.svelte';
-    import SunburstExplorer from '#lib/components/visualizations/SunburstExplorer.svelte';
+    import TreemapExplorer from '#lib/components/visualizations/TreemapExplorer.svelte';
     import DimensionPie from '#lib/components/visualizations/DimensionPie.svelte';
     import LoadingOverlay from '#lib/components/LoadingOverlay.svelte';
     import ModuleEmptyState from '#lib/components/ModuleEmptyState.svelte';
@@ -20,6 +20,7 @@
     } from '#lib/data/queries/activityQueries.ts';
     import {
         buildPathHierarchy,
+        groupHostsBySite,
         type PathLevel,
         type PathRow,
         type SunburstNode,
@@ -146,9 +147,11 @@
         // an entry is a visit, a route or a search, never several — so each one
         // is empty for the others and the ring collapses. A YouTube watch reads
         // service → action → channel → title, a followed result
-        // service → action → domain → page, a route
+        // service → action → site → subdomain → page, a route
         // service → action → origin → destination, a search
-        // service → action → first word → query.
+        // service → action → first word → query. The subdomain level only
+        // stays where a site has several hosts (cf. groupHostsBySite).
+        { key: 'site', field: 'fSite' },
         { key: 'domain', field: 'fDomain' },
         { key: 'origin', field: 'fOrigin' },
         { key: 'first_word', field: 'fFirstWord' },
@@ -159,21 +162,32 @@
     const SUNBURST_KEY_BY_DEPTH = {
         1: 'service',
         2: 'action',
-        3: 'domain',
-        4: 'origin',
-        5: 'first_word',
-        6: 'secondary',
-        7: 'label',
+        3: 'site',
+        4: 'domain',
+        5: 'origin',
+        6: 'first_word',
+        7: 'secondary',
+        8: 'label',
     };
-    const SUNBURST_OTHER_LABELS = [
-        'Other services',
-        'Other actions',
-        'Other sites',
-        'Other origins',
-        'Other words',
-        'Other channels',
-        'Other titles',
-    ];
+    /**
+     * The "Other …" bucket is named after what it folds, not its depth: levels
+     * are compacted, so the children of a depth-3 node can be subdomains,
+     * pages or queries.
+     */
+    const OTHER_LABEL_BY_KEY: Record<string, string> = {
+        service: 'Other services',
+        action: 'Other actions',
+        site: 'Other sites',
+        domain: 'Other subdomains',
+        origin: 'Other origins',
+        first_word: 'Other words',
+        secondary: 'Other channels',
+        label: 'Other titles',
+    };
+    function otherLabel(folded: SunburstNode[]): string {
+        const key = folded.find((n) => n.filterKey)?.filterKey;
+        return (key && OTHER_LABEL_BY_KEY[key]) || 'Other';
+    }
     /**
      * Keys the sunburst owns — excluded from its OWN data so it stays full, and
      * excluded from `sunburstSig` so a click never rebuilds the tree.
@@ -210,6 +224,7 @@
 
     const MATCH_DIMS: MatchDim[] = [
         ...PIE_DIMS,
+        { key: 'site', field: 'fSite' },
         { key: 'domain', field: 'fDomain' },
         { key: 'origin', field: 'fOrigin' },
         { key: 'first_word', field: 'fFirstWord' },
@@ -398,7 +413,9 @@
             e.value += 1;
         }
 
-        return buildPathHierarchy([...agg.values()], 'All activity');
+        const rows = [...agg.values()];
+        groupHostsBySite(rows, 'site', 'domain');
+        return buildPathHierarchy(rows, 'All activity');
     }
 
     /**
@@ -607,7 +624,7 @@
                     bind:clientHeight={sunburstHeight}
                 >
                     {#if dbReady && !initialLoad && sunburstWidth > 0}
-                        <SunburstExplorer
+                        <TreemapExplorer
                             data={sunburstTree}
                             width={sunburstWidth}
                             height={sunburstHeight}
@@ -615,7 +632,7 @@
                             keyByDepth={SUNBURST_KEY_BY_DEPTH}
                             rootLabel="All activity"
                             formatValue={(v) => `${Math.round(v).toLocaleString()} entries`}
-                            otherLabels={SUNBURST_OTHER_LABELS}
+                            otherLabels={otherLabel}
                             canOpen={(node) => !!node.href}
                             onLeafOpen={(node, event) => {
                                 if (!hasOpenModifier(event) || !node.href) return false;
@@ -624,7 +641,7 @@
                             }}
                             openHint={`${MODIFIER_LABEL}+click to open`}
                             colorMode="branch"
-                            testId="activity-sunburst-explorer"
+                            testId="activity-treemap-explorer"
                         />
                     {/if}
                 </div>

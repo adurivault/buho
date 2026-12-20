@@ -7,7 +7,7 @@
     import { peakColor } from '#lib/visualizations/themeColors.ts';
     import { onDestroy, untrack } from 'svelte';
     import ConstellationChart from '#lib/components/visualizations/ConstellationChart.svelte';
-    import ArtistSunburstExplorer from '#lib/components/visualizations/ArtistSunburstExplorer.svelte';
+    import ArtistTreemapExplorer from '#lib/components/visualizations/ArtistTreemapExplorer.svelte';
     import DimensionPie from '#lib/components/visualizations/DimensionPie.svelte';
     import MeasureToggle from '#lib/components/visualizations/MeasureToggle.svelte';
     import {
@@ -714,7 +714,7 @@
 
             <aside
                 class="chart-placeholder sunburst"
-                aria-label="Artist sunburst"
+                aria-label="Artist treemap"
                 style="opacity: {isProcessing ? 0.6 : 1}; transition: opacity 0.2s;"
             >
                 <div
@@ -729,7 +729,7 @@
                             <LoadingOverlay message="Computing artists..." />
                         </div>
                     {:else if dbReady && sunburstWidth > 0 && sunburstHeight > 0}
-                        <ArtistSunburstExplorer
+                        <ArtistTreemapExplorer
                             rows={sunburstRows}
                             width={sunburstWidth}
                             height={sunburstHeight}

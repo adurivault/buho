@@ -18,7 +18,7 @@
     import DayPicker from '#lib/components/guide/DayPicker.svelte';
     import ChartFrame from '#lib/components/ChartFrame.svelte';
     import DayPointsMap from '#lib/components/visualizations/guide/DayPointsMap.svelte';
-    import SunburstExplorer from '#lib/components/visualizations/SunburstExplorer.svelte';
+    import TreemapExplorer from '#lib/components/visualizations/TreemapExplorer.svelte';
     import SpeedDistributionChart from '#lib/components/visualizations/guide/SpeedDistributionChart.svelte';
     import ReplayMap from '#lib/components/calendar/ReplayMap.svelte';
     import RelativeTraceRace from '#lib/components/visualizations/guide/RelativeTraceRace.svelte';
@@ -545,7 +545,7 @@
         </div>
 
         <GuideFigure
-            caption="Time spent by country, then region, then town. Click a ring to go down a level, the centre to come back up."
+            caption="Time spent by country, then region, then town. Click a tile to go down a level, the path above it to come back up."
             ready={zonesReady}
             placeholder={geoPending
                 ? (dataStore.geo?.message ?? 'Locating your points…')
@@ -556,16 +556,16 @@
         >
             <div class="sunburst" bind:clientWidth={sunburstWidth}>
                 {#if sunburstWidth > 0}
-                    <SunburstExplorer
+                    <TreemapExplorer
                         data={tree}
                         width={sunburstWidth}
-                        height={Math.min(560, sunburstWidth)}
+                        height={Math.min(520, Math.round(sunburstWidth * 0.8))}
                         filters={zoneFilters}
                         keyByDepth={ZONE_KEY_BY_DEPTH}
                         rootLabel="All places"
                         formatValue={formatHours}
                         otherLabels={ZONE_OTHER_LABELS}
-                        testId="zone-sunburst"
+                        testId="zone-treemap"
                     />
                 {/if}
             </div>

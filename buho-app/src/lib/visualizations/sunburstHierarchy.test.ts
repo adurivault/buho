@@ -3,7 +3,10 @@ import {
     buildSunburstHierarchy,
     buildPathHierarchy,
     bucketByDegree,
+    bucketByShare,
+    groupHostsBySite,
     nodeTotal,
+    type PathRow,
     type SunburstNode,
 } from './sunburstHierarchy';
 import type { ArtistSunburstRow } from '#lib/data/queries/artistQueries.ts';
@@ -414,5 +417,115 @@ describe('bucketByDegree', () => {
         const bucketed = bucketByDegree(tree, 0);
         expect(bucketed.children!.map((c) => c.name)).toEqual(['A', 'B']);
         expect(bucketed.children!.some((c) => c.isOther)).toBe(false);
+    });
+});
+
+describe('bucketByShare', () => {
+    const tree: SunburstNode = {
+        name: 'root',
+        children: [
+            { name: 'A', value: 9_990 },
+            { name: 'B', value: 6 }, // 0.06% of the parent
+            { name: 'C', value: 4 }, // 0.04%
+        ],
+    };
+
+    it('folds only what falls under the given share', () => {
+        const names = (minShare: number) =>
+            bucketByShare(tree, minShare).children!.map((c) => c.name);
+        // The sunburst's ½° (≈ 0.14%) folds both small ones…
+        expect(names(0.5 / 360)).toEqual(['A', 'Other artists']);
+        // …a finer threshold keeps one of them…
+        expect(names(0.0005)).toEqual(['A', 'B', 'Other artists']);
+        // …and a finer one still keeps everything.
+        expect(names(0.0001)).toEqual(['A', 'B', 'C']);
+    });
+
+    it('is what bucketByDegree applies at ½°', () => {
+        expect(bucketByShare(tree, 0.5 / 360)).toEqual(bucketByDegree(tree));
+    });
+    it('can name the bucket after what it folds', () => {
+        const keyed: SunburstNode = {
+            name: 'root',
+            children: [
+                { name: 'A', value: 9_990, filterKey: 'site' },
+                { name: 'B', value: 10, filterKey: 'label' },
+            ],
+        };
+        const named = bucketByShare(keyed, 0.01, 0, (folded, level) => {
+            expect(level).toBe(0);
+            return `Other ${folded.map((n) => n.filterKey).join('+')}`;
+        });
+        expect(named.children!.map((c) => c.name)).toEqual(['A', 'Other label']);
+    });
+});
+
+describe('groupHostsBySite', () => {
+    const row = (site: string, host: string, page: string): PathRow => ({
+        levels: [
+            { name: 'visited', key: 'action' },
+            { name: site, key: 'site' },
+            { name: host, key: 'domain' },
+            { name: page, key: 'label' },
+        ],
+        value: 1,
+    });
+    const shape = (rows: PathRow[]) =>
+        rows.map((r) => r.levels.slice(1).map((l) => l.label ?? l.name));
+
+    it('keeps a tile per subdomain when a site has several hosts', () => {
+        const rows = [
+            row('example.org', 'fr.example.org', 'Page one'),
+            row('example.org', 'en.example.org', 'Page two'),
+        ];
+        groupHostsBySite(rows, 'site', 'domain');
+        expect(shape(rows)).toEqual([
+            ['example.org', 'fr', 'Page one'],
+            ['example.org', 'en', 'Page two'],
+        ]);
+        // The filter still holds the full host.
+        expect(rows[0].levels[2].name).toBe('fr.example.org');
+    });
+
+    it('sends the bare domain straight to its pages, beside the subdomains', () => {
+        const rows = [
+            row('example.org', 'example.org', 'Home'),
+            row('example.org', 'fr.example.org', 'Page one'),
+        ];
+        groupHostsBySite(rows, 'site', 'domain');
+        expect(shape(rows)).toEqual([
+            ['example.org', 'Home'],
+            ['example.org', 'fr', 'Page one'],
+        ]);
+    });
+
+    it('drops the host level of a single-host site and shows that host', () => {
+        const rows = [
+            row('example.net', 'docs.example.net', 'Guide'),
+            row('example.net', 'docs.example.net', 'Reference'),
+            row('example.com', 'example.com', 'Home'),
+        ];
+        groupHostsBySite(rows, 'site', 'domain');
+        expect(shape(rows)).toEqual([
+            ['docs.example.net', 'Guide'],
+            ['docs.example.net', 'Reference'],
+            ['example.com', 'Home'],
+        ]);
+        // …while filtering on the site itself.
+        expect(rows[0].levels[1]).toMatchObject({ name: 'example.net', key: 'site' });
+    });
+
+    it('leaves rows without a site alone', () => {
+        const rows: PathRow[] = [
+            {
+                levels: [
+                    { name: 'searched', key: 'action' },
+                    { name: 'some query', key: 'label' },
+                ],
+                value: 1,
+            },
+        ];
+        groupHostsBySite(rows, 'site', 'domain');
+        expect(shape(rows)).toEqual([['some query']]);
     });
 });

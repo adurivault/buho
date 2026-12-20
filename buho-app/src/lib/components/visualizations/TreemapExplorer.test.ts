@@ -1,0 +1,151 @@
+import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
+import '@testing-library/jest-dom/vitest';
+import { describe, expect, test, vi } from 'vitest';
+import TreemapExplorer from './TreemapExplorer.svelte';
+import { ExplorerFiltersStore } from '#lib/stores/explorerFilters.svelte.ts';
+import type { SunburstNode } from '#lib/visualizations/sunburstHierarchy.ts';
+
+const album = (name: string, ...tracks: number[]): SunburstNode => ({
+    name,
+    children: tracks.map((value, i) => ({ name: `${name} ${i + 1}`, value })),
+});
+
+const DATA: SunburstNode = {
+    name: 'All artists',
+    children: [
+        { name: 'The Lanterns', children: [album('Low Tide', 3000, 1000), album('Paper', 1500)] },
+        { name: 'Mira Vale', children: [album('Glasshouse', 2000), album('Static', 1500)] },
+    ],
+};
+
+const KEY_BY_DEPTH = { 1: 'artist_name', 2: 'album_name', 3: 'track_name' };
+
+function setup(onLeafOpen?: (node: SunburstNode, event: MouseEvent) => boolean) {
+    const filters = new ExplorerFiltersStore();
+    render(TreemapExplorer, {
+        props: {
+            data: DATA,
+            width: 800,
+            height: 600,
+            filters,
+            keyByDepth: KEY_BY_DEPTH,
+            rootLabel: 'All artists',
+            onLeafOpen,
+        },
+    });
+    return filters;
+}
+
+/** A tile's name, as its label draws it. */
+const tile = (name: string) =>
+    [...document.querySelectorAll('g.tile text')].find((t) => t.textContent?.startsWith(name))!;
+
+const crumbNames = () =>
+    screen
+        .getByRole('navigation', { name: 'Treemap path' })
+        .querySelectorAll('button')
+        .values()
+        .map((b) => b.textContent)
+        .toArray();
+
+describe('TreemapExplorer', () => {
+    test('opens on every artist, with their albums inside', () => {
+        setup();
+        expect(crumbNames()).toEqual(['All artists']);
+        expect(tile('The Lanterns')).toBeDefined();
+        expect(tile('Low Tide')).toBeDefined();
+        expect(tile('Glasshouse')).toBeDefined();
+    });
+
+    test('a zoom settles on the new view, its labels back', async () => {
+        setup();
+        await fireEvent.click(tile('The Lanterns'));
+
+        await waitFor(
+            () => {
+                expect(document.querySelectorAll('g.tile.exiting')).toHaveLength(0);
+                expect(tile('Mira Vale')).toBeUndefined();
+                const labels = [...document.querySelectorAll('g.tile g.label')];
+                expect(labels.length).toBeGreaterThan(0);
+                for (const label of labels) expect(label.getAttribute('opacity')).toBe('1');
+            },
+            { timeout: 3000 }
+        );
+        // The first album now fills the plot's top-left corner.
+        expect(tile('Low Tide').closest('g.tile')!.getAttribute('transform')).toBe(
+            'translate(0,0)'
+        );
+    });
+
+    test('a click filters on the tile’s path, and the view follows it', async () => {
+        const filters = setup();
+        await fireEvent.click(tile('Mira Vale'));
+
+        expect(filters.activeFilters).toEqual({ artist_name: 'Mira Vale' });
+        await waitFor(() => expect(crumbNames()).toEqual(['All artists', 'Mira Vale']));
+    });
+
+    test('a click inside an open tile goes one level down, not two', async () => {
+        const filters = setup();
+        await fireEvent.click(tile('Low Tide'));
+
+        expect(filters.activeFilters).toEqual({ artist_name: 'The Lanterns' });
+        await waitFor(() => expect(crumbNames()).toEqual(['All artists', 'The Lanterns']));
+
+        // The album is a tile of its own now; the next click opens it.
+        await fireEvent.click(tile('Low Tide'));
+        expect(filters.activeFilters).toEqual({
+            artist_name: 'The Lanterns',
+            album_name: 'Low Tide',
+        });
+    });
+
+    test('a crumb steps back out, the first one clears the selection', async () => {
+        const filters = setup();
+        filters.setFilter('artist_name', 'The Lanterns');
+        filters.setFilter('album_name', 'Low Tide');
+        await waitFor(() => expect(crumbNames()).toHaveLength(3));
+
+        await fireEvent.click(screen.getByRole('button', { name: 'The Lanterns' }));
+        expect(filters.activeFilters).toEqual({ artist_name: 'The Lanterns' });
+
+        await fireEvent.click(screen.getByRole('button', { name: 'All artists' }));
+        expect(filters.activeFilters).toEqual({});
+    });
+
+    test('a second click on a selected track steps back to its album', async () => {
+        const filters = setup();
+        filters.setFilter('artist_name', 'Mira Vale');
+        filters.setFilter('album_name', 'Static');
+        await waitFor(() => expect(crumbNames()).toHaveLength(3));
+
+        await fireEvent.click(tile('Static 1'));
+        expect(filters.activeFilters).toMatchObject({ track_name: 'Static 1' });
+
+        await fireEvent.click(tile('Static 1'));
+        expect(filters.activeFilters).toEqual({ artist_name: 'Mira Vale', album_name: 'Static' });
+    });
+
+    test('an open handler that takes the click leaves the filter alone', async () => {
+        const onLeafOpen = vi.fn(() => true);
+        const filters = setup(onLeafOpen);
+        await fireEvent.click(tile('Mira Vale'));
+
+        expect(onLeafOpen).toHaveBeenCalled();
+        expect(filters.activeFilters).toEqual({});
+    });
+
+    test('says so when there is nothing to draw', () => {
+        render(TreemapExplorer, {
+            props: {
+                data: { name: 'All artists', children: [] },
+                width: 800,
+                height: 600,
+                filters: new ExplorerFiltersStore(),
+                keyByDepth: KEY_BY_DEPTH,
+                rootLabel: 'All artists',
+            },
+        });
+        expect(screen.getByText('No data for this selection')).toBeInTheDocument();
+    });
+});

@@ -1,4 +1,5 @@
 import type { ArtistSunburstRow } from '#lib/data/queries/artistQueries.ts';
+import { subdomainOf } from '#lib/utils/site.ts';
 
 export interface SunburstNode {
     /**
@@ -77,10 +78,10 @@ function nodePlays(node: SunburstNode): number {
 }
 
 /**
- * Folds, at each level, the children that weigh less than 1° of their parent's
- * circle (share < total(parent) / 360) into an "Other …" leaf. The threshold is
+ * Folds, at each level, the children that weigh less than ½° of their parent's
+ * circle (share < ½/360 of total(parent)) into an "Other …" leaf. The threshold is
  * therefore relative to the parent: since a zoomed node fills the whole circle,
- * "share of parent < 1/360" is equivalent to "less than 1° of the displayed view"
+ * "share of parent < ½/360" is equivalent to "less than ½° of the displayed view"
  * once zoomed.
  *
  * The bucketing is static (computed once), which lets us keep ONE fixed partition
@@ -93,12 +94,35 @@ function nodePlays(node: SunburstNode): number {
 export function bucketByDegree(
     node: SunburstNode,
     level = 0,
-    otherNames: string[] = OTHER_NAMES
+    otherNames: OtherNames = OTHER_NAMES
+): SunburstNode {
+    return bucketByShare(node, THRESHOLD_DEGREES / 360, level, otherNames);
+}
+
+/**
+ * How an "Other …" bucket is named: one name per level, or a function of the
+ * children folded into it — for a hierarchy whose levels are compacted, where
+ * a depth doesn't say what sits there.
+ */
+export type OtherNames = string[] | ((folded: SunburstNode[], level: number) => string);
+
+/**
+ * The same folding at any threshold: a child whose share of its parent is under
+ * `minShare` goes into the "Other …" leaf. The treemap derives it from pixels —
+ * the smallest tile worth drawing over the plot's area — where the sunburst
+ * counts degrees.
+ */
+export function bucketByShare(
+    node: SunburstNode,
+    minShare: number,
+    level = 0,
+    otherNames: OtherNames = OTHER_NAMES
 ): SunburstNode {
     if (!node.children) return { ...node };
 
-    const threshold = (nodeTotal(node) / 360) * THRESHOLD_DEGREES;
+    const threshold = nodeTotal(node) * minShare;
     const kept: SunburstNode[] = [];
+    const folded: SunburstNode[] = [];
     let otherMinutes = 0;
     let otherPlays = 0;
     for (const child of node.children) {
@@ -106,13 +130,17 @@ export function bucketByDegree(
         if (childTotal < threshold) {
             otherMinutes += childTotal;
             otherPlays += nodePlays(child);
+            folded.push(child);
         } else {
-            kept.push(bucketByDegree(child, level + 1, otherNames));
+            kept.push(bucketByShare(child, minShare, level + 1, otherNames));
         }
     }
     if (otherMinutes > 0) {
         kept.push({
-            name: otherNames[Math.min(level, otherNames.length - 1)] ?? 'Other',
+            name:
+                typeof otherNames === 'function'
+                    ? otherNames(folded, level)
+                    : (otherNames[Math.min(level, otherNames.length - 1)] ?? 'Other'),
             isOther: true,
             value: otherMinutes,
             playCount: otherPlays,
@@ -143,6 +171,42 @@ export interface PathRow {
     value: number;
     /** Optional external link for the destination node, surfaced via onLeafOpen. */
     href?: string | null;
+}
+
+/**
+ * Settles a site → host pair of levels once every row is in. A site seen under
+ * one host only loses the host level — a level with a single tile is a click
+ * for nothing — and is labelled with that host instead, so fr.example.org
+ * still reads as such. A site with several keeps one node per subdomain,
+ * labelled "fr", "en"…, and its bare-domain rows go straight to what lies
+ * below, beside them. A level's `name` stays the full value: it is what the
+ * filter holds. Mutates `rows`.
+ */
+export function groupHostsBySite(rows: PathRow[], siteKey: string, hostKey: string): void {
+    const hostsBySite = new Map<string, Set<string>>();
+    const pairs: [row: PathRow, at: number][] = [];
+    for (const row of rows) {
+        const at = row.levels.findIndex((l) => l.key === siteKey);
+        if (at < 0 || row.levels[at + 1]?.key !== hostKey) continue;
+        const site = row.levels[at].name;
+        let hosts = hostsBySite.get(site);
+        if (!hosts) hostsBySite.set(site, (hosts = new Set()));
+        hosts.add(row.levels[at + 1].name);
+        pairs.push([row, at]);
+    }
+
+    for (const [row, at] of pairs) {
+        const site = row.levels[at];
+        const host = row.levels[at + 1];
+        if (hostsBySite.get(site.name)!.size === 1) {
+            site.label = host.name;
+            row.levels.splice(at + 1, 1);
+        } else if (host.name === site.name) {
+            row.levels.splice(at + 1, 1);
+        } else {
+            host.label = subdomainOf(host.name, site.name);
+        }
+    }
 }
 
 export function buildPathHierarchy(rows: PathRow[], rootName: string): SunburstNode {

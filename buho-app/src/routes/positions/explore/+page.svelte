@@ -11,7 +11,7 @@
     import MeasureToggle, {
         type MeasureOption,
     } from '#lib/components/visualizations/MeasureToggle.svelte';
-    import SunburstExplorer from '#lib/components/visualizations/SunburstExplorer.svelte';
+    import TreemapExplorer from '#lib/components/visualizations/TreemapExplorer.svelte';
     import LocationMap from '#lib/components/visualizations/LocationMap.svelte';
     import type { MapBounds } from '#lib/visualizations/locationMapData.ts';
     import {
@@ -209,7 +209,7 @@
 
     // Spatial slot: the constellation stays fixed; this slot toggles between the
     // geo sunburst and the interactive map (both read the same basePoints/matchVersion).
-    let spatialView = $state<'sunburst' | 'map'>('map');
+    let spatialView = $state<'treemap' | 'map'>('map');
 
     // The map's committed viewport (lon/lat box), emitted on pan/zoom end. Folded
     // into `matched` so the constellation + pies + indicators reflect the map's
@@ -702,19 +702,19 @@
                         <button
                             type="button"
                             class="measure-btn"
-                            class:active={spatialView === 'sunburst'}
-                            aria-pressed={spatialView === 'sunburst'}
+                            class:active={spatialView === 'treemap'}
+                            aria-pressed={spatialView === 'treemap'}
                             title={geoReady
                                 ? undefined
                                 : geoFailed
                                   ? 'Location details unavailable'
                                   : 'Still locating your points…'}
                             onclick={() => {
-                                trackControl('maps-explorer', 'spatial-view', 'sunburst');
-                                spatialView = 'sunburst';
+                                trackControl('maps-explorer', 'spatial-view', 'treemap');
+                                spatialView = 'treemap';
                             }}
                         >
-                            Sunburst
+                            Treemap
                         </button>
                         <button
                             type="button"
@@ -776,7 +776,7 @@
                                 {/if}
                             </div>
                         {:else}
-                            <SunburstExplorer
+                            <TreemapExplorer
                                 data={sunburstTree}
                                 width={sunburstWidth}
                                 height={sunburstHeight}
@@ -785,7 +785,7 @@
                                 rootLabel="All locations"
                                 formatValue={formatMeasure}
                                 otherLabels={GEO_OTHER_LABELS}
-                                testId="location-sunburst-explorer"
+                                testId="location-treemap-explorer"
                             />
                         {/if}
                     {/if}

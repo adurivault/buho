@@ -2,6 +2,7 @@ import type { SqlNumber, SqlText } from './common';
 import { query } from '#lib/data/db/index.ts';
 import type { ConnectablePoint } from '#lib/data/queries/behaviorQueries.ts';
 import type { SearchablePoint } from '#lib/explorer/search.ts';
+import { siteOf } from '#lib/utils/site.ts';
 
 // ---------------------------------------------------------------------------
 // Explorer base points
@@ -85,6 +86,8 @@ export interface ActivityBasePoint extends ConnectablePoint, SearchablePoint {
     secondary: string;
     /** Host the entry left Google for; '' when it stayed inside Google. */
     fDomain: string;
+    /** The site `fDomain` belongs to (fr.example.org → example.org); '' with it. */
+    fSite: string;
     /** Where a route started; '' when the entry isn't an itinerary. */
     fOrigin: string;
     /** First meaningful word of a multi-word query; '' otherwise. */
@@ -168,6 +171,7 @@ export async function getActivityBasePoints(): Promise<ActivityBasePoint[]> {
             label: row.label ?? '',
             secondary: row.secondary ?? '',
             fDomain: row.fDomain ?? '',
+            fSite: siteOf(row.fDomain ?? ''),
             fOrigin: row.fOrigin ?? '',
             fFirstWord: queryFirstWord(row.fAction ?? '', row.label ?? ''),
             url: row.url ?? null,
