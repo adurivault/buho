@@ -249,4 +249,18 @@ describe('sparseSizing', () => {
         expect(few.hitRadius).toBeGreaterThan(20);
         expect(sparseSizing(3, area, 1)).toEqual({ pointSize: 5, hitRadius: 48 });
     });
+
+    // A search that keeps a few thousand plays out of a hundred thousand: at the
+    // dense grain they sank into the dimmed cloud they are drawn over.
+    it('lifts a filtered subset of a few thousand points above the fine grain', () => {
+        expect(sparseSizing(5_000, area, 1).pointSize).toBeGreaterThan(2);
+    });
+
+    it('never fills the plot in, however many points are matched', () => {
+        for (const visible of [1_000, 5_000, 20_000, 60_000]) {
+            const { pointSize } = sparseSizing(visible, area, 1);
+            const inked = (visible * Math.PI * pointSize ** 2) / 4;
+            if (pointSize > 1) expect(inked / area).toBeLessThan(0.06);
+        }
+    });
 });

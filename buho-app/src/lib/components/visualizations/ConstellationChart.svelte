@@ -200,7 +200,9 @@
         top: 12,
         bottom: 24,
     };
-    const UNMATCHED_POINT_ALPHA = 0.22;
+    // Light enough for a filtered subset to read on top: each dimmed dot deposits
+    // its full area since the shader's fix, more than three times what it did.
+    const UNMATCHED_POINT_ALPHA = 0.12;
     // Canvas panel chrome — follows the theme (light/dark toggle). The canvas
     // manipulates color strings, so we re-read the tokens on every draw.
     const panelColors = $derived.by(() => {
@@ -481,9 +483,15 @@
             return;
         }
 
-        for (const pass of pointPasses()) {
-            drawPointSlice(pass, 0, pass.points.length);
-        }
+        // The first pass is the dimmed points; the matched ones follow, at their own size.
+        pointPasses().forEach((pass, index) => {
+            drawPointSlice(
+                pass,
+                0,
+                pass.points.length,
+                index === 0 ? POINT_SIZE : sizing.pointSize
+            );
+        });
         ctx.globalAlpha = 1;
     }
 
@@ -597,18 +605,16 @@
     }
 
     /**
-     * The mark, in CSS px — and the floor it cannot go under.
+     * The dense cloud's mark, in CSS px: two device pixels.
      *
-     * A finer grain is what makes a hundred thousand plays read as structure
-     * rather than as one filled block, so the mark is asked to be 1 CSS px. But
-     * two *device* pixels is a hard floor, not a preference: the point shader
-     * fades its rim by one device pixel, so a one-device-pixel mark is all rim —
-     * its centre never passes half opacity and the whole cloud turns grey.
+     * A fine grain is what makes a hundred thousand plays read as structure
+     * rather than as one filled block, and two device pixels is the finest that
+     * still reads as a dot: about four pixels of ink once the shader has
+     * smoothed it, what the Canvas2D path's 2×2 squares deposited.
      *
-     * Which is why this is expressed against the DPR rather than as a constant.
-     * On a 2× screen the floor lands at 1 CSS px and the cloud gets the fine
-     * grain; on a 1× screen it lands back at 2 and nothing changes, because
-     * there is nothing smaller left to draw.
+     * Which is why this is expressed against the DPR rather than as a constant:
+     * 1 CSS px on a 2× screen, 2 on a 1× one. The matched points start from it
+     * and grow as they thin out (`sparseSizing`).
      */
     const POINT_SIZE_MIN_DEVICE_PX = 2;
     const POINT_SIZE = Math.max(1, POINT_SIZE_MIN_DEVICE_PX / dpr);
@@ -627,18 +633,18 @@
         );
     }
 
-    /** Draw at most `count` points of a pass from `from`; returns where it stopped. */
-    function drawPointSlice(pass: PointPass, from: number, count: number): number {
+    /** Draw at most `count` points of a pass from `from`, `size` CSS px across; returns where it stopped. */
+    function drawPointSlice(pass: PointPass, from: number, count: number, size: number): number {
         if (!mainCtx) return pass.points.length;
         const ctx = mainCtx;
         ctx.fillStyle = pass.color;
         ctx.globalAlpha = pass.alpha;
         const pts = pass.points;
         const end = Math.min(from + count, pts.length);
-        const half = POINT_SIZE / 2;
+        const half = size / 2;
         for (let i = from; i < end; i++) {
             const point = pts[i];
-            ctx.fillRect(point.x - half, point.y - half, POINT_SIZE, POINT_SIZE);
+            ctx.fillRect(point.x - half, point.y - half, size, size);
         }
         return end;
     }

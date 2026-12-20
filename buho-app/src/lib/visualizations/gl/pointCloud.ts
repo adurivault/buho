@@ -132,19 +132,26 @@ void main() {
         0.0,
         1.0
     );
-    gl_PointSize = uPointSize;
+    // One device pixel wider than the mark, for the rim the fragment shader fades.
+    gl_PointSize = uPointSize + 1.0;
     vColor = uOnlyMatched > 0.5 ? aColor : uDimColor;
 }
 `;
 
 /**
- * Round marks with a one-pixel soft edge.
+ * Round marks, anti-aliased by the area each pixel shares with the disc.
  *
- * `gl.POINTS` rasterizes a hard square, whereas the Canvas2D path it replaces
- * drew a 2 px `fillRect` at fractional coordinates — anti-aliased, so it read as
- * a soft dot rather than a square. Fading the rim by a device pixel restores
- * that, and keeping the falloff in `gl_PointCoord` units scaled by `uPointSize`
- * makes it one pixel at any DPR.
+ * `gl.POINTS` rasterizes a hard square, so the disc is cut out of it here, with
+ * its edge faded over one device pixel *centred on the radius*: half the fade
+ * inside the disc, half outside, which is why the vertex shader draws the
+ * sprite a pixel wider than the mark. A pixel then gets about the share of it
+ * the disc covers, and a mark of any size deposits its own area in ink.
+ *
+ * That centring is the whole point. A fade that stops at the radius eats half a
+ * pixel off it, nothing on a large dot and most of a small one: the 2-device-px
+ * mark the dense cloud is drawn with came out at under a third of its area,
+ * which at the dimmed alpha is next to nothing, and a filtered handful of them
+ * did not show at all. `discCoverage` is the same arithmetic, for the tests.
  */
 export const FRAGMENT_SHADER = `
 precision mediump float;
@@ -155,15 +162,23 @@ uniform highp float uPointSize;
 varying vec4 vColor;
 
 void main() {
-    float dist = length(gl_PointCoord - vec2(0.5));
-    float pixel = 1.0 / max(uPointSize, 1.0);
-    float coverage = 1.0 - smoothstep(0.5 - pixel, 0.5, dist);
+    float sprite = uPointSize + 1.0;
+    float dist = length(gl_PointCoord - vec2(0.5)) * sprite;
+    float coverage = clamp(uPointSize * 0.5 - dist + 0.5, 0.0, 1.0);
     if (coverage <= 0.0) discard;
 
     float alpha = vColor.a * coverage;
     gl_FragColor = vec4(vColor.rgb * alpha, alpha);
 }
 `;
+
+/**
+ * How much of a pixel `distance` device px from a mark's centre the fragment
+ * shader paints, for a mark `size` device px across.
+ */
+export function discCoverage(size: number, distance: number): number {
+    return Math.min(1, Math.max(0, size / 2 - distance + 0.5));
+}
 
 // --- The renderer ----------------------------------------------------------
 
@@ -172,6 +187,7 @@ export interface DrawOptions {
     xWindow: Domain;
     yWindow: Domain;
     plot: PlotRect;
+    /** The mark's diameter in device pixels — `gl_PointSize`'s unit, not CSS px. */
     pointSize: number;
     /** The matched points' size, when it differs: they grow as they thin out. */
     matchedPointSize?: number;

@@ -358,9 +358,16 @@ export function barPop(progress: number, threshold: number, span: number): numbe
  *
  * A dense cloud wants the finest grain (`base`), a filtered one with a few
  * dozen points left would vanish at that size and be a chore to hover. So
- * both follow the average spacing between the visible points: the dots grow
- * to `maxSize` as they thin out, and the reach to `maxReach`, never below
- * the dense values.
+ * both follow the average spacing between the visible points, never below
+ * the dense values: the reach grows to `maxReach`, and a dot is a quarter of
+ * the spacing, up to `maxSize`.
+ *
+ * A quarter is what keeps a filtered subset in sight over the dimmed cloud it
+ * sits on, and it cannot clog: dots a quarter of their spacing wide cover
+ * about 5 % of the plot whatever their number, so a filter that keeps most of
+ * the points falls back to the fine grain rather than filling in. On a
+ * 1000×500 plot and a 2× screen, the dots swell below about thirty thousand
+ * points and are at full size from about twelve hundred.
  */
 export function sparseSizing(
     visible: number,
@@ -370,7 +377,7 @@ export function sparseSizing(
 ): { pointSize: number; hitRadius: number } {
     const spacing = Math.sqrt(Math.max(1, plotArea) / Math.max(1, visible));
     return {
-        pointSize: Math.min(maxSize, Math.max(base, spacing / 12)),
+        pointSize: Math.min(maxSize, Math.max(base, spacing / 4)),
         hitRadius: Math.min(maxReach, Math.max(minReach, spacing * 0.8)),
     };
 }

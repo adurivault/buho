@@ -3,6 +3,7 @@ import {
     FRAGMENT_SHADER,
     VERTEX_SHADER,
     createPointCloud,
+    discCoverage,
     normalizeDomain,
     normalizePositions,
     packColor,
@@ -158,5 +159,43 @@ describe('shaders', () => {
             if (vertex.has(name))
                 expect({ name, precision }).toEqual({ name, precision: vertex.get(name) });
         }
+    });
+});
+
+describe('discCoverage', () => {
+    /** The ink a mark deposits: its coverage summed over the pixels of its sprite. */
+    function ink(size: number, offset: number): number {
+        const half = (size + 1) / 2;
+        let total = 0;
+        for (let y = -size - 1; y <= size + 1; y++) {
+            for (let x = -size - 1; x <= size + 1; x++) {
+                const dx = x + 0.5 - offset;
+                const dy = y + 0.5 - offset;
+                if (Math.abs(dx) > half || Math.abs(dy) > half) continue;
+                total += discCoverage(size, Math.hypot(dx, dy));
+            }
+        }
+        return total;
+    }
+
+    /**
+     * The reason the fade is centred on the radius. One that stops at the radius
+     * left a 2-device-px mark under a third of its area, which is how the dense
+     * cloud's dots, and the few a filter kept, came to vanish.
+     */
+    it('deposits about its own area, down to the smallest mark', () => {
+        for (const size of [2, 3, 4, 10]) {
+            const area = (Math.PI * size * size) / 4;
+            for (const offset of [0, 0.25, 0.5]) {
+                expect(ink(size, offset) / area).toBeGreaterThan(0.9);
+                expect(ink(size, offset) / area).toBeLessThan(1.15);
+            }
+        }
+    });
+
+    it('is solid inside the disc and empty past its rim', () => {
+        expect(discCoverage(4, 0)).toBe(1);
+        expect(discCoverage(4, 2)).toBe(0.5);
+        expect(discCoverage(4, 3)).toBe(0);
     });
 });
