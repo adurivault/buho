@@ -1,6 +1,14 @@
 import { describe, expect, test } from 'vitest';
 import { DATA_MODULES } from '#lib/data/modules.ts';
-import { ACROSS_MODULES, inGroup, moduleGroup, pagesOnOffer, tabTitle } from './navigation';
+import {
+    ACROSS_MODULES,
+    inGroup,
+    moduleEntry,
+    moduleGroup,
+    pageIsWide,
+    pagesOnOffer,
+    tabTitle,
+} from './navigation';
 
 /**
  * Each module page's `ssr` flag, by href (`listening/guide`). A page rendered on
@@ -87,6 +95,31 @@ describe('navigation', () => {
             'photos/faces',
             'photos/scores',
         ]);
+    });
+
+    test('a module opens on its guide while empty, on its Explorer once it holds data', () => {
+        for (const module of DATA_MODULES) {
+            expect(moduleEntry(module.id, false)).toBe(module.href);
+            expect(moduleEntry(module.id, true)).toBe(module.explorer);
+            // On a phone the Explorer is not offered: the guide is the module.
+            expect(moduleEntry(module.id, true, false)).toBe(module.href);
+        }
+    });
+
+    test('the Explorers and the pages that are one large picture are wide; the rest are read', () => {
+        for (const module of DATA_MODULES) {
+            expect(pageIsWide(`/${module.explorer}`), module.id).toBe(true);
+            expect(pageIsWide(`/${module.href}`), module.id).toBe(false);
+        }
+        expect(pageIsWide('/listening/guide/[source]')).toBe(false);
+        expect(pageIsWide('/listening/others')).toBe(false);
+        expect(pageIsWide('/photos/faces')).toBe(true);
+        expect(pageIsWide('/replay')).toBe(true);
+        expect(pageIsWide('/spotify-mapped')).toBe(true);
+        expect(pageIsWide('/calendar')).toBe(false);
+        expect(pageIsWide('/')).toBe(false);
+        expect(pageIsWide('/faq')).toBe(false);
+        expect(pageIsWide(null)).toBe(false);
     });
 
     test('a page of the rail names its tab after its module and its label', () => {

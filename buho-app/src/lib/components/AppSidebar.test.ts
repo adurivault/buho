@@ -1,8 +1,9 @@
-import { render, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import '@testing-library/jest-dom/vitest';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import AppSidebar from './AppSidebar.svelte';
 import { dataStore } from '#lib/stores/dataStore.svelte.ts';
+import { resetRail } from '#lib/stores/railStore.svelte.ts';
 
 // A page the tests move between routes.
 const page = vi.hoisted(() => ({
@@ -16,13 +17,22 @@ const page = vi.hoisted(() => ({
 }));
 vi.mock('$app/state', () => ({ page }));
 
+// A phone or not: on one, the Explorers are not offered.
+const device = vi.hoisted(() => ({ showcase: false, handheld: false }));
+vi.mock('#lib/stores/deviceStore.svelte.ts', () => ({
+    deviceStore: device,
+    exploreAnyway: () => {},
+}));
+
 function goTo(path: string) {
     page.url = new URL(`http://localhost${path}`);
     page.route = { id: path };
 }
 
 const link = (name: string) => screen.getByRole('link', { name });
-const home = () => screen.getByText('Home').closest('a');
+const home = () => link('Buho');
+const sidebar = () => document.querySelector('aside.sidebar') as HTMLElement;
+const railToggle = () => screen.getByRole('button', { name: /sidebar/ });
 
 /** The tooltip line a link is described by. */
 function tooltip(element: HTMLElement): string {
@@ -35,27 +45,46 @@ describe('AppSidebar', () => {
 
     afterEach(() => {
         dataStore.reset();
+        resetRail();
+        device.showcase = false;
     });
 
     test('renders the home logo, the pages across modules and every module', () => {
         render(AppSidebar);
 
         expect(home()).toHaveAttribute('href', '/');
-        expect(link('Across modules')).toHaveAttribute('href', '/calendar');
-        // A module opens on its guide.
+        // The pages across modules each by name, not behind one glyph.
+        expect(link('Calendar')).toHaveAttribute('href', '/calendar');
+        expect(link('Replay')).toHaveAttribute('href', '/replay');
+        expect(link('Spotify Mapped')).toHaveAttribute('href', '/spotify-mapped');
+        // A module holding nothing opens on its guide.
         expect(link('Listening')).toHaveAttribute('href', '/listening/guide');
         expect(link('Positions')).toHaveAttribute('href', '/positions/guide');
         expect(link('Messages')).toHaveAttribute('href', '/messages/guide');
     });
 
-    test('has a theme toggle button and no collapse toggle', () => {
+    test('a module holding data opens on its Explorer, the others still on their guide', () => {
+        dataStore.loadUserData('messages');
         render(AppSidebar);
 
-        // The rail is a fixed 56px: it never folds away, so there is no control
-        // for it. The one button is the theme toggle.
-        expect(screen.getByLabelText('Toggle color theme')).toBeInTheDocument();
-        expect(screen.getAllByRole('button')).toHaveLength(1);
-        expect(screen.queryByLabelText(/collapse/i)).not.toBeInTheDocument();
+        expect(link('Messages')).toHaveAttribute('href', '/messages/explore');
+        expect(link('Listening')).toHaveAttribute('href', '/listening/guide');
+    });
+
+    test('on a phone, where the Explorer is not offered, a module opens on its guide', () => {
+        device.showcase = true;
+        dataStore.loadUserData('messages');
+        render(AppSidebar);
+
+        expect(link('Messages')).toHaveAttribute('href', '/messages/guide');
+    });
+
+    test('has a theme toggle and a button that folds or opens the rail', () => {
+        render(AppSidebar);
+
+        expect(screen.getByRole('button', { name: /Dark mode|Light mode/ })).toBeInTheDocument();
+        expect(railToggle()).toBeInTheDocument();
+        expect(screen.getAllByRole('button')).toHaveLength(2);
     });
 
     test('highlights the group of the current route', () => {
@@ -63,7 +92,48 @@ describe('AppSidebar', () => {
 
         expect(link('Listening')).toHaveClass('active');
         expect(home()).not.toHaveClass('active');
-        expect(link('Across modules')).not.toHaveClass('active');
+        expect(link('Calendar')).not.toHaveClass('active');
+    });
+
+    describe('open or folded', () => {
+        test('open on a page that is read, folded on a wide one', () => {
+            const guide = render(AppSidebar);
+            expect(sidebar()).toHaveClass('open');
+            expect(railToggle()).toHaveAttribute('aria-expanded', 'true');
+            guide.unmount();
+
+            goTo('/listening/explore');
+            render(AppSidebar);
+            expect(sidebar()).not.toHaveClass('open');
+            expect(railToggle()).toHaveAccessibleName('Keep the sidebar open');
+        });
+
+        test('folded on one guide stays folded on the next, and leaves the Explorers be', async () => {
+            const first = render(AppSidebar);
+            await fireEvent.click(railToggle());
+            expect(sidebar()).not.toHaveClass('open');
+            first.unmount();
+
+            goTo('/messages/guide');
+            const next = render(AppSidebar);
+            expect(sidebar()).not.toHaveClass('open');
+            await fireEvent.click(railToggle());
+            expect(sidebar()).toHaveClass('open');
+            next.unmount();
+
+            goTo('/steps/explore');
+            render(AppSidebar);
+            expect(sidebar()).not.toHaveClass('open');
+        });
+
+        test('folded, every entry keeps its name for a screen reader', () => {
+            goTo('/listening/explore');
+            render(AppSidebar);
+
+            expect(link('Calendar')).toBeInTheDocument();
+            expect(link('Listening')).toBeInTheDocument();
+            expect(link('Sources')).toBeInTheDocument();
+        });
     });
 
     test('lists the groups in order, each saying what feeds it', () => {
@@ -74,7 +144,9 @@ describe('AppSidebar', () => {
         // well as step counters — the reason no module is called "Garmin".
         const groups = [...container.querySelectorAll<HTMLElement>('nav a.nav-link')];
         expect(groups.map(tooltip)).toEqual([
-            'Every module side by side',
+            'All modules on one calendar',
+            'Your routes by time of day, with messages, music and searches',
+            'Your plays, messages and searches on the map',
             'From Last.fm, Spotify or Deezer',
             'From Google Timeline, Arc Timeline, Strava or Garmin Connect',
             'From WhatsApp, Messenger or Instagram',
@@ -104,7 +176,7 @@ describe('AppSidebar', () => {
     test('links to the source code in a new tab', () => {
         render(AppSidebar);
 
-        const source = screen.getByText('Source code on GitHub').closest('a');
+        const source = screen.getByText('Source code').closest('a');
         expect(source).toHaveAttribute('href', 'https://github.com/adurivault/buho');
         expect(source).toHaveAttribute('target', '_blank');
         expect(source).toHaveAttribute('rel', expect.stringContaining('noopener'));
@@ -187,20 +259,19 @@ describe('AppSidebar', () => {
             expect(screen.queryByRole('list', { name: 'Across modules pages' })).toBeNull();
         });
 
-        test('the pages across modules open with nothing loaded: they bring their own welcome', () => {
+        test('the pages across modules are listed with nothing loaded: they bring their own welcome', () => {
             goTo('/replay');
             render(AppSidebar);
 
-            expect(link('Across modules')).toHaveClass('active');
-            const pages = screen.getByRole('list', { name: 'Across modules pages' });
-            expect(within(pages).getByRole('link', { name: 'Calendar' })).toHaveAttribute(
-                'href',
-                '/calendar'
-            );
-            const replay = within(pages).getByRole('link', { name: 'Replay' });
-            expect(replay).toHaveAttribute('href', '/replay');
+            const replay = link('Replay');
             expect(replay).toHaveAttribute('aria-current', 'page');
+            expect(replay).toHaveClass('active');
             expect(replay.querySelector('.lucide-circle-play')).toBeTruthy();
+            expect(link('Calendar')).not.toHaveAttribute('aria-current');
+            // On a phone the calendar stands for the three: it is marked while
+            // you are on any of them.
+            expect(link('Calendar')).toHaveClass('in-group');
+            expect(screen.queryByRole('list', { name: 'Across modules pages' })).toBeNull();
         });
 
         test('a module with an Explorer and a guide opens on both', () => {

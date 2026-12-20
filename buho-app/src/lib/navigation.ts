@@ -1,15 +1,15 @@
 /**
- * The app's two levels of navigation: the groups the rail lists — the pages
- * that work across modules, then one group per module — and the pages inside
- * each group.
+ * The app's two levels of navigation: the pages that work across modules, then
+ * one group per module, and the pages inside each group.
  *
- * The rail opens the group you are in to show its pages; on a phone, where the
- * rail is a bottom bar, the page header carries them as tabs (`SourceNav`).
+ * The rail lists the pages across modules one by one, then the modules, and
+ * opens the module you are in to show its pages; on a phone, where the rail is
+ * a bottom bar, the page header carries a group's pages as tabs (`SourceNav`).
  * Both read this file, so the two can never list different pages.
  */
 import type { Path } from '$app/types';
 import type { IconName } from '#lib/components/icons.ts';
-import { DATA_MODULES, type ModuleId } from '#lib/data/modules.ts';
+import { DATA_MODULES, moduleById, type ModuleId } from '#lib/data/modules.ts';
 
 export interface NavPage {
     label: string;
@@ -26,6 +26,12 @@ export interface NavPage {
      * for data. A test holds this to the routes' own `ssr` flag.
      */
     readsEmpty?: true;
+    /**
+     * Whether the page wants the window's whole width: an Explorer, or a page
+     * that is one large picture. The rail folds to its glyphs there, and opens
+     * over the page on hover rather than pushing it aside (`railStore`).
+     */
+    wide?: true;
 }
 
 export interface NavGroup {
@@ -56,12 +62,14 @@ export const ACROSS_MODULES: NavGroup = {
             label: 'Replay',
             href: 'replay',
             icon: 'circle-play',
+            wide: true,
             description: 'Your routes by time of day, with messages, music and searches',
         },
         {
             label: 'Spotify Mapped',
             href: 'spotify-mapped',
             icon: 'folded-map',
+            wide: true,
             description: 'Your plays, messages and searches on the map',
         },
     ],
@@ -86,6 +94,7 @@ const MODULE_PAGES: Record<ModuleId, NavPage[]> = {
             label: 'Explore',
             href: 'listening/explore',
             icon: 'layout-dashboard',
+            wide: true,
             description: EXPLORE_DESCRIPTION,
         },
         {
@@ -107,6 +116,7 @@ const MODULE_PAGES: Record<ModuleId, NavPage[]> = {
             label: 'Explore',
             href: 'positions/explore',
             icon: 'layout-dashboard',
+            wide: true,
             description: EXPLORE_DESCRIPTION,
         },
         {
@@ -128,6 +138,7 @@ const MODULE_PAGES: Record<ModuleId, NavPage[]> = {
             label: 'Explore',
             href: 'messages/explore',
             icon: 'layout-dashboard',
+            wide: true,
             description: EXPLORE_DESCRIPTION,
         },
         {
@@ -149,6 +160,7 @@ const MODULE_PAGES: Record<ModuleId, NavPage[]> = {
             label: 'Explore',
             href: 'activity/explore',
             icon: 'layout-dashboard',
+            wide: true,
             description: EXPLORE_DESCRIPTION,
         },
     ],
@@ -164,6 +176,7 @@ const MODULE_PAGES: Record<ModuleId, NavPage[]> = {
             label: 'Explore',
             href: 'steps/explore',
             icon: 'layout-dashboard',
+            wide: true,
             description: EXPLORE_DESCRIPTION,
         },
     ],
@@ -179,6 +192,7 @@ const MODULE_PAGES: Record<ModuleId, NavPage[]> = {
             label: 'Explore',
             href: 'health/explore',
             icon: 'layout-dashboard',
+            wide: true,
             description: EXPLORE_DESCRIPTION,
         },
     ],
@@ -194,18 +208,21 @@ const MODULE_PAGES: Record<ModuleId, NavPage[]> = {
             label: 'Explore',
             href: 'photos/explore',
             icon: 'layout-dashboard',
+            wide: true,
             description: EXPLORE_DESCRIPTION,
         },
         {
             label: 'Faces',
             href: 'photos/faces',
             icon: 'scan-face',
+            wide: true,
             description: 'Every face Photos found, run through one person at a time',
         },
         {
             label: 'Scores',
             href: 'photos/scores',
             icon: 'trophy',
+            wide: true,
             description: 'How Photos scored each picture, and the ones it ranks first',
         },
     ],
@@ -237,6 +254,42 @@ export function pagesOnOffer(group: NavGroup, loaded: boolean): NavPage[] {
 }
 
 /**
+ * Where a module opens: its guide while it holds nothing, its Explorer once it
+ * holds something.
+ *
+ * The guide is what explains a module to someone who has not loaded it yet,
+ * and it reads before any import. Once the data is in, coming back to the
+ * module is coming back to look at it, which is the Explorer's job; the guide
+ * stays one step away, among the module's pages. Where the Explorer is not
+ * offered (on a phone, `deviceStore.showcase`) the guide is the module.
+ */
+export function moduleEntry(id: ModuleId, loaded: boolean, explorerOffered = true): Path {
+    const module = moduleById(id);
+    return loaded && explorerOffered ? module.explorer : module.href;
+}
+
+/** The page of the rail at the route `routeId`, and the group it is in. */
+function pageAt(routeId: string | null | undefined): { group: NavGroup; page: NavPage } | null {
+    if (!routeId) return null;
+    for (const group of [ACROSS_MODULES, ...DATA_MODULES.map((m) => moduleGroup(m.id))]) {
+        const page = group.pages.find(
+            (page) => routeId === `/${page.href}` || routeId.startsWith(`/${page.href}/`)
+        );
+        if (page) return { group, page };
+    }
+    return null;
+}
+
+/**
+ * Whether the route `routeId` is a page that wants the window's whole width
+ * (`NavPage.wide`). Every other page, the home and the guides among them, is
+ * read rather than pointed at, and has room beside it for the rail's words.
+ */
+export function pageIsWide(routeId: string | null | undefined): boolean {
+    return pageAt(routeId)?.page.wide === true;
+}
+
+/**
  * What the browser tab says on a page of the rail: the module, then the page.
  *
  * Every page needs a title, because Svelte sets `document.title` and never
@@ -246,18 +299,11 @@ export function pagesOnOffer(group: NavGroup, loaded: boolean): NavPage[] {
  * this is null.
  */
 export function tabTitle(routeId: string | null | undefined): string | null {
-    if (!routeId) return null;
-    for (const group of [ACROSS_MODULES, ...DATA_MODULES.map((m) => moduleGroup(m.id))]) {
-        const here = group.pages.find(
-            (page) => routeId === `/${page.href}` || routeId.startsWith(`/${page.href}/`)
-        );
-        if (!here) continue;
-        if (here.readsEmpty) return null;
-        return group.id === 'across'
-            ? `${here.label} — Buho`
-            : `${group.label} · ${here.label} — Buho`;
-    }
-    return null;
+    const here = pageAt(routeId);
+    if (!here || here.page.readsEmpty) return null;
+    return here.group.id === 'across'
+        ? `${here.page.label} — Buho`
+        : `${here.group.label} · ${here.page.label} — Buho`;
 }
 
 /** Whether the route `routeId` (SvelteKit's `page.route.id`) is in `group`. */
