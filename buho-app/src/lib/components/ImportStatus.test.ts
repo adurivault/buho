@@ -88,11 +88,16 @@ describe('ImportStatus', () => {
         render(ImportStatus);
 
         // Locale-independent: the link is addressed by module name, not by digits.
+        // Each module now holds data, so it opens where the rail opens it: on
+        // its Explorer.
         expect(screen.getByRole('link', { name: /Positions/ })).toHaveAttribute(
             'href',
-            '/positions/guide'
+            '/positions/explore'
         );
-        expect(screen.getByRole('link', { name: /Steps/ })).toHaveAttribute('href', '/steps/guide');
+        expect(screen.getByRole('link', { name: /Steps/ })).toHaveAttribute(
+            'href',
+            '/steps/explore'
+        );
         expect(screen.getByText(/from Google Timeline/)).toBeInTheDocument();
     });
 

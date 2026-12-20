@@ -2,7 +2,9 @@
     import { resolvePage } from '#lib/paths.ts';
     import Icon from '#lib/components/Icon.svelte';
     import { dataStore } from '#lib/stores/dataStore.svelte.ts';
+    import { deviceStore } from '#lib/stores/deviceStore.svelte.ts';
     import { DATA_MODULES, type ModuleId } from '#lib/data/modules.ts';
+    import { moduleEntry } from '#lib/navigation.ts';
 
     /**
      * What the landing page becomes once something has been imported.
@@ -16,6 +18,11 @@
      * that drop, and the question this page answers is what is in there now.
      * Rows, never minutes: a Last.fm history carries no durations at all, so a
      * listening time would read as zero for anyone who arrived that way.
+     *
+     * Each module opens on its Explorer, where it opens from the rail once it
+     * holds data, with its guide beside it for whoever wants the walk through
+     * first. On a phone, where the Explorer is not offered, the guide is the
+     * module.
      */
     interface Props {
         onAddMore: () => void;
@@ -37,6 +44,7 @@
     });
 
     const sourceCount = $derived(dataStore.inventory.length);
+    const explorerOffered = $derived(!deviceStore.showcase);
 </script>
 
 <h1>Your data is in.</h1>
@@ -48,7 +56,7 @@
 <ul class="modules">
     {#each filled as entry (entry.module.id)}
         <li data-module={entry.module.id}>
-            <a href={resolvePage(entry.module.href)}>
+            <a class="open" href={resolvePage(moduleEntry(entry.module.id, true, explorerOffered))}>
                 <span class="glyph">
                     <Icon name={entry.module.icon} size={22} />
                 </span>
@@ -58,6 +66,16 @@
                 </span>
                 <span class="count">{entry.rows.toLocaleString()}</span>
             </a>
+            {#if explorerOffered}
+                <a
+                    class="guide"
+                    href={resolvePage(entry.module.href)}
+                    aria-label="{entry.module.label} guide"
+                >
+                    <Icon name="book-open" size={16} />
+                    <span>Guide</span>
+                </a>
+            {/if}
         </li>
     {/each}
 </ul>
@@ -88,22 +106,52 @@
         list-style: none;
     }
 
-    .modules a {
+    .modules li {
         display: flex;
-        align-items: center;
-        gap: 0.75rem;
-        padding: 0.9rem 1rem;
+        overflow: hidden;
         border: 1px solid hsl(var(--border));
         border-radius: var(--radius-md);
         background: hsl(var(--card));
+        transition: border-color 0.15s;
+    }
+
+    .modules li:hover {
+        border-color: var(--module-accent);
+    }
+
+    .modules a {
         transition:
-            border-color 0.15s,
+            color 0.15s,
             background-color 0.15s;
     }
 
     .modules a:hover {
-        border-color: var(--module-accent);
         background: color-mix(in srgb, var(--module-accent) 6%, hsl(var(--card)));
+    }
+
+    .open {
+        flex: 1 1 auto;
+        min-width: 0;
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        padding: 0.9rem 1rem;
+    }
+
+    /* The walk through, for whoever wants it before the Explorer. */
+    .guide {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: 0.35rem;
+        padding: 0 0.9rem;
+        border-left: 1px solid hsl(var(--border));
+        font-size: var(--text-small);
+        color: hsl(var(--muted-foreground));
+    }
+
+    .guide:hover {
+        color: var(--module-accent);
     }
 
     .glyph {

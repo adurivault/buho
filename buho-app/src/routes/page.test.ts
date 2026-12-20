@@ -307,8 +307,12 @@ describe('once something is imported', () => {
             screen.queryByRole('button', { name: /Start with WhatsApp/i })
         ).not.toBeInTheDocument();
 
-        const link = screen.getByRole('link', { name: /Messages/ });
-        expect(link).toHaveAttribute('href', '/messages/guide');
+        // The module holds data: it opens on its Explorer, its guide beside it.
+        const links = screen.getAllByRole('link', { name: /Messages/ });
+        expect(links.map((link) => link.getAttribute('href'))).toEqual([
+            '/messages/explore',
+            '/messages/guide',
+        ]);
     });
 
     // `loaded.listening` is set by the demo too, and somebody who has only seen
