@@ -268,7 +268,7 @@
 {/snippet}
 
 <GuideArticle contents={STEPS}>
-    <GuideHero kicker="Positions guide" picker={sourcePicker} title={about.title}>
+    <GuideHero kicker="Positions guide" {source} picker={sourcePicker} title={about.title}>
         {#snippet lede()}
             <p>
                 {#if source === 'garmin'}

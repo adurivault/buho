@@ -1,7 +1,5 @@
 <script lang="ts">
     import { resolve } from '$app/paths';
-    import { resolvePage } from '#lib/paths.ts';
-    import Clock from '@lucide/svelte/icons/clock';
     import Icon from '#lib/components/Icon.svelte';
     import NetworkIcon from '#lib/components/NetworkIcon.svelte';
     import Seo from '#lib/components/Seo.svelte';
@@ -9,21 +7,20 @@
     import DropZone from '#lib/components/DropZone.svelte';
     import { modulesFilledBy, sourcesFilling } from '#lib/data/sources/catalog.ts';
     import { DATA_MODULES } from '#lib/data/modules.ts';
-    import { dataStore } from '#lib/stores/dataStore.svelte.ts';
+    import { guidesAbout } from '#lib/sourceGuides.ts';
     import { plainText, SITE_URL } from '#lib/seo.ts';
     import type { PageProps } from './$types';
 
     /**
      * How to get one export, and where to put it. Nothing else.
      *
-     * What a module is for is the module's own page to say, and it is one link
-     * away; which file inside the archive holds what is something nobody has to
-     * sort out, since every file is routed by what is inside it.
+     * What the export holds is its guide's to say, one link away. The top of
+     * the page stays bare: how long it takes is in the stage where you wait.
      */
     let { data }: PageProps = $props();
 
     const source = $derived(data.source);
-    const modules = $derived(modulesFilledBy(source));
+    const guides = $derived(guidesAbout(source));
 
     /**
      * Every other export once, under the first dataset it feeds, quickest
@@ -84,9 +81,8 @@
 
 <!--
     One colour for the whole page: its subject is a service, which has no
-    colour in Buho. Module accents appear only where they stand for a dataset —
-    the dots beside the datasets this export feeds, the same legend as the
-    sidebar and /sources.
+    colour in Buho. Module accents appear only where they stand for a dataset,
+    on the glyph it has in the sidebar and on /sources.
 -->
 <div class="page">
     <nav class="crumb" aria-label="Breadcrumb">
@@ -107,31 +103,20 @@
 
         <p class="lede">{source.guide.intro}</p>
 
-        <!-- The wait first: it decides whether this is a five-minute job or a
-             five-day one. -->
-        <ul class="facts" aria-label="What to expect">
-            <li class="wait">
-                <Clock size={14} strokeWidth={2} aria-hidden="true" />
-                {source.delay}
-            </li>
-            <li>{source.format}</li>
-            <li>{source.size}</li>
-        </ul>
-
-        <p class="destination">
-            Its data goes into{#each modules as module, index (module.id)}{index === 0
-                    ? ' '
-                    : index === modules.length - 1
-                      ? ' and '
-                      : ', '}<span class="module" data-module={module.id}>
-                    <span class="dot"></span><a class="module-link" href={resolvePage(module.href)}>
-                        {module.label}
-                    </a>
-                </span>{/each}.
-            {#if modules.some((module) => dataStore.loaded[module.id])}
-                <span class="live">Already loaded.</span>
-            {/if}
-        </p>
+        {#if guides.length === 1}
+            <p class="guides">
+                <a href={guides[0].href}>What's in the {source.local ? 'library' : 'export'} →</a>
+            </p>
+        {:else if guides.length > 1}
+            <p class="guides">
+                What's in the export:
+                {#each guides as guide, index (guide.module)}{index === 0 ? '' : ', '}<a
+                        href={guide.href}
+                    >
+                        {guide.topic}
+                    </a>{/each}
+            </p>
+        {/if}
     </header>
 
     <SourceHowTo {source} intro={false} headingLevel={2}>
@@ -147,7 +132,11 @@
         <dl class="others-grid">
             {#each others as group (group.module.id)}
                 <div data-module={group.module.id}>
-                    <dt><span class="dot"></span>{group.module.label}</dt>
+                    <dt>
+                        <span class="module-glyph">
+                            <Icon name={group.module.icon} size={14} />
+                        </span>{group.module.label}
+                    </dt>
                     <dd>
                         <ul>
                             {#each group.sources as other (other.id)}
@@ -224,69 +213,28 @@
         line-height: 1.6;
     }
 
-    .facts {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.4rem;
-        margin: 1.1rem 0 0;
-        padding: 0;
-        list-style: none;
-    }
-
-    .facts li {
+    .module-glyph {
         display: inline-flex;
-        align-items: center;
-        gap: 0.35rem;
-        padding: 0.18rem 0.65rem;
-        border: 1px solid hsl(var(--border));
-        border-radius: var(--radius-pill);
-        background: hsl(var(--card));
-        font-size: var(--text-small);
+        margin-right: 0.35rem;
+        color: var(--module-accent);
+        vertical-align: -0.12em;
     }
 
-    .facts .wait {
-        border-color: hsl(var(--border-strong));
-        font-weight: 600;
+    .guides {
+        margin: 1.25rem 0 0;
     }
 
-    .destination {
-        margin: 0.75rem 0 0;
-        font-size: var(--text-small);
-        line-height: 1.7;
-        color: hsl(var(--muted-foreground));
-    }
-
-    .module {
-        white-space: nowrap;
-    }
-
-    .module-link {
+    .guides a {
         font-weight: 600;
         color: hsl(var(--foreground));
         text-decoration: underline;
         text-underline-offset: 3px;
-        text-decoration-color: color-mix(in srgb, var(--module-accent) 75%, transparent);
-        text-decoration-thickness: 2px;
+        text-decoration-thickness: 1px;
+        text-decoration-color: hsl(var(--border-strong));
     }
 
-    .module-link:hover {
-        text-decoration-color: var(--module-accent);
-    }
-
-    .dot {
-        display: inline-block;
-        flex: none;
-        width: 0.45rem;
-        height: 0.45rem;
-        margin-right: 0.3rem;
-        border-radius: 50%;
-        background: var(--module-accent);
-        vertical-align: 0.08em;
-    }
-
-    .live {
-        color: hsl(var(--foreground));
-        font-weight: 600;
+    .guides a:hover {
+        text-decoration-color: currentColor;
     }
 
     .handover {

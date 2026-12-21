@@ -344,7 +344,7 @@
 {/snippet}
 
 <GuideArticle contents={STEPS}>
-    <GuideHero kicker="Google activity guide" title={TITLE}>
+    <GuideHero kicker="Google activity guide" source="google-activity" title={TITLE}>
         {#snippet lede()}
             <p>
                 Google My Activity is a list of almost everything you did on Google's services:

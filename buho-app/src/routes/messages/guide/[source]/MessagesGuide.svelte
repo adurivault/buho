@@ -353,7 +353,7 @@
 {/snippet}
 
 <GuideArticle contents={STEPS}>
-    <GuideHero kicker="Messages guide" picker={sourcePicker} title={about.title}>
+    <GuideHero kicker="Messages guide" {source} picker={sourcePicker} title={about.title}>
         {#snippet lede()}
             <p>
                 {#if source === 'messenger'}

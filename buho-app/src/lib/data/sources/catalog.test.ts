@@ -86,10 +86,8 @@ describe('source catalog', () => {
             expect(guide.intro.length, `${source.label} has no intro`).toBeGreaterThan(0);
 
             expect(guide.get.length, `${source.label} has no first stage`).toBeGreaterThan(0);
-            expect(guide.wait.title.length, `${source.label} has no second stage`).toBeGreaterThan(
-                0
-            );
-            expect(guide.wait.body.length).toBeGreaterThan(0);
+            // A library already on the disk is the one thing nobody waits for.
+            expect(!guide.wait, `${source.label} has no second stage`).toBe(!!source.local);
 
             // Timeline's steps differ by phone and Messenger's by download, so
             // those carry platforms or downloads instead.
@@ -127,6 +125,35 @@ describe('source catalog', () => {
         }
     });
 
+    /** The source page says the wait nowhere else. */
+    test('a stage that waits for an email says how long', () => {
+        const titles = CATALOG_SOURCES.map((source) => source.guide.wait?.title ?? '').filter(
+            (title) => /email/.test(title)
+        );
+        expect(titles.length).toBeGreaterThan(0);
+        for (const title of titles) expect(title).toMatch(/minutes|hours|day/);
+    });
+
+    /**
+     * A step that points at settings listed elsewhere sends the reader back up
+     * the page: each one names what to set, both of Messenger's forms included.
+     */
+    test('the settings are written in the steps that set them', () => {
+        const forms = CATALOG_SOURCES.flatMap(({ id, guide }) =>
+            id === 'instagram'
+                ? [guide.steps]
+                : id === 'messenger'
+                  ? guide.downloads!.map((download) => download.steps)
+                  : []
+        );
+        expect(forms).toHaveLength(3);
+        for (const steps of forms) {
+            const text = steps.join(' ');
+            for (const setting of ['JSON', 'All time', 'Low']) expect(text).toContain(setting);
+            expect(text).not.toMatch(/settings above|same three/);
+        }
+    });
+
     /** Context before the steps, not a second page of reading. */
     test('a background stays short', () => {
         for (const source of CATALOG_SOURCES) {
@@ -159,12 +186,7 @@ describe('source catalog', () => {
     });
 
     /**
-     * What arrives, in the three facts the source page states above the steps.
-     *
-     * The page used to describe the archive file by file, and the archive is
-     * exactly what nobody has to sort out — every file is routed by what is
-     * inside it. What is left is what decides whether you can act today: the
-     * wait, the shape of the download, and its weight.
+     * What arrives and how long it takes, as /sources lists it for every export.
      */
     test('every source says what arrives and how long it takes', () => {
         for (const source of CATALOG_SOURCES) {
@@ -176,9 +198,6 @@ describe('source catalog', () => {
                 source.format.length,
                 `${source.label} says nothing about what arrives`
             ).toBeGreaterThan(0);
-            expect(source.size.length, `${source.label} gives no idea of the size`).toBeGreaterThan(
-                0
-            );
             expect(
                 source.delay.length,
                 `${source.label} gives no idea of the wait`

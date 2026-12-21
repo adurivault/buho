@@ -19,7 +19,13 @@ import { DATA_MODULES, type DataModule, type ModuleId } from '../modules';
 /** Where to request an export, when the provider has a page for it. */
 export interface ExportLink {
     href: string;
+    /** What the button says: "Open Strava". Short, since the steps under it say the rest. */
     label: string;
+    /**
+     * The address opens an app that only an iPhone has, so it is offered on one
+     * and left out everywhere else, where it would lead nowhere.
+     */
+    iphoneApp?: boolean;
 }
 
 /**
@@ -54,7 +60,7 @@ export interface GuideDownload {
 }
 
 /**
- * How to actually get this export, in the three stages every export goes
+ * How to actually get this export, in the stages every export goes
  * through: get it out of the service, wait for it (or carry it over from the
  * phone), drop it into Buho.
  *
@@ -78,11 +84,10 @@ export interface SourceGuide {
     background?: { title: string; points: string[] };
     /** The first stage's heading, in this export's terms: "Request it from Spotify". */
     get: string;
-    /** The few settings that decide whether the export is usable at all. */
-    settings?: Array<{ label: string; value: string; note?: string }>;
     /**
-     * What to do on the provider's side, in order, up to the request. Waiting
-     * for the file and dropping it are stages of their own, not steps.
+     * What to do on the provider's side, in order, up to the request — the
+     * settings that make the export usable included, each in the step where it
+     * is set. Waiting for the file and dropping it are stages of their own.
      */
     steps: string[];
     /**
@@ -101,7 +106,12 @@ export interface SourceGuide {
     /** The one mistake made while asking for it, said under the first stage. */
     warning?: string;
     /** The second stage: what stands between the request and the file in hand. */
-    wait: { title: string; body: string };
+    /**
+     * The title says how long, since that is all most readers need of it; the
+     * body only what the title leaves out. Absent when nothing stands between:
+     * a library already on the disk goes from found to dropped.
+     */
+    wait?: { title: string; body?: string };
     /** The one thing to know when handing the file over, beside the drop zone. */
     dropNote?: string;
 }
@@ -139,8 +149,6 @@ export interface CatalogSource {
     request: string;
     /** What actually reaches your disk. */
     format: string;
-    /** Roughly how heavy the download is — an order of magnitude, not a promise. */
-    size: string;
     /** How long the provider takes to send it. */
     delay: string;
     /** The same answer as {@link delay}, in an order the funnel can sort on. */
@@ -165,6 +173,10 @@ export interface CatalogSource {
     guide: SourceGuide;
 }
 
+/** Meta's one form, asked for by Messenger twice and by Instagram once. */
+const META_SETTINGS =
+    'Set <strong>Format</strong> to <strong>JSON</strong>, <strong>Date range</strong> to <strong>All time</strong> (the default is only the last few months) and <strong>Media quality</strong> to <strong>Low</strong>.';
+
 export const CATALOG_SOURCES: CatalogSource[] = [
     {
         id: 'spotify',
@@ -175,31 +187,23 @@ export const CATALOG_SOURCES: CatalogSource[] = [
         parserIds: ['spotify-json'],
         request: 'Extended streaming history',
         format: '.json files, in a .zip',
-        size: 'A few MB, all of it text',
         delay: 'Around 24 hours',
         wait: 'hours',
         fills: ['listening'],
         link: {
             href: 'https://www.spotify.com/account/privacy/',
-            label: 'Spotify privacy settings',
+            label: 'Open Spotify',
         },
         guide: {
             intro: 'Spotify offers two exports on the same privacy page. Buho needs the extended streaming history, which covers every play since the account was created.',
             get: 'Request it from Spotify',
-            settings: [
-                {
-                    label: 'Request',
-                    value: 'Extended streaming history',
-                    note: "Not 'Account data', which only covers the last year.",
-                },
-            ],
             steps: [
-                'Scroll to <strong>Download your data</strong> and tick <strong>Extended streaming history</strong>.',
+                'Scroll to <strong>Download your data</strong> and tick <strong>Extended streaming history</strong>, not <strong>Account data</strong>, which only covers the last year.',
                 'Click <strong>Request data</strong>, then confirm in the email Spotify sends.',
             ],
             wait: {
-                title: 'Wait for the email',
-                body: 'Spotify emails a download link, usually within a day. It can take up to 30 days.',
+                title: 'Wait for the email, usually about a day',
+                body: 'It can take up to 30 days.',
             },
             dropNote:
                 'The zip also holds account files. Buho skips them, so you can drop it as is.',
@@ -214,13 +218,12 @@ export const CATALOG_SOURCES: CatalogSource[] = [
         parserIds: ['deezer-xlsx'],
         request: 'My personal data',
         format: 'One .xlsx workbook',
-        size: 'Under a megabyte',
         delay: 'A few days',
         wait: 'days',
         fills: ['listening'],
         link: {
             href: 'https://www.deezer.com/account/personal_data',
-            label: "Deezer's personal data page",
+            label: 'Open Deezer',
         },
         guide: {
             intro: 'Deezer sends a single spreadsheet with all the data it holds on you. Buho reads the listening history sheet.',
@@ -229,8 +232,7 @@ export const CATALOG_SOURCES: CatalogSource[] = [
             warning:
                 'Deezer&rsquo;s history is <strong>partial</strong>. Expect a few thousand plays, with whole years missing.',
             wait: {
-                title: 'Wait for the email',
-                body: 'Deezer emails a link, usually within a few days.',
+                title: 'Wait for the email, usually a few days',
             },
         },
     },
@@ -243,31 +245,19 @@ export const CATALOG_SOURCES: CatalogSource[] = [
         parserIds: ['lastfm-json'],
         request: 'Scrobbles, as JSON, from the community export tool',
         format: 'One .json file',
-        size: 'Around 100 MB for 100k scrobbles, mostly album art URLs',
         delay: 'Immediate',
         wait: 'instant',
         fills: ['listening'],
         link: {
             href: 'https://mainstream.ghan.nl/export.html',
-            label: "Last.fm's community export tool",
+            label: 'Open the export tool',
         },
         guide: {
             intro: 'Last.fm has no export of its own. A community tool downloads your scrobbles through the public API. It needs no login or API key.',
             get: 'Export it with the community tool',
-            settings: [
-                {
-                    label: 'Export type',
-                    value: 'Scrobbles',
-                },
-                {
-                    label: 'Format',
-                    value: 'JSON',
-                    note: 'Not CSV or XML.',
-                },
-            ],
             steps: [
                 'Open the tool and enter your <strong>Last.fm username</strong>.',
-                'Pick <strong>Scrobbles</strong> and <strong>JSON</strong>, then click <strong>Go</strong>.',
+                'Pick <strong>Scrobbles</strong> and <strong>JSON</strong>, not CSV or XML, then click <strong>Go</strong>.',
             ],
             warning:
                 'If you also import Spotify for the same years, each play is counted twice, once per service.',
@@ -288,7 +278,6 @@ export const CATALOG_SOURCES: CatalogSource[] = [
         parserIds: ['google-timeline'],
         request: 'Export Timeline data, from the phone',
         format: 'Timeline.json (or location-history.json)',
-        size: 'Tens of MB for a decade',
         delay: 'Immediate',
         wait: 'instant',
         madeOnPhone: true,
@@ -342,7 +331,6 @@ export const CATALOG_SOURCES: CatalogSource[] = [
         parserIds: ['arc'],
         request: 'JSON export, from the app',
         format: 'One .json.gz file per month, or per day',
-        size: 'Tens of MB per year, zipped',
         delay: 'Immediate',
         wait: 'instant',
         madeOnPhone: true,
@@ -372,34 +360,21 @@ export const CATALOG_SOURCES: CatalogSource[] = [
         parserIds: ['google-activity'],
         request: 'My Activity, as JSON',
         format: '.json files, in a .zip',
-        size: 'Hundreds of MB and up, depending on what you tick',
         delay: 'Minutes to hours',
         wait: 'minutes',
         fills: ['activity'],
-        link: { href: 'https://takeout.google.com/settings/takeout', label: 'Google Takeout' },
+        link: { href: 'https://takeout.google.com/settings/takeout', label: 'Open Google Takeout' },
         guide: {
             intro: 'Takeout exports the data of every Google service. Buho reads "My Activity", in JSON.',
             get: 'Request it from Google Takeout',
-            settings: [
-                {
-                    label: 'Format',
-                    value: 'JSON',
-                },
-                {
-                    label: 'Data',
-                    value: 'My Activity',
-                    note: 'Buho ignores the rest of a Takeout.',
-                },
-            ],
             steps: [
-                'Click <strong>Deselect all</strong>, then tick <strong>My Activity</strong>.',
+                'Click <strong>Deselect all</strong>, then tick <strong>My Activity</strong>. Buho ignores the rest of a Takeout.',
                 'Click <strong>Multiple formats</strong> on that row and set <strong>Activity records</strong> to <strong>JSON</strong>.',
                 'Under <strong>All activity data included</strong>, keep everything or pick YouTube, Search and Maps.',
                 'Request the export.',
             ],
             wait: {
-                title: 'Wait for the email',
-                body: 'Google emails a link, usually within a few minutes to a few hours.',
+                title: 'Wait for the email, from a few minutes to a few hours',
             },
             dropNote:
                 'Large Takeout zips can be too big for the browser to unpack. If that happens, unzip it yourself and use <strong>Choose a folder</strong>, which has no size limit.',
@@ -415,7 +390,6 @@ export const CATALOG_SOURCES: CatalogSource[] = [
         network: 'messenger',
         request: 'Download your information → Messages, as JSON',
         format: 'message_1.json files, in one or more .zip',
-        size: 'Hundreds of MB, nearly all of it attachments',
         delay: 'Hours',
         wait: 'hours',
         fills: ['messages'],
@@ -429,21 +403,6 @@ export const CATALOG_SOURCES: CatalogSource[] = [
                 ],
             },
             get: 'Request two downloads from Meta',
-            settings: [
-                {
-                    label: 'Format',
-                    value: 'JSON',
-                },
-                {
-                    label: 'Date range',
-                    value: 'All time',
-                    note: 'The default is the last few months only.',
-                },
-                {
-                    label: 'Media quality',
-                    value: 'Low',
-                },
-            ],
             steps: [],
             downloads: [
                 {
@@ -451,11 +410,12 @@ export const CATALOG_SOURCES: CatalogSource[] = [
                     body: 'One-to-one chats since they switched to encryption, between late 2023 and 2024 depending on the account.',
                     link: {
                         href: 'https://www.messenger.com/secure_storage/dyi',
-                        label: 'Messenger secure-storage export',
+                        label: 'Open Messenger',
                     },
                     steps: [
                         'Unlock the form with your <strong>Messenger PIN</strong>, the one you set up for encrypted chats.',
-                        'Set the three settings above and request the download.',
+                        META_SETTINGS,
+                        'Request the download.',
                     ],
                 },
                 {
@@ -463,16 +423,17 @@ export const CATALOG_SOURCES: CatalogSource[] = [
                     body: 'Messages from before the switch, and group chats.',
                     link: {
                         href: 'https://accountscenter.facebook.com/info_and_permissions/dyi',
-                        label: "Meta's ordinary export form",
+                        label: 'Open Accounts Center',
                     },
                     steps: [
                         'Choose <strong>Some of your information</strong> &rarr; <strong>Messages</strong>.',
-                        'Set the same three settings and request the download.',
+                        META_SETTINGS,
+                        'Request the download.',
                     ],
                 },
             ],
             wait: {
-                title: 'Wait for both emails',
+                title: 'Wait for both emails, usually a few hours',
                 body: 'The usual export takes a few minutes, the encrypted one a few hours.',
             },
             dropNote:
@@ -489,40 +450,24 @@ export const CATALOG_SOURCES: CatalogSource[] = [
         network: 'instagram',
         request: 'Download your information → Messages, as JSON',
         format: 'message_1.json files, in one or more .zip',
-        size: 'Hundreds of MB, nearly all of it attachments',
         delay: 'Hours',
         wait: 'hours',
         fills: ['messages'],
         link: {
             href: 'https://accountscenter.instagram.com/info_and_permissions/dyi/',
-            label: "Instagram's export page",
+            label: 'Open Instagram',
         },
         guide: {
             intro: 'Instagram uses the same export form as Messenger, in the Accounts Center. Buho tells the two apart.',
             get: 'Request it from Instagram',
-            settings: [
-                {
-                    label: 'Format',
-                    value: 'JSON',
-                },
-                {
-                    label: 'Date range',
-                    value: 'All time',
-                    note: 'The default is the last few months only.',
-                },
-                {
-                    label: 'Media quality',
-                    value: 'Low',
-                },
-            ],
             steps: [
                 'Choose <strong>Download or transfer information</strong>, then your Instagram account.',
                 'Select <strong>Some of your information</strong> and tick <strong>Messages</strong>. Anything else you tick is ignored.',
-                'Set the three settings above and request the download.',
+                META_SETTINGS,
+                'Request the download.',
             ],
             wait: {
-                title: 'Wait for the email',
-                body: 'Meta emails you, usually within a few hours.',
+                title: 'Wait for the email, usually a few hours',
             },
             dropNote:
                 'Large exports come as several zip files. Download all of them and drop them together, zipped or unzipped. Keep the folder structure, which Buho uses to recognise Instagram.',
@@ -538,7 +483,6 @@ export const CATALOG_SOURCES: CatalogSource[] = [
         network: 'whatsapp',
         request: 'Export chat → Without media, one conversation at a time',
         format: '.txt, one per conversation',
-        size: 'A few hundred KB per conversation, without media',
         delay: 'Immediate',
         wait: 'instant',
         madeOnPhone: true,
@@ -546,12 +490,6 @@ export const CATALOG_SOURCES: CatalogSource[] = [
         guide: {
             intro: 'WhatsApp exports one conversation at a time, from the phone app.',
             get: 'Export each chat from your phone',
-            settings: [
-                {
-                    label: 'Attachments',
-                    value: 'Without media',
-                },
-            ],
             steps: [
                 'Open a conversation and tap its name at the top.',
                 'Tap <strong>Export chat</strong>, then <strong>Without media</strong>.',
@@ -573,13 +511,12 @@ export const CATALOG_SOURCES: CatalogSource[] = [
         parserIds: ['garmin'],
         request: 'Account → Data Management → Export Your Data',
         format: '~10,000 .fit files, in a .zip inside a .zip',
-        size: 'A gigabyte or two, most of it .fit files',
         delay: 'A few hours',
         wait: 'hours',
         fills: ['positions', 'steps', 'health'],
         link: {
             href: 'https://www.garmin.com/account/datamanagement/exportdata/',
-            label: 'Garmin data management',
+            label: 'Open Garmin',
         },
         guide: {
             intro: 'One request exports everything your watch recorded, including steps, heart rate and the GPS tracks of your activities.',
@@ -589,8 +526,7 @@ export const CATALOG_SOURCES: CatalogSource[] = [
                 'Choose <strong>Export Your Data</strong> and confirm.',
             ],
             wait: {
-                title: 'Wait for the email',
-                body: 'Garmin emails a download link, usually within a few hours.',
+                title: 'Wait for the email, usually a few hours',
             },
             dropNote:
                 'Drop the <code>.zip</code> without unzipping it. It holds about ten thousand <code>.fit</code> files, so reading takes a few seconds.',
@@ -605,11 +541,11 @@ export const CATALOG_SOURCES: CatalogSource[] = [
         parserIds: ['apple-health'],
         request: 'Health app → your picture → Export All Health Data',
         format: 'export.xml, in a .zip',
-        size: 'Tens of MB zipped, hundreds once unpacked',
         delay: 'A minute or two, on the phone',
         wait: 'instant',
         madeOnPhone: true,
         fills: ['steps'],
+        link: { href: 'x-apple-health://', label: 'Open Health', iphoneApp: true },
         guide: {
             intro: 'The Health app exports everything your iPhone counted, including years of steps and how fast you walk.',
             get: 'Export it from the Health app',
@@ -634,24 +570,22 @@ export const CATALOG_SOURCES: CatalogSource[] = [
         parserIds: ['strava'],
         request: 'Download Request, from the account page',
         format: 'One track file per activity, in a .zip',
-        size: 'Tens of MB, and up if you post photos',
         delay: 'A few minutes',
         wait: 'minutes',
         fills: ['positions'],
         link: {
             href: 'https://www.strava.com/athlete/download_my_account',
-            label: "Strava's archive request page",
+            label: 'Open Strava',
         },
         guide: {
-            intro: 'One request exports every activity you uploaded, in its original format. There are no options to set.',
+            intro: 'One request exports every activity you uploaded, in its original format.',
             get: 'Request it from Strava',
             steps: [
-                'Open the page above while signed in. It is also under <strong>Settings</strong> &rarr; <strong>My Account</strong>.',
+                'Sign in if Strava asks. The page is also under <strong>Settings</strong> &rarr; <strong>My Account</strong>.',
                 'Click <strong>Request Your Archive</strong>.',
             ],
             wait: {
-                title: 'Wait for the email',
-                body: 'Strava emails a download link, usually within a few minutes.',
+                title: 'Wait for the email, usually a few minutes',
             },
             dropNote:
                 'If your watch also syncs to Garmin Connect, both exports contain the same activities. You can drop both. Buho counts each activity once.',
@@ -666,7 +600,6 @@ export const CATALOG_SOURCES: CatalogSource[] = [
         parserIds: ['apple-photos'],
         request: 'Nothing to request: the library itself, on your Mac',
         format: 'Photos Library.photoslibrary, in Pictures',
-        size: 'The database is read whole; pictures only as you look at them',
         delay: 'Immediate',
         wait: 'instant',
         fills: ['photos'],
@@ -678,13 +611,11 @@ export const CATALOG_SOURCES: CatalogSource[] = [
             intro: 'Photos has no export of what it knows about your pictures. Buho reads the library itself: the dates, places and people Photos recorded, and the scores it gave each picture. Of the pictures, only the small previews Photos made are read, one at a time as they come on screen, and nothing leaves this tab.',
             get: 'Find the library on your Mac',
             steps: [
-                'Open the <strong>Pictures</strong> folder in the Finder.',
+                'In the Finder, press <kbd>⇧⌘G</kbd>, type <code>~/Pictures</code> and press Enter. That opens your <strong>Pictures</strong> folder.',
                 'Find <strong>Photos Library</strong>. The Finder shows it as a single file.',
             ],
-            wait: {
-                title: 'Nothing to wait for',
-                body: 'The library is already on your disk. If Photos is set to keep originals in iCloud only, the database and the previews are still on the Mac, and that is all Buho reads.',
-            },
+            warning:
+                'If Photos keeps your originals in iCloud, the database and the previews are still on the Mac. That is all Buho reads.',
             dropNote:
                 'Drag <strong>Photos Library</strong> onto Buho. If it is refused, macOS is keeping the library closed: right-click it, choose <strong>Show Package Contents</strong>, open <strong>database</strong> and drop <code>Photos.sqlite</code> instead — everything but the pictures themselves.',
         },

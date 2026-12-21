@@ -92,9 +92,22 @@ describe('SourceHowTo', () => {
         const headings = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
         expect(headings.map((text) => text?.trim())).toEqual([
             source.guide.get,
-            source.guide.wait.title,
+            source.guide.wait!.title,
             'Drop it into Buho',
         ]);
+    });
+
+    it('goes straight to the drop when there is nothing to wait for', () => {
+        const source = sourceById('apple-photos');
+        const { container } = render(SourceHowTo, { props: { source } });
+
+        const headings = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+        expect(headings.map((text) => text?.trim())).toEqual([
+            source.guide.get,
+            'Drop it into Buho',
+        ]);
+        const numbers = [...container.querySelectorAll('.stage-num')].map((n) => n.textContent);
+        expect(numbers).toEqual(['1', '2']);
     });
 
     /** Timeline is a feature many have never turned on: the steps assume it is. */
@@ -113,15 +126,25 @@ describe('SourceHowTo', () => {
         expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(3);
     });
 
-    /** Messenger's and Instagram's steps say "set the three settings above". */
-    it('states the settings before the steps that refer to them', () => {
-        render(SourceHowTo, { props: { source: sourceById('instagram') } });
+    /** An app only an iPhone has: anywhere else the link would lead nowhere. */
+    describe('the link into the Health app', () => {
+        afterEach(() => vi.restoreAllMocks());
 
-        const settings = screen.getByText('Set these before requesting');
-        const step = screen.getByText(/Set the three settings above/);
-        expect(settings.compareDocumentPosition(step) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
-            Node.DOCUMENT_POSITION_FOLLOWING
-        );
+        it('is offered on an iPhone, in the same tab', async () => {
+            vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(
+                'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)'
+            );
+            render(SourceHowTo, { props: { source: sourceById('apple-health') } });
+
+            const link = await screen.findByRole('link', { name: 'Open Health' });
+            expect(link).toHaveAttribute('href', 'x-apple-health://');
+            expect(link).not.toHaveAttribute('target');
+        });
+
+        it('is left out on a computer', () => {
+            render(SourceHowTo, { props: { source: sourceById('apple-health') } });
+            expect(screen.queryByRole('link', { name: 'Open Health' })).not.toBeInTheDocument();
+        });
     });
 
     it('lays a split export out as its downloads, each with its own way there', () => {

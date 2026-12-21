@@ -278,7 +278,7 @@
 {/snippet}
 
 <GuideArticle contents={STEPS}>
-    <GuideHero kicker="Health guide" title={TITLE}>
+    <GuideHero kicker="Health guide" source="garmin" title={TITLE}>
         {#snippet lede()}
             <p>
                 A Garmin watch takes your pulse every few minutes, night and day as long as it is on

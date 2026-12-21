@@ -1,11 +1,12 @@
 <script lang="ts">
-    import type { Snippet } from 'svelte';
+    import { onMount, type Snippet } from 'svelte';
+    import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
     import type { CatalogSource, ExportLink } from '#lib/data/sources/catalog.ts';
     import { trackEvent } from '#lib/analytics.ts';
 
     /**
-     * How to get one export, in the three stages every export goes through: get
-     * it out of the service, wait for it, drop it into Buho.
+     * How to get one export, in the stages it goes through: get it out of the
+     * service, wait for it unless it is already on the disk, drop it into Buho.
      *
      * Shared by the import dialog, onboarding and the per-source page under
      * /sources, which would otherwise render every guide three times and drift.
@@ -13,11 +14,12 @@
      *
      * The stages are headings because they are what a reader is looking for:
      * what to click, how long it takes, where the file goes. Each block sits in
-     * the stage it is about — the settings above the steps that refer to them,
-     * the drop advice beside the drop — and a stage carries one aside at most.
+     * the stage it is about, the drop advice beside the drop, and a stage
+     * carries one aside at most. A setting is a step like any other, written
+     * where it is set.
      *
-     * The destination is a filled button carrying its host: it is the one thing
-     * to do on arrival, and the host plus the arrow say it leaves Buho.
+     * The destination is a small filled button, "Open Strava": it is the one
+     * thing to do on arrival, and the arrow says it leaves Buho.
      */
     interface Props {
         source: CatalogSource;
@@ -64,26 +66,28 @@
         trackEvent('howto-open', { service: source.id });
     });
 
-    /** What makes a link look like one: saying where it lands. */
-    function host(href: string): string {
-        try {
-            return new URL(href).hostname.replace(/^www\./, '');
-        } catch {
-            return '';
-        }
-    }
+    /**
+     * Whether a link into an iPhone app leads anywhere. Settled once mounted:
+     * the page is prerendered, on a machine that is no phone at all.
+     */
+    let onIphone = $state(false);
+    onMount(() => {
+        onIphone = /iPhone/.test(navigator.userAgent);
+    });
 </script>
 
 {#snippet go(link: ExportLink, which: 'export' | 'extra')}
+    <!-- An app opens beside the page, so it needs no tab of its own: Safari would
+         leave an empty one behind. -->
     <a
         class="go"
         href={link.href}
-        target="_blank"
+        target={link.iphoneApp ? undefined : '_blank'}
         rel="noreferrer"
         onclick={() => trackExit(which)}
     >
-        <span class="go-label">{link.label}</span>
-        <span class="go-host">{host(link.href)} ↗</span>
+        {link.label}
+        <ArrowUpRight size={15} strokeWidth={2.25} aria-hidden="true" />
     </a>
 {/snippet}
 
@@ -96,25 +100,6 @@
             </li>
         {/each}
     </ol>
-{/snippet}
-
-{#snippet settings(title: string)}
-    {#if guide.settings}
-        <div class="settings">
-            <p class="settings-title">{title}</p>
-            <dl>
-                {#each guide.settings as setting (setting.label)}
-                    <div>
-                        <dt>{setting.label}</dt>
-                        <dd class="value">{setting.value}</dd>
-                        {#if setting.note}
-                            <dd class="note">{setting.note}</dd>
-                        {/if}
-                    </div>
-                {/each}
-            </dl>
-        </div>
-    {/if}
 {/snippet}
 
 {#snippet note(html: string)}
@@ -160,10 +145,8 @@
                                 </button>
                             {/each}
                         </div>
-                        {@render settings('Set these before exporting')}
                         {@render stepList(platformSteps)}
                     {:else if guide.downloads}
-                        {@render settings('Set these on both forms')}
                         <div class="downloads">
                             {#each guide.downloads as download, index (download.link.href)}
                                 <div class="download">
@@ -179,10 +162,9 @@
                             {/each}
                         </div>
                     {:else}
-                        {#if source.link}
+                        {#if source.link && (onIphone || !source.link.iphoneApp)}
                             {@render go(source.link, 'export')}
                         {/if}
-                        {@render settings('Set these before requesting')}
                         {@render stepList(guide.steps)}
                     {/if}
 
@@ -193,21 +175,25 @@
             </div>
         </li>
 
-        <li class="stage">
-            <span class="stage-num">2</span>
-            <div class="stage-main">
-                <svelte:element this={heading} class="stage-title">
-                    {guide.wait.title}
-                </svelte:element>
-                <div class="stage-body">
-                    <!-- eslint-disable-next-line svelte/no-at-html-tags -- static catalog content, never user data -->
-                    <p>{@html guide.wait.body}</p>
+        {#if guide.wait}
+            <li class="stage">
+                <span class="stage-num">2</span>
+                <div class="stage-main">
+                    <svelte:element this={heading} class="stage-title">
+                        {guide.wait.title}
+                    </svelte:element>
+                    {#if guide.wait.body}
+                        <div class="stage-body">
+                            <!-- eslint-disable-next-line svelte/no-at-html-tags -- static catalog content, never user data -->
+                            <p>{@html guide.wait.body}</p>
+                        </div>
+                    {/if}
                 </div>
-            </div>
-        </li>
+            </li>
+        {/if}
 
         <li class="stage">
-            <span class="stage-num">3</span>
+            <span class="stage-num">{guide.wait ? 3 : 2}</span>
             <div class="stage-main">
                 <svelte:element this={heading} class="stage-title">
                     {drop ? 'Drop it here' : 'Drop it into Buho'}
@@ -352,27 +338,21 @@
 
     .go {
         display: inline-flex;
-        flex-wrap: wrap;
-        align-items: baseline;
-        gap: 0.2rem 0.6rem;
-        padding: 0.5rem 1rem;
+        align-items: center;
+        gap: 0.3rem;
+        padding: 0.35rem 0.7rem 0.35rem 0.85rem;
         border-radius: var(--radius-pill);
         background: hsl(var(--foreground));
         color: hsl(var(--background));
+        font-size: var(--text-small);
         font-weight: 600;
+        line-height: 1.4;
         text-decoration: none;
         transition: opacity 0.15s;
     }
 
     .go:hover {
         opacity: 0.88;
-    }
-
-    .go-host {
-        font-family: var(--font-mono);
-        font-size: var(--text-small);
-        font-weight: 500;
-        opacity: 0.75;
     }
 
     .tabs {
@@ -423,52 +403,21 @@
         color: hsl(var(--muted-foreground));
     }
 
-    /* In the flow of the stage, not in a card: the small-caps title and the
-       label column set them apart from the steps well enough, and a box
-       around them was one more frame on a page that has plenty. */
-    .settings {
-        width: 100%;
+    .steps :global(kbd) {
+        padding: 0.1rem 0.35rem;
+        border: 1px solid hsl(var(--border-strong));
+        border-radius: var(--radius-sm);
+        font-family: inherit;
+        font-size: 0.9em;
+        white-space: nowrap;
     }
 
-    .settings-title,
     .download-tag {
         margin: 0;
         font-size: var(--text-label);
         font-weight: 600;
         text-transform: uppercase;
         letter-spacing: 0.05em;
-        color: hsl(var(--muted-foreground));
-    }
-
-    /* One label column, one value column, the note under the value it
-       qualifies — never under the label, which is not what it is about. */
-    .settings dl {
-        display: grid;
-        grid-template-columns: max-content minmax(0, 1fr);
-        column-gap: 0.9rem;
-        row-gap: 0.3rem;
-        margin: 0.5rem 0 0;
-        align-items: baseline;
-    }
-
-    .settings dl div {
-        display: contents;
-    }
-
-    .settings dt {
-        color: hsl(var(--muted-foreground));
-    }
-
-    .value {
-        margin: 0;
-        font-weight: 600;
-    }
-
-    .note {
-        grid-column: 2;
-        margin: 0;
-        font-size: var(--text-small);
-        line-height: 1.5;
         color: hsl(var(--muted-foreground));
     }
 

@@ -244,7 +244,7 @@
 <Seo title="Garmin step counts, explained — Buho" description={DESCRIPTION} jsonLd={articleLd} />
 
 <GuideArticle contents={STEPS}>
-    <GuideHero kicker="Steps guide" title={TITLE}>
+    <GuideHero kicker="Steps guide" source="garmin" title={TITLE}>
         {#snippet lede()}
             <p>
                 A Garmin watch counts your steps all day. The export has every count it wrote, years

@@ -557,7 +557,7 @@
 {/snippet}
 
 <GuideArticle contents={STEPS}>
-    <GuideHero kicker="Listening guide" picker={sourcePicker} title={about.title}>
+    <GuideHero kicker="Listening guide" {source} picker={sourcePicker} title={about.title}>
         {#snippet lede()}
             <p>
                 {#if source === 'deezer'}

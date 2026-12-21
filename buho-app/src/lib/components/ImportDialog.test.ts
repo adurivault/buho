@@ -80,9 +80,7 @@ describe('ImportDialog', () => {
             'aria-selected',
             'true'
         );
-        expect(
-            screen.getByRole('link', { name: /Messenger secure-storage export/i })
-        ).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Open Messenger' })).toBeInTheDocument();
     });
 
     it('switches to another service without leaving the dialog', async () => {
@@ -90,7 +88,7 @@ describe('ImportDialog', () => {
         await fireEvent.click(screen.getByText(/how do I get one/i));
         await fireEvent.click(screen.getByRole('tab', { name: 'Deezer' }));
 
-        expect(screen.getByRole('link', { name: /Deezer's personal data page/i })).toHaveAttribute(
+        expect(screen.getByRole('link', { name: 'Open Deezer' })).toHaveAttribute(
             'href',
             'https://www.deezer.com/account/personal_data'
         );

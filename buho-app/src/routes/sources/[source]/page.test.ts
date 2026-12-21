@@ -1,11 +1,9 @@
 import { render, screen, within } from '@testing-library/svelte';
 import '@testing-library/jest-dom/vitest';
-import { afterEach, describe, expect, test } from 'vitest';
-import { resolvePage } from '#lib/paths.ts';
+import { describe, expect, test } from 'vitest';
 import SourcePage from './+page.svelte';
 import { entries, load } from './+page.ts';
-import { CATALOG_SOURCES, modulesFilledBy, type CatalogSource } from '#lib/data/sources/catalog.ts';
-import { dataStore } from '#lib/stores/dataStore.svelte.ts';
+import { CATALOG_SOURCES, type CatalogSource } from '#lib/data/sources/catalog.ts';
 
 const spotify = CATALOG_SOURCES.find((source) => source.id === 'spotify')!;
 
@@ -14,10 +12,6 @@ function renderSource(source: CatalogSource) {
 }
 
 describe('source detail page', () => {
-    afterEach(() => {
-        dataStore.reset();
-    });
-
     test('one page is generated per catalog source', () => {
         expect(entries()).toEqual(CATALOG_SOURCES.map((source) => ({ source: source.id })));
     });
@@ -32,15 +26,17 @@ describe('source detail page', () => {
         expect(() => load({ params: { source: 'napster' } })).toThrow();
     });
 
-    test('the export is named, with what arrives and how long it takes', () => {
+    /** Its name, a sentence and the way to its guide: the wait is said where you wait. */
+    test('the top of the page is the export and nothing to decode', () => {
         renderSource(spotify);
 
         expect(screen.getByRole('heading', { level: 1, name: /Spotify/ })).toBeInTheDocument();
-
-        const facts = within(document.querySelector('.facts')!);
-        expect(facts.getByText(spotify.format)).toBeInTheDocument();
-        expect(facts.getByText(spotify.delay)).toBeInTheDocument();
-        expect(facts.getByText(spotify.size)).toBeInTheDocument();
+        expect(screen.getByText(spotify.guide.intro)).toBeInTheDocument();
+        expect(screen.queryByText(spotify.format)).not.toBeInTheDocument();
+        expect(screen.queryByText(spotify.delay)).not.toBeInTheDocument();
+        expect(
+            screen.getByRole('heading', { level: 2, name: /Wait for the email, usually/ })
+        ).toBeInTheDocument();
     });
 
     /** Get it, wait for it, drop it — each a heading under the export's name. */
@@ -50,7 +46,7 @@ describe('source detail page', () => {
         const stages = screen
             .getAllByRole('heading', { level: 2 })
             .map((h) => h.textContent?.trim());
-        expect(stages).toEqual([spotify.guide.get, spotify.guide.wait.title, 'Drop it here']);
+        expect(stages).toEqual([spotify.guide.get, spotify.guide.wait!.title, 'Drop it here']);
         expect(screen.getByText(spotify.guide.intro)).toBeInTheDocument();
     });
 
@@ -77,34 +73,25 @@ describe('source detail page', () => {
         expect(screen.queryByText('Streaming_History_Video_2020.json')).not.toBeInTheDocument();
     });
 
-    /**
-     * What a module is for is the module's own page to say. This one links to
-     * it — one link per module the export fills — and stops there.
-     */
-    test('the modules it fills are linked, and not re-explained', () => {
-        const garmin = CATALOG_SOURCES.find((source) => source.id === 'garmin')!;
-        renderSource(garmin);
-
-        // The one export feeding three modules — all have to be reachable.
-        for (const module of modulesFilledBy(garmin)) {
-            const links = screen.getAllByRole('link', { name: new RegExp(`^${module.label}`) });
-            expect(links.length).toBe(1);
-            expect(links[0]).toHaveAttribute('href', resolvePage(module.href));
-            expect(screen.queryByText(module.table)).not.toBeInTheDocument();
-        }
+    test('what the export holds is one link away, in its guide', () => {
+        renderSource(spotify);
+        expect(screen.getByRole('link', { name: /What's in the export/ })).toHaveAttribute(
+            'href',
+            '/listening/guide/spotify'
+        );
     });
 
-    /**
-     * "Fills Positions" was a heading in a vocabulary nobody had been taught.
-     * The same fact has to read as a sentence, with the modules listed the way
-     * a sentence lists things.
-     */
-    test('where the data ends up reads as a sentence', () => {
-        const garmin = CATALOG_SOURCES.find((source) => source.id === 'garmin')!;
-        renderSource(garmin);
+    test('an export with a guide per dataset links to each', () => {
+        renderSource(CATALOG_SOURCES.find((source) => source.id === 'garmin')!);
+        const links = within(document.querySelector<HTMLElement>('.guides')!)
+            .getAllByRole('link')
+            .map((link) => link.getAttribute('href'));
+        expect(links).toEqual(['/positions/guide/garmin', '/steps/guide', '/health/guide']);
+    });
 
-        const text = document.querySelector('.destination')!.textContent!.replace(/\s+/g, ' ');
-        expect(text).toContain('Its data goes into Positions, Steps and Health.');
+    test('an export no guide describes offers none', () => {
+        renderSource(CATALOG_SOURCES.find((source) => source.id === 'apple-health')!);
+        expect(document.querySelector('.guides')).toBeNull();
     });
 
     test('the export link opens in a new tab, safely', () => {
@@ -143,16 +130,5 @@ describe('source detail page', () => {
         expect(others).toHaveLength(CATALOG_SOURCES.length - 1);
         expect(others).not.toContain('/sources/spotify');
         expect(others).toContain('/sources/deezer');
-    });
-
-    test('nothing imported: the page says nothing about holding data', () => {
-        renderSource(spotify);
-        expect(screen.queryByText(/Already loaded/)).not.toBeInTheDocument();
-    });
-
-    test('it says so when the module this export feeds already holds data', () => {
-        dataStore.loadUserData('listening');
-        renderSource(spotify);
-        expect(screen.getByText(/Already loaded/)).toBeInTheDocument();
     });
 });

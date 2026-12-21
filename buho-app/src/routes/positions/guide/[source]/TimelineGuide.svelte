@@ -380,7 +380,12 @@
 {/snippet}
 
 <GuideArticle contents={STEPS}>
-    <GuideHero kicker="Positions guide" picker={sourcePicker} title={TITLE}>
+    <GuideHero
+        kicker="Positions guide"
+        source="google-timeline"
+        picker={sourcePicker}
+        title={TITLE}
+    >
         {#snippet lede()}
             <p>
                 Your Google Timeline lists where your phone was, point after point, day after day:

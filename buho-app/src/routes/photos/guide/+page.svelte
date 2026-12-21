@@ -241,7 +241,7 @@
 <Seo title="{TITLE} — Buho" description={DESCRIPTION} jsonLd={articleLd} />
 
 <GuideArticle contents={STEPS}>
-    <GuideHero kicker="Photos guide" title={TITLE}>
+    <GuideHero kicker="Photos guide" source="apple-photos" title={TITLE}>
         {#snippet lede()}
             <p>
                 The Photos app keeps a database inside your library. For each picture it has when

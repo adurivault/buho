@@ -38,14 +38,6 @@
      Spotify and Deezer and red for Instagram — the colour of a dataset the
      visitor has not met yet, mistakable for the service's own. -->
 <div class="wrap">
-    <p class="meta">
-        <span>{source.format}</span>
-        <span aria-hidden="true">·</span>
-        <span>{source.size}</span>
-        <span aria-hidden="true">·</span>
-        <span>{source.delay}</span>
-    </p>
-
     <SourceHowTo {source} />
 
     {#if deviceStore.showcase}
@@ -78,15 +70,6 @@
 <style>
     .wrap {
         max-width: 44rem;
-    }
-
-    .meta {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.4rem;
-        margin: 0 0 1.25rem;
-        font-size: var(--text-small);
-        color: hsl(var(--muted-foreground));
     }
 
     .handoff {
