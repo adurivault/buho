@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { onMount, onDestroy } from 'svelte';
+    import { onMount, onDestroy, untrack } from 'svelte';
     import type { Map as MaplibreMap, IControl } from 'maplibre-gl';
     import type { MapboxOverlay } from '@deck.gl/mapbox';
     import { loadMaplibre } from '#lib/visualizations/maplibre.ts';
@@ -46,8 +46,9 @@
         // Points outside them are dimmed, so the map reflects the time/hour brush.
         timeWindow?: [number, number] | null;
         hourWindow?: [number, number] | null;
-        // Emits the committed viewport box on pan/zoom end (map → constellation).
-        onViewportChange?: (bounds: MapBounds) => void;
+        // Emits the committed viewport box on pan/zoom end (map → constellation),
+        // and whether somebody moved to it or the map only fitted the data.
+        onViewportChange?: (bounds: MapBounds, moved: boolean) => void;
         formatTooltip?: (metadata: Record<string, unknown>) => TooltipInfo;
         // Coloring by dimension, aligned with the constellation: `colorField` is a
         // raw field carried by each point (e.g. "fSegmentType"), `colorCategories`
@@ -361,18 +362,34 @@
         });
     }
 
+    /** Whether the view is still the one `fit` chose, not one somebody moved to. */
+    let fitted = false;
+    /** Up while this component moves the camera: any other move is somebody's. */
+    let placing = false;
+
+    function place(move: () => void) {
+        placing = true;
+        move();
+        placing = false;
+    }
+
     function fit() {
         const b = computeBounds(data);
-        if (b && map) map.fitBounds(b, { padding: 24, animate: false });
+        if (!b || !map) return;
+        fitted = true;
+        place(() => map?.fitBounds(b, { padding: 24, animate: false }));
     }
 
     function emitViewport() {
         if (!map || !onViewportChange) return;
         const b = map.getBounds();
-        onViewportChange([
-            [b.getWest(), b.getSouth()],
-            [b.getEast(), b.getNorth()],
-        ]);
+        onViewportChange(
+            [
+                [b.getWest(), b.getSouth()],
+                [b.getEast(), b.getNorth()],
+            ],
+            !fitted
+        );
     }
 
     onMount(() => {
@@ -397,6 +414,9 @@
             map = new maplibre.Map({
                 container,
                 style: basemapStyle(),
+                // The slot's size comes in as props (cf. the resize effect below);
+                // a resize of the map's own would pass for somebody moving it.
+                trackResize: false,
             });
             overlay = new deckMapbox.MapboxOverlay({
                 interleaved: false,
@@ -405,6 +425,9 @@
             // deck's overlay implements maplibre's control interface.
             map.addControl(overlay as unknown as IControl);
             map.on('load', fit);
+            map.on('movestart', () => {
+                if (!placing) fitted = false;
+            });
             // Committed viewport only (on gesture end) → discrete geo filter.
             map.on('moveend', () => {
                 emitViewport();
@@ -454,11 +477,16 @@
         if (ready) scheduleRefresh();
     });
 
-    // Slot resize → let maplibre re-read the container size.
+    // Slot resize → let maplibre re-read the container size. A view nobody has
+    // moved is fitted again: the viewport is a filter, and a narrower slot would
+    // otherwise crop points out of every total on the page.
     $effect(() => {
         void width;
         void height;
-        map?.resize();
+        untrack(() => {
+            place(() => map?.resize());
+            if (fitted) fit();
+        });
     });
 
     // Follow the app's light/dark theme: reload the base style, keeping the

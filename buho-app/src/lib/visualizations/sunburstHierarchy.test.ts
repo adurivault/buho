@@ -5,6 +5,7 @@ import {
     bucketByDegree,
     bucketByShare,
     groupHostsBySite,
+    groupQueriesByWord,
     nodeTotal,
     type PathRow,
     type SunburstNode,
@@ -305,6 +306,41 @@ describe('buildPathHierarchy', () => {
         expect(service.children![0].label).toBeUndefined();
     });
 
+    it('marks the "—" leaf as a bucket: it stands for no value to filter on', () => {
+        const base = [lvl('France', 'country'), lvl('Bretagne', 'region')];
+        const root = buildPathHierarchy(
+            [
+                { levels: [...base, lvl('Morbihan', 'department')], value: 10 },
+                { levels: base, value: 4 },
+            ],
+            'All'
+        );
+        const region = root.children![0].children![0];
+        expect(region.children!.map((c) => [c.name, c.isOther ?? false])).toEqual([
+            ['Morbihan', false],
+            ['—', true],
+        ]);
+    });
+
+    it('keeps apart two levels that hold the same name at the same depth', () => {
+        const watched = lvl('watched', 'action');
+        const rows: PathRow[] = [
+            { levels: [watched, lvl('Lighthouses', 'label')], value: 2 },
+            {
+                levels: [watched, lvl('Lighthouses', 'secondary'), lvl('Episode 1', 'label')],
+                value: 3,
+            },
+        ];
+        // Whichever comes first: a merged node would take its key from there.
+        for (const ordered of [rows, rows.toReversed()]) {
+            const [action] = buildPathHierarchy(ordered, 'All').children!;
+            const byKey = new Map(action.children!.map((c) => [c.filterKey, c]));
+            expect(action.children).toHaveLength(2);
+            expect(byKey.get('label')).toMatchObject({ name: 'Lighthouses', value: 2 });
+            expect(byKey.get('secondary')!.children!.map((c) => c.name)).toEqual(['Episode 1']);
+        }
+    });
+
     it('skips rows with no levels', () => {
         const root = buildPathHierarchy(
             [
@@ -527,5 +563,44 @@ describe('groupHostsBySite', () => {
         ];
         groupHostsBySite(rows, 'site', 'domain');
         expect(shape(rows)).toEqual([['some query']]);
+    });
+});
+
+describe('groupQueriesByWord', () => {
+    const row = (word: string, query: string, service = 'search'): PathRow => ({
+        levels: [
+            { name: service, key: 'service' },
+            { name: word, key: 'first_word' },
+            { name: query, key: 'label' },
+        ],
+        value: 1,
+    });
+    const shape = (rows: PathRow[]) => rows.map((r) => r.levels.slice(1).map((l) => l.name));
+
+    it('puts a one-word query in the group its word opens', () => {
+        const rows = [row('google', 'google'), row('google', 'google maps')];
+        groupQueriesByWord(rows, 'first_word', 'label');
+        expect(shape(rows)).toEqual([
+            ['google', 'google'],
+            ['google', 'google maps'],
+        ]);
+    });
+
+    it('drops the word of a query no longer one shares', () => {
+        const rows = [row('duckdb', 'duckdb'), row('duckdb', 'DuckDB'), row('python', 'python 3')];
+        groupQueriesByWord(rows, 'first_word', 'label');
+        expect(shape(rows)).toEqual([['duckdb'], ['DuckDB'], ['python', 'python 3']]);
+    });
+
+    it('looks for the longer query under the same parent only', () => {
+        const rows = [row('google', 'google'), row('google', 'google maps', 'video-search')];
+        groupQueriesByWord(rows, 'first_word', 'label');
+        expect(shape(rows)).toEqual([['google'], ['google', 'google maps']]);
+    });
+
+    it('leaves rows without a word alone', () => {
+        const rows: PathRow[] = [{ levels: [{ name: 'Some page', key: 'label' }], value: 1 }];
+        groupQueriesByWord(rows, 'first_word', 'label');
+        expect(rows[0].levels).toEqual([{ name: 'Some page', key: 'label' }]);
     });
 });

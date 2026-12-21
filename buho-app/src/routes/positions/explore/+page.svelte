@@ -3,6 +3,7 @@
     import ExplorerIndicators, {
         type Indicator,
     } from '#lib/components/visualizations/ExplorerIndicators.svelte';
+    import ExplorerPanels from '#lib/components/visualizations/ExplorerPanels.svelte';
     import ClearFiltersButton from '#lib/components/visualizations/ClearFiltersButton.svelte';
     import { peakColor } from '#lib/visualizations/themeColors.ts';
     import { onDestroy, untrack } from 'svelte';
@@ -24,6 +25,7 @@
     import type { ConnectablePoint } from '#lib/data/queries/behaviorQueries.ts';
     import {
         buildPathHierarchy,
+        levelsKey,
         type PathLevel,
         type SunburstNode,
     } from '#lib/visualizations/sunburstHierarchy.ts';
@@ -423,7 +425,7 @@
                 const name = p[lvl.field] as string;
                 if (name && name !== 'Unknown') levels.push({ name, key: lvl.key });
             }
-            const mapKey = levels.map((l) => l.name).join('\u0000');
+            const mapKey = levelsKey(levels);
             let e = agg.get(mapKey);
             if (!e) {
                 e = { levels, value: 0 };
@@ -564,20 +566,14 @@
     $effect(() => {
         if (spatialView !== 'map') {
             viewGeoBounds = null;
-            mapFitted = false;
         }
     });
 
-    // The map fits to the data on load, which emits a viewport before anyone has
-    // touched it — only the moves after that one are a real geographic filter.
-    let mapFitted = false;
-
-    function onMapViewport(bounds: MapBounds) {
+    // The map fits to the data on load and when its panel is resized, which emits
+    // a viewport nobody chose — only the others are a real geographic filter.
+    function onMapViewport(bounds: MapBounds, moved: boolean) {
         viewGeoBounds = bounds;
-        if (!mapFitted) {
-            mapFitted = true;
-            return;
-        }
+        if (!moved) return;
         trackThrottled('filter-set', 'map_viewport', {
             dimension: 'map_viewport',
             origin: 'map',
@@ -664,134 +660,143 @@
             </div>
         </div>
 
-        <section class="explorer-grid" aria-label="Google Maps explorer layout">
-            <article class="chart-placeholder constellation">
-                <div
-                    class="constellation-host"
-                    bind:clientWidth={containerWidth}
-                    bind:clientHeight={containerHeight}
-                >
-                    {#if initialLoad}
-                        <div
-                            class="loading-wrapper relative w-full h-full flex items-center justify-center"
-                        >
-                            <LoadingOverlay message="Rendering universe..." />
-                        </div>
-                    {:else if containerWidth > 0 && containerHeight > 0}
-                        <ConstellationChart
-                            data={basePoints}
-                            {matchVersion}
-                            width={containerWidth}
-                            height={containerHeight}
-                            {timeDomain}
-                            colorField={colorByDim?.field ?? null}
-                            {colorCategories}
-                            matchedColor={MATCHED_COLOR}
-                            {barValue}
-                            formatTooltip={constellationTooltip}
-                            bind:viewTimeDomain
-                            bind:viewHourDomain
-                        />
-                    {/if}
-                </div>
-            </article>
-
-            <aside class="chart-placeholder sunburst" aria-label="Spatial view">
-                <div class="spatial-header">
-                    <div class="measure-toggle" role="group" aria-label="Spatial view">
-                        <button
-                            type="button"
-                            class="measure-btn"
-                            class:active={spatialView === 'treemap'}
-                            aria-pressed={spatialView === 'treemap'}
-                            title={geoReady
-                                ? undefined
-                                : geoFailed
-                                  ? 'Location details unavailable'
-                                  : 'Still locating your points…'}
-                            onclick={() => {
-                                trackControl('maps-explorer', 'spatial-view', 'treemap');
-                                spatialView = 'treemap';
-                            }}
-                        >
-                            Treemap
-                        </button>
-                        <button
-                            type="button"
-                            class="measure-btn"
-                            class:active={spatialView === 'map'}
-                            aria-pressed={spatialView === 'map'}
-                            onclick={() => {
-                                trackControl('maps-explorer', 'spatial-view', 'map');
-                                spatialView = 'map';
-                            }}
-                        >
-                            Map
-                        </button>
-                    </div>
-                </div>
-                <div
-                    class="sunburst-host"
-                    bind:clientWidth={sunburstWidth}
-                    bind:clientHeight={sunburstHeight}
-                >
-                    {#if initialLoad}
-                        <div
-                            class="loading-wrapper relative w-full h-full flex items-center justify-center"
-                        >
-                            <LoadingOverlay message="Locating places..." />
-                        </div>
-                    {:else if sunburstWidth > 0 && sunburstHeight > 0}
-                        {#if spatialView === 'map'}
-                            <LocationMap
+        <ExplorerPanels
+            module="positions"
+            label="Google Maps explorer layout"
+            rightName={spatialView}
+            rightWidth="calc((100% - 1rem) * 0.4)"
+        >
+            {#snippet left()}
+                <article class="chart-placeholder constellation">
+                    <div
+                        class="constellation-host"
+                        bind:clientWidth={containerWidth}
+                        bind:clientHeight={containerHeight}
+                    >
+                        {#if initialLoad}
+                            <div
+                                class="loading-wrapper relative w-full h-full flex items-center justify-center"
+                            >
+                                <LoadingOverlay message="Rendering universe..." />
+                            </div>
+                        {:else if containerWidth > 0 && containerHeight > 0}
+                            <ConstellationChart
                                 data={basePoints}
                                 {matchVersion}
-                                width={sunburstWidth}
-                                height={sunburstHeight}
-                                timeWindow={viewTimeDomain}
-                                hourWindow={viewHourDomain}
-                                onViewportChange={onMapViewport}
-                                formatTooltip={constellationTooltip}
+                                width={containerWidth}
+                                height={containerHeight}
+                                {timeDomain}
                                 colorField={colorByDim?.field ?? null}
                                 {colorCategories}
-                            />
-                        {:else if !geoReady}
-                            <div class="geo-pending" role="status">
-                                {#if geoFailed}
-                                    <p>Location details unavailable.</p>
-                                    <p class="geo-pending-hint">
-                                        The map and the timeline above still work.
-                                    </p>
-                                {:else}
-                                    <p>Locating your points…</p>
-                                    <p class="geo-pending-hint">
-                                        {dataStore.geo?.message ?? 'Preparing map data…'}
-                                    </p>
-                                    <div class="geo-pending-track">
-                                        <div
-                                            class="geo-pending-fill"
-                                            style:width={`${Math.round((dataStore.geo?.progress ?? 0) * 100)}%`}
-                                        ></div>
-                                    </div>
-                                {/if}
-                            </div>
-                        {:else}
-                            <TreemapExplorer
-                                data={sunburstTree}
-                                width={sunburstWidth}
-                                height={sunburstHeight}
-                                filters={positionsExplorerFilters}
-                                keyByDepth={GEO_KEY_BY_DEPTH}
-                                rootLabel="All locations"
-                                formatValue={formatMeasure}
-                                otherLabels={GEO_OTHER_LABELS}
-                                testId="location-treemap-explorer"
+                                matchedColor={MATCHED_COLOR}
+                                {barValue}
+                                formatTooltip={constellationTooltip}
+                                bind:viewTimeDomain
+                                bind:viewHourDomain
                             />
                         {/if}
-                    {/if}
-                </div>
-            </aside>
-        </section>
+                    </div>
+                </article>
+            {/snippet}
+
+            {#snippet right()}
+                <aside class="chart-placeholder sunburst" aria-label="Spatial view">
+                    <div class="spatial-header">
+                        <div class="measure-toggle" role="group" aria-label="Spatial view">
+                            <button
+                                type="button"
+                                class="measure-btn"
+                                class:active={spatialView === 'treemap'}
+                                aria-pressed={spatialView === 'treemap'}
+                                title={geoReady
+                                    ? undefined
+                                    : geoFailed
+                                      ? 'Location details unavailable'
+                                      : 'Still locating your points…'}
+                                onclick={() => {
+                                    trackControl('maps-explorer', 'spatial-view', 'treemap');
+                                    spatialView = 'treemap';
+                                }}
+                            >
+                                Treemap
+                            </button>
+                            <button
+                                type="button"
+                                class="measure-btn"
+                                class:active={spatialView === 'map'}
+                                aria-pressed={spatialView === 'map'}
+                                onclick={() => {
+                                    trackControl('maps-explorer', 'spatial-view', 'map');
+                                    spatialView = 'map';
+                                }}
+                            >
+                                Map
+                            </button>
+                        </div>
+                    </div>
+                    <div
+                        class="sunburst-host"
+                        bind:clientWidth={sunburstWidth}
+                        bind:clientHeight={sunburstHeight}
+                    >
+                        {#if initialLoad}
+                            <div
+                                class="loading-wrapper relative w-full h-full flex items-center justify-center"
+                            >
+                                <LoadingOverlay message="Locating places..." />
+                            </div>
+                        {:else if sunburstWidth > 0 && sunburstHeight > 0}
+                            {#if spatialView === 'map'}
+                                <LocationMap
+                                    data={basePoints}
+                                    {matchVersion}
+                                    width={sunburstWidth}
+                                    height={sunburstHeight}
+                                    timeWindow={viewTimeDomain}
+                                    hourWindow={viewHourDomain}
+                                    onViewportChange={onMapViewport}
+                                    formatTooltip={constellationTooltip}
+                                    colorField={colorByDim?.field ?? null}
+                                    {colorCategories}
+                                />
+                            {:else if !geoReady}
+                                <div class="geo-pending" role="status">
+                                    {#if geoFailed}
+                                        <p>Location details unavailable.</p>
+                                        <p class="geo-pending-hint">
+                                            The map and the timeline above still work.
+                                        </p>
+                                    {:else}
+                                        <p>Locating your points…</p>
+                                        <p class="geo-pending-hint">
+                                            {dataStore.geo?.message ?? 'Preparing map data…'}
+                                        </p>
+                                        <div class="geo-pending-track">
+                                            <div
+                                                class="geo-pending-fill"
+                                                style:width={`${Math.round((dataStore.geo?.progress ?? 0) * 100)}%`}
+                                            ></div>
+                                        </div>
+                                    {/if}
+                                </div>
+                            {:else}
+                                <TreemapExplorer
+                                    data={sunburstTree}
+                                    width={sunburstWidth}
+                                    height={sunburstHeight}
+                                    filters={positionsExplorerFilters}
+                                    keyByDepth={GEO_KEY_BY_DEPTH}
+                                    rootLabel="All locations"
+                                    formatValue={formatMeasure}
+                                    otherLabels={GEO_OTHER_LABELS}
+                                    testId="location-treemap-explorer"
+                                />
+                            {/if}
+                        {/if}
+                    </div>
+                </aside>
+            {/snippet}
+        </ExplorerPanels>
 
         {#if !initialLoad}
             <section class="dimensions-row" aria-label="Dimension breakdowns">
@@ -909,16 +914,6 @@
         font-weight: 600;
     }
 
-    .explorer-grid {
-        flex: 1;
-        min-height: 0;
-        display: grid;
-        gap: 1rem;
-        grid-template-columns: 1.5fr 1fr;
-        grid-template-rows: minmax(0, 1fr);
-        grid-template-areas: 'constellation sunburst';
-    }
-
     .chart-placeholder {
         min-height: 0;
         border: 1px solid var(--border, hsl(var(--border)));
@@ -931,7 +926,6 @@
     }
 
     .constellation {
-        grid-area: constellation;
         min-width: 0;
     }
 
@@ -942,7 +936,6 @@
     }
 
     .sunburst {
-        grid-area: sunburst;
         min-width: 0;
         position: relative;
     }
@@ -995,19 +988,11 @@
         transition: width 0.4s ease;
     }
 
-    /* Below a certain width, stack constellation + sunburst (cf. Spotify). */
+    /* Stacked (cf. ExplorerPanels), the page scrolls. */
     @media (max-width: 1023px) {
         .explorer-page {
             height: auto;
             min-height: 100%;
-        }
-
-        .explorer-grid {
-            grid-template-columns: 1fr;
-            grid-template-rows: auto auto;
-            grid-template-areas:
-                'constellation'
-                'sunburst';
         }
 
         .constellation-host {

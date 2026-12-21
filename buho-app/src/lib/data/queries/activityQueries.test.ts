@@ -7,12 +7,19 @@ describe('queryFirstWord', () => {
     });
 
     /**
-     * On a one-word query the first word IS the query, so emitting it would put
-     * the same text on two consecutive rings. Empty means the level is skipped.
+     * "google" belongs with "google maps": without its word, a filter on the
+     * group would leave out the very query it is named after. Whether the level
+     * shows is the tree's call (cf. groupQueriesByWord).
      */
-    it('says nothing for a one-word query', () => {
-        expect(queryFirstWord('searched', 'duckdb')).toBe('');
+    it('gives a one-word query its own word', () => {
+        expect(queryFirstWord('searched', 'duckdb')).toBe('duckdb');
+        expect(queryFirstWord('searched', 'Google')).toBe('google');
+    });
+
+    it('says nothing when there is no word', () => {
+        expect(queryFirstWord('searched', '')).toBe('');
         expect(queryFirstWord('searched', '   ')).toBe('');
+        expect(queryFirstWord('searched', '???')).toBe('');
     });
 
     it('only applies to searches', () => {

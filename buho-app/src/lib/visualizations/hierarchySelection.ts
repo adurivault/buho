@@ -10,17 +10,22 @@ import type { FilterScalar, FilterState } from '#lib/types/filters.ts';
 export interface SelectableDatum {
     /** The node's identity and its filter value. */
     name: string;
+    /** Its dimension, where levels can be skipped and depth doesn't tell. */
+    filterKey?: string;
     isOther?: boolean;
 }
 
 /** The cross-filter dimension a node belongs to, or undefined for none. */
 export type KeyOf<T> = (node: HierarchyNode<T>) => string | undefined;
 
-/** A stable identity for a node: its path of names from the root. */
+/**
+ * A stable identity for a node: its path of names from the root, each with its
+ * dimension where it carries one — siblings on two dimensions can share a name.
+ */
 export function pathKey<T extends SelectableDatum>(node: HierarchyNode<T>): string {
     return node
         .ancestors()
-        .map((a) => a.data.name)
+        .map(({ data }) => (data.filterKey ? `${data.filterKey}\u0002${data.name}` : data.name))
         .reverse()
         .join('\u0001');
 }
@@ -47,8 +52,10 @@ export function hasSelection(state: FilterState, keys: readonly string[]): boole
 
 /**
  * Whether a node is inside the selection: for every active filter, the node's
- * ancestor on that dimension holds one of its values. A filter on a level
- * deeper than the node leaves it lit — it is an ancestor of the selection.
+ * ancestor on that dimension holds one of its values. A node with nothing on
+ * the dimension — the filter is on a deeper level, or on one this branch skips —
+ * stays lit if it leads to the selection. A value found nowhere in the tree,
+ * folded into an "Other" or compacted away, says nothing about such a node.
  */
 export function nodeMatches<T>(
     node: HierarchyNode<T>,
@@ -60,8 +67,14 @@ export function nodeMatches<T>(
     for (const key of keys) {
         const values = filterValues(state, key);
         if (!values) continue;
+        const holds = (n: HierarchyNode<T>) =>
+            keyOf(n) === key && values.has((n.data as SelectableDatum).name);
         const ancestor = ancestors.find((a) => keyOf(a) === key);
-        if (ancestor && !values.has((ancestor.data as SelectableDatum).name)) return false;
+        if (ancestor) {
+            if (!holds(ancestor)) return false;
+        } else if (!node.find(holds) && ancestors[ancestors.length - 1].find(holds)) {
+            return false;
+        }
     }
     return true;
 }

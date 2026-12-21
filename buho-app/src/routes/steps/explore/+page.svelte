@@ -3,6 +3,7 @@
     import ExplorerIndicators, {
         type Indicator,
     } from '#lib/components/visualizations/ExplorerIndicators.svelte';
+    import ExplorerPanels from '#lib/components/visualizations/ExplorerPanels.svelte';
     import ClearFiltersButton from '#lib/components/visualizations/ClearFiltersButton.svelte';
     import { peakColor } from '#lib/visualizations/themeColors.ts';
     import { onDestroy, untrack } from 'svelte';
@@ -555,53 +556,65 @@
             </div>
         </div>
 
-        <section class="explorer-grid" aria-label="Garmin steps explorer layout">
-            <article class="chart-placeholder constellation" aria-label="Constellation chart area">
-                <div
-                    class="constellation-host"
-                    bind:clientWidth={containerWidth}
-                    bind:clientHeight={containerHeight}
+        <ExplorerPanels
+            module="steps"
+            label="Garmin steps explorer layout"
+            rightName="cadence"
+            rightWidth="calc((100% - 1rem) * 0.3125)"
+        >
+            {#snippet left()}
+                <article
+                    class="chart-placeholder constellation"
+                    aria-label="Constellation chart area"
                 >
-                    {#if initialLoad}
-                        <div
-                            class="loading-wrapper relative w-full h-full flex items-center justify-center"
-                        >
-                            <LoadingOverlay message="Rendering your steps..." />
-                        </div>
-                    {:else if containerWidth > 0 && containerHeight > 0}
-                        <ConstellationChart
-                            data={basePoints}
-                            {matchVersion}
-                            width={containerWidth}
-                            height={containerHeight}
-                            {timeDomain}
-                            colorField={colorByDim?.field ?? null}
-                            {colorCategories}
-                            matchedColor={MATCHED_COLOR}
-                            {barValue}
-                            formatTooltip={constellationTooltip}
-                            bind:viewTimeDomain
-                            bind:viewHourDomain
+                    <div
+                        class="constellation-host"
+                        bind:clientWidth={containerWidth}
+                        bind:clientHeight={containerHeight}
+                    >
+                        {#if initialLoad}
+                            <div
+                                class="loading-wrapper relative w-full h-full flex items-center justify-center"
+                            >
+                                <LoadingOverlay message="Rendering your steps..." />
+                            </div>
+                        {:else if containerWidth > 0 && containerHeight > 0}
+                            <ConstellationChart
+                                data={basePoints}
+                                {matchVersion}
+                                width={containerWidth}
+                                height={containerHeight}
+                                {timeDomain}
+                                colorField={colorByDim?.field ?? null}
+                                {colorCategories}
+                                matchedColor={MATCHED_COLOR}
+                                {barValue}
+                                formatTooltip={constellationTooltip}
+                                bind:viewTimeDomain
+                                bind:viewHourDomain
+                            />
+                        {/if}
+                    </div>
+                </article>
+            {/snippet}
+
+            {#snippet right()}
+                <aside class="chart-placeholder ranking" aria-label="Cadence distribution">
+                    {#if dbReady && !initialLoad}
+                        <CadenceDistribution
+                            series={cadenceSeries}
+                            colors={CADENCE_SERIES_COLORS}
+                            range={cadenceRange}
+                            onSelect={selectCadenceRange}
+                            formatValue={formatMeasure}
+                            colorByActive={colorBy === CADENCE_DIM.key}
+                            onToggleColorBy={() => toggleColorBy(CADENCE_DIM.key)}
+                            testId="garmin-cadence-distribution"
                         />
                     {/if}
-                </div>
-            </article>
-
-            <aside class="chart-placeholder ranking" aria-label="Cadence distribution">
-                {#if dbReady && !initialLoad}
-                    <CadenceDistribution
-                        series={cadenceSeries}
-                        colors={CADENCE_SERIES_COLORS}
-                        range={cadenceRange}
-                        onSelect={selectCadenceRange}
-                        formatValue={formatMeasure}
-                        colorByActive={colorBy === CADENCE_DIM.key}
-                        onToggleColorBy={() => toggleColorBy(CADENCE_DIM.key)}
-                        testId="garmin-cadence-distribution"
-                    />
-                {/if}
-            </aside>
-        </section>
+                </aside>
+            {/snippet}
+        </ExplorerPanels>
 
         {#if !initialLoad && dbReady}
             <section class="dimensions-row" aria-label="Dimension breakdowns">
@@ -668,16 +681,6 @@
         background: var(--bg-secondary, hsl(var(--card)));
     }
 
-    .explorer-grid {
-        flex: 1;
-        min-height: 0;
-        display: grid;
-        gap: 1rem;
-        grid-template-columns: 2.2fr 1fr;
-        grid-template-rows: minmax(0, 1fr);
-        grid-template-areas: 'constellation ranking';
-    }
-
     .chart-placeholder {
         min-height: 0;
         border: 1px solid var(--border, hsl(var(--border)));
@@ -690,7 +693,6 @@
     }
 
     .constellation {
-        grid-area: constellation;
         min-width: 0;
     }
 
@@ -701,25 +703,15 @@
     }
 
     .ranking {
-        grid-area: ranking;
         min-width: 0;
         overflow: hidden;
     }
 
-    /* Below a certain width, stack constellation + ranking and let the page
-       scroll: impossible to keep everything legible in a single screen. */
+    /* Stacked (cf. ExplorerPanels), the page scrolls. */
     @media (max-width: 1023px) {
         .explorer-page {
             height: auto;
             min-height: 100%;
-        }
-
-        .explorer-grid {
-            grid-template-columns: 1fr;
-            grid-template-rows: auto auto;
-            grid-template-areas:
-                'constellation'
-                'ranking';
         }
 
         .constellation-host {

@@ -3,6 +3,7 @@
     import ExplorerIndicators, {
         type Indicator,
     } from '#lib/components/visualizations/ExplorerIndicators.svelte';
+    import ExplorerPanels from '#lib/components/visualizations/ExplorerPanels.svelte';
     import ClearFiltersButton from '#lib/components/visualizations/ClearFiltersButton.svelte';
     import { peakColor } from '#lib/visualizations/themeColors.ts';
     import { onDestroy, untrack } from 'svelte';
@@ -762,107 +763,121 @@
             </div>
         </div>
 
-        <section class="explorer-grid" aria-label="Messages explorer layout">
-            <article class="chart-placeholder constellation" aria-label="Constellation chart area">
-                <div
-                    class="constellation-host"
-                    bind:clientWidth={containerWidth}
-                    bind:clientHeight={containerHeight}
+        <ExplorerPanels
+            module="messages"
+            label="Messages explorer layout"
+            rightName="conversations"
+            rightWidth="calc((100% - 1rem) * 0.3125)"
+        >
+            {#snippet left()}
+                <article
+                    class="chart-placeholder constellation"
+                    aria-label="Constellation chart area"
                 >
-                    {#if initialLoad}
-                        <div
-                            class="loading-wrapper relative w-full h-full flex items-center justify-center"
-                        >
-                            <LoadingOverlay message="Rendering conversations..." />
+                    <div
+                        class="constellation-host"
+                        bind:clientWidth={containerWidth}
+                        bind:clientHeight={containerHeight}
+                    >
+                        {#if initialLoad}
+                            <div
+                                class="loading-wrapper relative w-full h-full flex items-center justify-center"
+                            >
+                                <LoadingOverlay message="Rendering conversations..." />
+                            </div>
+                        {:else if containerWidth > 0 && containerHeight > 0}
+                            <ConstellationChart
+                                data={basePoints}
+                                {matchVersion}
+                                width={containerWidth}
+                                height={containerHeight}
+                                {timeDomain}
+                                {colorField}
+                                {colorCategories}
+                                matchedColor={MATCHED_COLOR}
+                                {barValue}
+                                formatTooltip={constellationTooltip}
+                                bind:viewTimeDomain
+                                bind:viewHourDomain
+                            >
+                                {#snippet legend()}
+                                    <SearchLegend
+                                        entries={searchLegend}
+                                        countLabel="messages"
+                                        colorByActive={colorByTerm}
+                                        onToggleColorBy={() => toggleColorBy(TERM_COLOR_KEY)}
+                                        onRemove={(label) =>
+                                            setSearch(withoutTerm(searchRaw, label))}
+                                        vizId="messages-explorer"
+                                    />
+                                {/snippet}
+                            </ConstellationChart>
+                        {/if}
+                    </div>
+                </article>
+            {/snippet}
+
+            {#snippet right()}
+                <div class="right-column">
+                    <aside class="chart-placeholder ranking" aria-label="Contact ranking">
+                        {#if dbReady && !initialLoad}
+                            <ContactRankingPanel
+                                rows={contactRows}
+                                {measureLabel}
+                                selected={selectedContact}
+                                onSelect={(v) =>
+                                    v === null
+                                        ? messagesExplorerFilters.removeFilter('contact', 'bar')
+                                        : messagesExplorerFilters.setFilter('contact', v, 'bar')}
+                            />
+                        {/if}
+                    </aside>
+
+                    {#if selectedContact && dbReady && !initialLoad}
+                        <aside class="chart-placeholder reader" aria-label="Conversation reader">
+                            <ConversationReader
+                                contact={selectedContact}
+                                messages={readerData.messages}
+                                total={readerData.total}
+                                later={readerData.later}
+                                isGroup={readerData.isGroup}
+                                onLoadEarlier={() => (readerBefore += READER_PAGE)}
+                                onLoadLater={() => (readerAfter += READER_PAGE)}
+                                onClose={() =>
+                                    messagesExplorerFilters.removeFilter('contact', 'bar')}
+                                terms={searchTerms}
+                                colors={termColors}
+                                hits={readerData.hits}
+                                focusId={readerData.focus}
+                                onFocus={focusMessage}
+                            />
+                        </aside>
+                    {:else if searching && dbReady && !initialLoad}
+                        <aside class="chart-placeholder reader" aria-label="Search results">
+                            <MessageSearchResults
+                                hits={searchResults.hits}
+                                total={searchResults.total}
+                                terms={searchTerms}
+                                colors={termColors}
+                                onOpen={openHit}
+                                onShowMore={() => (resultsLimit += RESULTS_PAGE)}
+                            />
+                        </aside>
+                    {/if}
+
+                    {#if dbReady && !initialLoad}
+                        <div class="emoji-strip">
+                            <EmojiTally
+                                emojis={emojiTally}
+                                hint="Emojis typed in the current selection — reactions not counted. Click one to search for it."
+                                onSelect={toggleEmoji}
+                                termColor={emojiTermColor}
+                            />
                         </div>
-                    {:else if containerWidth > 0 && containerHeight > 0}
-                        <ConstellationChart
-                            data={basePoints}
-                            {matchVersion}
-                            width={containerWidth}
-                            height={containerHeight}
-                            {timeDomain}
-                            {colorField}
-                            {colorCategories}
-                            matchedColor={MATCHED_COLOR}
-                            {barValue}
-                            formatTooltip={constellationTooltip}
-                            bind:viewTimeDomain
-                            bind:viewHourDomain
-                        >
-                            {#snippet legend()}
-                                <SearchLegend
-                                    entries={searchLegend}
-                                    countLabel="messages"
-                                    colorByActive={colorByTerm}
-                                    onToggleColorBy={() => toggleColorBy(TERM_COLOR_KEY)}
-                                    onRemove={(label) => setSearch(withoutTerm(searchRaw, label))}
-                                    vizId="messages-explorer"
-                                />
-                            {/snippet}
-                        </ConstellationChart>
                     {/if}
                 </div>
-            </article>
-
-            <div class="right-column">
-                <aside class="chart-placeholder ranking" aria-label="Contact ranking">
-                    {#if dbReady && !initialLoad}
-                        <ContactRankingPanel
-                            rows={contactRows}
-                            {measureLabel}
-                            selected={selectedContact}
-                            onSelect={(v) =>
-                                v === null
-                                    ? messagesExplorerFilters.removeFilter('contact', 'bar')
-                                    : messagesExplorerFilters.setFilter('contact', v, 'bar')}
-                        />
-                    {/if}
-                </aside>
-
-                {#if selectedContact && dbReady && !initialLoad}
-                    <aside class="chart-placeholder reader" aria-label="Conversation reader">
-                        <ConversationReader
-                            contact={selectedContact}
-                            messages={readerData.messages}
-                            total={readerData.total}
-                            later={readerData.later}
-                            isGroup={readerData.isGroup}
-                            onLoadEarlier={() => (readerBefore += READER_PAGE)}
-                            onLoadLater={() => (readerAfter += READER_PAGE)}
-                            onClose={() => messagesExplorerFilters.removeFilter('contact', 'bar')}
-                            terms={searchTerms}
-                            colors={termColors}
-                            hits={readerData.hits}
-                            focusId={readerData.focus}
-                            onFocus={focusMessage}
-                        />
-                    </aside>
-                {:else if searching && dbReady && !initialLoad}
-                    <aside class="chart-placeholder reader" aria-label="Search results">
-                        <MessageSearchResults
-                            hits={searchResults.hits}
-                            total={searchResults.total}
-                            terms={searchTerms}
-                            colors={termColors}
-                            onOpen={openHit}
-                            onShowMore={() => (resultsLimit += RESULTS_PAGE)}
-                        />
-                    </aside>
-                {/if}
-
-                {#if dbReady && !initialLoad}
-                    <div class="emoji-strip">
-                        <EmojiTally
-                            emojis={emojiTally}
-                            hint="Emojis typed in the current selection — reactions not counted. Click one to search for it."
-                            onSelect={toggleEmoji}
-                            termColor={emojiTermColor}
-                        />
-                    </div>
-                {/if}
-            </div>
-        </section>
+            {/snippet}
+        </ExplorerPanels>
 
         {#if !initialLoad && dbReady}
             <section class="dimensions-row" aria-label="Dimension breakdowns">
@@ -957,16 +972,6 @@
         background: var(--bg-secondary, hsl(var(--card)));
     }
 
-    .explorer-grid {
-        flex: 1;
-        min-height: 0;
-        display: grid;
-        gap: 1rem;
-        grid-template-columns: 2.2fr 1fr;
-        grid-template-rows: minmax(0, 1fr);
-        grid-template-areas: 'constellation ranking';
-    }
-
     .chart-placeholder {
         min-height: 0;
         border: 1px solid var(--border, hsl(var(--border)));
@@ -979,7 +984,6 @@
     }
 
     .constellation {
-        grid-area: constellation;
         min-width: 0;
     }
 
@@ -992,7 +996,6 @@
     /* The ranking owns the right column on its own, and gives half of it to the
        reader once a conversation is open. */
     .right-column {
-        grid-area: ranking;
         min-width: 0;
         min-height: 0;
         display: flex;
@@ -1016,20 +1019,11 @@
         border-top: 1px solid hsl(var(--border));
     }
 
-    /* Below a certain width, stack constellation + ranking and let the page
-       scroll: impossible to keep everything legible in a single screen. */
+    /* Stacked (cf. ExplorerPanels), the page scrolls. */
     @media (max-width: 1023px) {
         .explorer-page {
             height: auto;
             min-height: 100%;
-        }
-
-        .explorer-grid {
-            grid-template-columns: 1fr;
-            grid-template-rows: auto auto;
-            grid-template-areas:
-                'constellation'
-                'ranking';
         }
 
         .constellation-host {

@@ -8,6 +8,7 @@ import {
     pathKey,
     selectionFocus,
 } from './hierarchySelection';
+import type { FilterState } from '#lib/types/filters.ts';
 import type { SunburstNode } from './sunburstHierarchy';
 
 const KEYS = ['artist_name', 'album_name', 'track_name'];
@@ -80,6 +81,57 @@ describe('nodeMatches', () => {
         expect(nodeMatches(find('The Lanterns', 'Low Tide', 'Harbour'), state, KEYS, keyOf)).toBe(
             true
         );
+    });
+});
+
+/** Levels can be skipped: a query sits beside the word groups, at their depth. */
+describe('a hierarchy with skipped levels', () => {
+    const WORD_KEYS = ['action', 'first_word', 'label'];
+    const keyed = (n: HierarchyNode<SunburstNode>) => n.data.filterKey;
+    const query = (name: string): SunburstNode => ({ name, filterKey: 'label', value: 1 });
+    const tree = hierarchy<SunburstNode>({
+        name: 'All activity',
+        children: [
+            {
+                name: 'searched',
+                filterKey: 'action',
+                children: [
+                    {
+                        name: 'google',
+                        filterKey: 'first_word',
+                        children: [query('google'), query('google maps')],
+                    },
+                    query('google'),
+                    query('duckdb'),
+                    { name: '—', isOther: true, value: 1 },
+                ],
+            },
+        ],
+    });
+    const [group, google, duckdb, untitled] = tree.children![0].children!;
+    const matches = (n: HierarchyNode<SunburstNode>, state: FilterState) =>
+        nodeMatches(n, state, WORD_KEYS, keyed);
+
+    it('tells apart two siblings of the same name on different dimensions', () => {
+        expect(pathKey(group)).not.toBe(pathKey(google));
+    });
+
+    it('dims the siblings that lack the selected level and do not lead to it', () => {
+        const state = { action: 'searched', label: 'duckdb' };
+        expect(matches(duckdb, state)).toBe(true);
+        expect(matches(tree.children![0], state)).toBe(true);
+        expect(matches(group, state)).toBe(false);
+        expect(matches(untitled, state)).toBe(false);
+    });
+
+    it('keeps lit a group that holds the selection', () => {
+        expect(matches(group, { action: 'searched', label: 'google maps' })).toBe(true);
+    });
+
+    it('dims nothing for a value the tree does not show', () => {
+        const state = { action: 'searched', first_word: 'python' };
+        expect(matches(duckdb, state)).toBe(true);
+        expect(matches(group, state)).toBe(false);
     });
 });
 

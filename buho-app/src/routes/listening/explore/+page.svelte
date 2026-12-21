@@ -3,6 +3,7 @@
     import ExplorerIndicators, {
         type Indicator,
     } from '#lib/components/visualizations/ExplorerIndicators.svelte';
+    import ExplorerPanels from '#lib/components/visualizations/ExplorerPanels.svelte';
     import ClearFiltersButton from '#lib/components/visualizations/ClearFiltersButton.svelte';
     import { peakColor } from '#lib/visualizations/themeColors.ts';
     import { onDestroy, untrack } from 'svelte';
@@ -668,77 +669,90 @@
             </div>
         </div>
 
-        <section class="explorer-grid" aria-label="Spotify explorer layout">
-            <article class="chart-placeholder constellation" aria-label="Constellation chart area">
-                <div
-                    class="constellation-host"
-                    bind:clientWidth={containerWidth}
-                    bind:clientHeight={containerHeight}
+        <ExplorerPanels
+            module="listening"
+            label="Spotify explorer layout"
+            rightName="treemap"
+            rightWidth="calc((100% - 1rem) * 0.4)"
+        >
+            {#snippet left()}
+                <article
+                    class="chart-placeholder constellation"
+                    aria-label="Constellation chart area"
                 >
-                    {#if initialLoad}
-                        <div
-                            class="loading-wrapper relative w-full h-full flex items-center justify-center"
-                        >
-                            <LoadingOverlay message="Rendering universe..." />
-                        </div>
-                    {:else if dbReady && containerWidth > 0 && containerHeight > 0}
-                        <ConstellationChart
-                            data={basePoints}
-                            {matchVersion}
-                            matchedColor={MATCHED_COLOR}
-                            width={containerWidth}
-                            height={containerHeight}
-                            {timeDomain}
-                            {colorField}
-                            {colorCategories}
-                            {barValue}
-                            formatTooltip={constellationTooltip}
-                            onPointClick={constellationPointClick}
-                            bind:viewTimeDomain
-                            bind:viewHourDomain
-                        >
-                            {#snippet legend()}
-                                <SearchLegend
-                                    entries={searchLegend}
-                                    countLabel="plays"
-                                    colorByActive={colorByTerm}
-                                    onToggleColorBy={() => toggleColorBy(TERM_COLOR_KEY)}
-                                    onRemove={(label) => setSearch(withoutTerm(searchRaw, label))}
-                                    vizId="listening-explorer"
-                                />
-                            {/snippet}
-                        </ConstellationChart>
-                    {/if}
-                </div>
-            </article>
+                    <div
+                        class="constellation-host"
+                        bind:clientWidth={containerWidth}
+                        bind:clientHeight={containerHeight}
+                    >
+                        {#if initialLoad}
+                            <div
+                                class="loading-wrapper relative w-full h-full flex items-center justify-center"
+                            >
+                                <LoadingOverlay message="Rendering universe..." />
+                            </div>
+                        {:else if dbReady && containerWidth > 0 && containerHeight > 0}
+                            <ConstellationChart
+                                data={basePoints}
+                                {matchVersion}
+                                matchedColor={MATCHED_COLOR}
+                                width={containerWidth}
+                                height={containerHeight}
+                                {timeDomain}
+                                {colorField}
+                                {colorCategories}
+                                {barValue}
+                                formatTooltip={constellationTooltip}
+                                onPointClick={constellationPointClick}
+                                bind:viewTimeDomain
+                                bind:viewHourDomain
+                            >
+                                {#snippet legend()}
+                                    <SearchLegend
+                                        entries={searchLegend}
+                                        countLabel="plays"
+                                        colorByActive={colorByTerm}
+                                        onToggleColorBy={() => toggleColorBy(TERM_COLOR_KEY)}
+                                        onRemove={(label) =>
+                                            setSearch(withoutTerm(searchRaw, label))}
+                                        vizId="listening-explorer"
+                                    />
+                                {/snippet}
+                            </ConstellationChart>
+                        {/if}
+                    </div>
+                </article>
+            {/snippet}
 
-            <aside
-                class="chart-placeholder sunburst"
-                aria-label="Artist treemap"
-                style="opacity: {isProcessing ? 0.6 : 1}; transition: opacity 0.2s;"
-            >
-                <div
-                    class="sunburst-host"
-                    bind:clientWidth={sunburstWidth}
-                    bind:clientHeight={sunburstHeight}
+            {#snippet right()}
+                <aside
+                    class="chart-placeholder sunburst"
+                    aria-label="Artist treemap"
+                    style="opacity: {isProcessing ? 0.6 : 1}; transition: opacity 0.2s;"
                 >
-                    {#if initialLoad}
-                        <div
-                            class="loading-wrapper relative w-full h-full flex items-center justify-center"
-                        >
-                            <LoadingOverlay message="Computing artists..." />
-                        </div>
-                    {:else if dbReady && sunburstWidth > 0 && sunburstHeight > 0}
-                        <ArtistTreemapExplorer
-                            rows={sunburstRows}
-                            width={sunburstWidth}
-                            height={sunburstHeight}
-                            {measure}
-                        />
-                    {/if}
-                </div>
-            </aside>
-        </section>
+                    <div
+                        class="sunburst-host"
+                        bind:clientWidth={sunburstWidth}
+                        bind:clientHeight={sunburstHeight}
+                    >
+                        {#if initialLoad}
+                            <div
+                                class="loading-wrapper relative w-full h-full flex items-center justify-center"
+                            >
+                                <LoadingOverlay message="Computing artists..." />
+                            </div>
+                        {:else if dbReady && sunburstWidth > 0 && sunburstHeight > 0}
+                            <ArtistTreemapExplorer
+                                rows={sunburstRows}
+                                width={sunburstWidth}
+                                height={sunburstHeight}
+                                {measure}
+                            />
+                        {/if}
+                    </div>
+                </aside>
+            {/snippet}
+        </ExplorerPanels>
 
         {#if !initialLoad && dbReady}
             <section class="dimensions-row" aria-label="Dimension breakdowns">
@@ -835,16 +849,6 @@
         background: var(--bg-secondary, hsl(var(--card)));
     }
 
-    .explorer-grid {
-        flex: 1;
-        min-height: 0;
-        display: grid;
-        gap: 1rem;
-        grid-template-columns: 1.5fr 1fr;
-        grid-template-rows: minmax(0, 1fr);
-        grid-template-areas: 'constellation sunburst';
-    }
-
     .chart-placeholder {
         min-height: 0;
         border: 1px solid var(--border, hsl(var(--border)));
@@ -857,7 +861,6 @@
     }
 
     .constellation {
-        grid-area: constellation;
         min-width: 0;
     }
 
@@ -868,7 +871,6 @@
     }
 
     .sunburst {
-        grid-area: sunburst;
         min-width: 0;
         position: relative;
     }
@@ -882,20 +884,11 @@
         justify-content: center;
     }
 
-    /* Below a certain width, stack constellation + sunburst and let the page
-       scroll: impossible to keep everything legible in a single screen. */
+    /* Stacked (cf. ExplorerPanels), the page scrolls. */
     @media (max-width: 1023px) {
         .explorer-page {
             height: auto;
             min-height: 100%;
-        }
-
-        .explorer-grid {
-            grid-template-columns: 1fr;
-            grid-template-rows: auto auto;
-            grid-template-areas:
-                'constellation'
-                'sunburst';
         }
 
         .constellation-host {

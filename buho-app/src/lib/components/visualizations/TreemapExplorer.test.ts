@@ -3,7 +3,7 @@ import '@testing-library/jest-dom/vitest';
 import { describe, expect, test, vi } from 'vitest';
 import TreemapExplorer from './TreemapExplorer.svelte';
 import { ExplorerFiltersStore } from '#lib/stores/explorerFilters.svelte.ts';
-import type { SunburstNode } from '#lib/visualizations/sunburstHierarchy.ts';
+import { buildPathHierarchy, type SunburstNode } from '#lib/visualizations/sunburstHierarchy.ts';
 
 const album = (name: string, ...tracks: number[]): SunburstNode => ({
     name,
@@ -133,6 +133,45 @@ describe('TreemapExplorer', () => {
 
         expect(onLeafOpen).toHaveBeenCalled();
         expect(filters.activeFilters).toEqual({});
+    });
+
+    test('opening a group lights every tile in it, and its "—" takes no click', async () => {
+        const level = (name: string, key: string) => ({ name, key });
+        const searched = level('searched', 'action');
+        const google = level('google', 'first_word');
+        const filters = new ExplorerFiltersStore();
+        render(TreemapExplorer, {
+            props: {
+                data: buildPathHierarchy(
+                    [
+                        { levels: [searched, google, level('google', 'label')], value: 5 },
+                        { levels: [searched, google, level('google maps', 'label')], value: 4 },
+                        { levels: [searched, google], value: 3 },
+                        { levels: [searched, level('duckdb', 'label')], value: 4 },
+                    ],
+                    'All activity'
+                ),
+                width: 800,
+                height: 600,
+                filters,
+                keyByDepth: { 1: 'action', 2: 'site', 3: 'first_word', 4: 'label' },
+                rootLabel: 'All activity',
+            },
+        });
+        const opacity = (name: string) => tile(name).closest('g.tile')!.getAttribute('opacity');
+
+        filters.setFilter('action', 'searched');
+        filters.setFilter('first_word', 'google');
+        await waitFor(() => expect(crumbNames()).toEqual(['All activity', 'searched', 'google']));
+        await waitFor(() => expect(opacity('google maps')).toBe('1'), { timeout: 3000 });
+        expect(opacity('google')).toBe('1');
+
+        await fireEvent.click(tile('—'));
+        expect(filters.activeFilters).toEqual({ action: 'searched', first_word: 'google' });
+
+        await fireEvent.click(tile('google maps'));
+        await waitFor(() => expect(opacity('—')).toBe('0.15'));
+        expect(opacity('google maps')).toBe('1');
     });
 
     test('says so when there is nothing to draw', () => {

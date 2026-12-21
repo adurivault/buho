@@ -12,6 +12,7 @@ export interface SunburstNode {
     label?: string;
     /** Rebuilt from a public identifier; lets a leaf be opened externally. */
     href?: string | null;
+    /** A leaf that stands for no single value — a fold, or the "—" rest — so nothing to filter on. */
     isOther?: boolean;
     playCount?: number;
     value?: number;
@@ -157,7 +158,9 @@ export function bucketByShare(
  * level's `key` (not its depth) drives cross-filtering. A node that is BOTH a
  * destination (rows end there) and a parent (deeper rows exist) gets a
  * placeholder "—" leaf for its direct value, so d3.sum (leaves only) doesn't
- * drop it. Generic counterpart of buildSunburstHierarchy, used by the Google
+ * drop it. Since levels can be skipped, one name can sit at one depth under two
+ * keys — a channel and a video titled like it — and those stay two nodes: a
+ * merged one would filter on whichever key came first. Generic counterpart of buildSunburstHierarchy, used by the Google
  * Maps geo sunburst.
  */
 export interface PathLevel {
@@ -209,6 +212,39 @@ export function groupHostsBySite(rows: PathRow[], siteKey: string, hostKey: stri
     }
 }
 
+/**
+ * Settles a first word → query pair of levels once every row is in. A one-word
+ * query opens the group of the longer ones that share its word ("google" beside
+ * "google maps"); with no longer one, its word level goes — it would only
+ * repeat the query. Groups are read per parent. Mutates `rows`.
+ */
+export function groupQueriesByWord(rows: PathRow[], wordKey: string, queryKey: string): void {
+    const shared = new Set<string>();
+    const single: [row: PathRow, at: number, group: string][] = [];
+    for (const row of rows) {
+        const at = row.levels.findIndex((l) => l.key === wordKey);
+        if (at < 0 || row.levels[at + 1]?.key !== queryKey) continue;
+        const group = levelsKey(row.levels.slice(0, at + 1));
+        if (/\S\s+\S/.test(row.levels[at + 1].name)) shared.add(group);
+        else single.push([row, at, group]);
+    }
+    for (const [row, at, group] of single) {
+        if (!shared.has(group)) row.levels.splice(at, 1);
+    }
+}
+
+/**
+ * The identity of a path: each level's key and name, since a name alone can
+ * belong to two keys. NUL can't appear in either, so it can't collide.
+ */
+export function levelsKey(levels: PathLevel[]): string {
+    let key = '';
+    for (const level of levels) key += levelKey(level);
+    return key;
+}
+
+const levelKey = (level: PathLevel) => `\u0000${level.key ?? ''}\u0000${level.name}`;
+
 export function buildPathHierarchy(rows: PathRow[], rootName: string): SunburstNode {
     const root: SunburstNode = { name: rootName, children: [] };
     const nodeByKey = new Map<string, SunburstNode>([['', root]]);
@@ -220,11 +256,10 @@ export function buildPathHierarchy(rows: PathRow[], rootName: string): SunburstN
         let parent = root;
         // The key grows one segment at a time rather than being re-serialised at
         // every level: a large hierarchy walks hundreds of thousands of levels,
-        // and JSON.stringify over a growing array dominated the build. NUL can't
-        // appear in a level name, so it can't collide.
+        // and JSON.stringify over a growing array dominated the build.
         let prefix = '';
         for (const level of levels) {
-            prefix += '\u0000' + level.name;
+            prefix += levelKey(level);
             let node = nodeByKey.get(prefix);
             if (!node) {
                 node = {
@@ -258,7 +293,7 @@ function normalizePathNode(node: SunburstNode): void {
         return;
     }
     if (node.value && node.value > 0) {
-        node.children.push({ name: '—', value: node.value });
+        node.children.push({ name: '—', isOther: true, value: node.value });
         node.value = undefined;
     }
     for (const child of node.children) normalizePathNode(child);

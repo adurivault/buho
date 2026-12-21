@@ -39,6 +39,7 @@
     import ExplorerIndicators, {
         type Indicator,
     } from '#lib/components/visualizations/ExplorerIndicators.svelte';
+    import ExplorerPanels from '#lib/components/visualizations/ExplorerPanels.svelte';
     import ClearFiltersButton from '#lib/components/visualizations/ClearFiltersButton.svelte';
     import ConstellationChart from '#lib/components/visualizations/ConstellationChart.svelte';
     import DimensionPie from '#lib/components/visualizations/DimensionPie.svelte';
@@ -369,74 +370,85 @@
             </div>
         </div>
 
-        <section class="explorer-grid" aria-label="Photos explorer layout">
-            <article class="panel constellation" aria-label="Every photo, by day and hour">
-                <div
-                    class="constellation-host"
-                    bind:clientWidth={containerWidth}
-                    bind:clientHeight={containerHeight}
-                >
-                    {#if initialLoad}
-                        <div class="loading">
-                            <LoadingOverlay message="Laying out the photos..." />
-                        </div>
-                    {:else if containerWidth > 0 && containerHeight > 0}
-                        <ConstellationChart
-                            data={basePoints}
-                            {matchVersion}
-                            width={containerWidth}
-                            height={containerHeight}
-                            {timeDomain}
-                            colorField={colorDim?.field ?? null}
-                            {colorCategories}
-                            matchedColor={MATCHED_COLOR}
-                            formatTooltip={constellationTooltip}
-                            bind:viewTimeDomain
-                            bind:viewHourDomain
-                            onHover={(meta) => (hovered = meta ? String(meta.uuid) : null)}
-                        >
-                            {#snippet tooltipPreview(meta)}
-                                <PhotoThumb uuid={String(meta.uuid)} fit="contain" />
-                            {/snippet}
-                        </ConstellationChart>
-                    {/if}
-                </div>
-            </article>
+        <!-- The histograms keep a narrow column whatever the screen: stretched
+             wide, they flatten into lines. -->
+        <ExplorerPanels
+            module="photos"
+            label="Photos explorer layout"
+            rightName="scores"
+            rightWidth="clamp(21rem, 28vw, 27rem)"
+        >
+            {#snippet left()}
+                <article class="panel constellation" aria-label="Every photo, by day and hour">
+                    <div
+                        class="constellation-host"
+                        bind:clientWidth={containerWidth}
+                        bind:clientHeight={containerHeight}
+                    >
+                        {#if initialLoad}
+                            <div class="loading">
+                                <LoadingOverlay message="Laying out the photos..." />
+                            </div>
+                        {:else if containerWidth > 0 && containerHeight > 0}
+                            <ConstellationChart
+                                data={basePoints}
+                                {matchVersion}
+                                width={containerWidth}
+                                height={containerHeight}
+                                {timeDomain}
+                                colorField={colorDim?.field ?? null}
+                                {colorCategories}
+                                matchedColor={MATCHED_COLOR}
+                                formatTooltip={constellationTooltip}
+                                bind:viewTimeDomain
+                                bind:viewHourDomain
+                                onHover={(meta) => (hovered = meta ? String(meta.uuid) : null)}
+                            >
+                                {#snippet tooltipPreview(meta)}
+                                    <PhotoThumb uuid={String(meta.uuid)} fit="contain" />
+                                {/snippet}
+                            </ConstellationChart>
+                        {/if}
+                    </div>
+                </article>
+            {/snippet}
 
-            <div class="side">
-                <aside class="panel scores" aria-label="Scores">
-                    {#if !initialLoad}
-                        <ScoreHistograms rows={histogramRows} {markers} onPick={pickRange} />
-                    {/if}
-                </aside>
-                {#if !initialLoad && previews.length}
-                    <aside class="panel previews" aria-label="Photos of the selection">
-                        <h3>In the selection</h3>
-                        <div class="preview-grid">
-                            {#each previews as point (point.uuid)}
-                                <span
-                                    class="preview"
-                                    role="presentation"
-                                    onmouseenter={() => (hovered = point.uuid)}
-                                    onmouseleave={() => (hovered = null)}
-                                >
-                                    <PhotoThumb
-                                        uuid={point.uuid}
-                                        label={String(point.metadata.filename ?? '')}
-                                    />
-                                </span>
-                            {/each}
-                        </div>
-                        {#if !photoPreviews.available}
-                            <p class="note">
-                                Drop the whole Photos library, not its database alone, to see the
-                                pictures.
-                            </p>
+            {#snippet right()}
+                <div class="side">
+                    <aside class="panel scores" aria-label="Scores">
+                        {#if !initialLoad}
+                            <ScoreHistograms rows={histogramRows} {markers} onPick={pickRange} />
                         {/if}
                     </aside>
-                {/if}
-            </div>
-        </section>
+                    {#if !initialLoad && previews.length}
+                        <aside class="panel previews" aria-label="Photos of the selection">
+                            <h3>In the selection</h3>
+                            <div class="preview-grid">
+                                {#each previews as point (point.uuid)}
+                                    <span
+                                        class="preview"
+                                        role="presentation"
+                                        onmouseenter={() => (hovered = point.uuid)}
+                                        onmouseleave={() => (hovered = null)}
+                                    >
+                                        <PhotoThumb
+                                            uuid={point.uuid}
+                                            label={String(point.metadata.filename ?? '')}
+                                        />
+                                    </span>
+                                {/each}
+                            </div>
+                            {#if !photoPreviews.available}
+                                <p class="note">
+                                    Drop the whole Photos library, not its database alone, to see
+                                    the pictures.
+                                </p>
+                            {/if}
+                        </aside>
+                    {/if}
+                </div>
+            {/snippet}
+        </ExplorerPanels>
 
         {#if !initialLoad}
             <section class="dimensions-row" aria-label="Breakdowns">
@@ -492,18 +504,6 @@
         gap: 0.75rem;
     }
 
-    .explorer-grid {
-        flex: 1;
-        min-height: 0;
-        display: grid;
-        gap: 1rem;
-        /* The histograms keep a narrow column whatever the screen: stretched
-           wide, they flatten into lines. */
-        grid-template-columns: minmax(0, 1fr) clamp(21rem, 28vw, 27rem);
-        grid-template-rows: minmax(0, 1fr);
-        grid-template-areas: 'constellation side';
-    }
-
     .panel {
         min-height: 0;
         border: 1px solid var(--border, hsl(var(--border)));
@@ -516,7 +516,6 @@
     }
 
     .constellation {
-        grid-area: constellation;
         min-width: 0;
     }
 
@@ -536,7 +535,6 @@
     }
 
     .side {
-        grid-area: side;
         min-width: 0;
         min-height: 0;
         display: flex;
@@ -601,14 +599,6 @@
         .explorer-page {
             height: auto;
             min-height: 100%;
-        }
-
-        .explorer-grid {
-            grid-template-columns: 1fr;
-            grid-template-rows: auto auto;
-            grid-template-areas:
-                'constellation'
-                'side';
         }
 
         .constellation-host {

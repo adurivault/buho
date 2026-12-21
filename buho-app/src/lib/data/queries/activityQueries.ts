@@ -53,16 +53,17 @@ const LEADING_STOPWORDS = new Set([
 ]);
 
 /**
- * First meaningful word of a query, for the sunburst's grouping ring.
+ * First meaningful word of a query, for the treemap's grouping level; '' — so
+ * the level is skipped rather than shown empty — for anything but a search.
  *
- * Returns '' — so the level is skipped rather than shown empty — for anything
- * that isn't a multi-word search: on a one-word query the first word *is* the
- * query, and a ring repeating the one below it is just noise.
+ * A one-word query gets its own word, so that a filter on "google" holds the
+ * query "google" along with "google maps". Where no longer query shares the
+ * word, the tree drops the level (cf. groupQueriesByWord).
  */
 export function queryFirstWord(action: string, label: string): string {
     if (action !== 'searched') return '';
     const words = label.split(/\s+/).filter(Boolean);
-    if (words.length < 2) return '';
+    if (words.length === 0) return '';
 
     const clean = (w: string) => w.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
     for (const word of words) {
@@ -90,7 +91,7 @@ export interface ActivityBasePoint extends ConnectablePoint, SearchablePoint {
     fSite: string;
     /** Where a route started; '' when the entry isn't an itinerary. */
     fOrigin: string;
-    /** First meaningful word of a multi-word query; '' otherwise. */
+    /** First meaningful word of a query; '' when the entry isn't a search. */
     fFirstWord: string;
     /**
      * Google's own link for the entry. Opening it hands Google back a record it
