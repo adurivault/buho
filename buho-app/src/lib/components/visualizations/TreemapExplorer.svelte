@@ -31,6 +31,7 @@
         selectionFocus,
     } from '#lib/visualizations/hierarchySelection.ts';
     import { CHART } from '#lib/visualizations/d3/chart.ts';
+    import { percent } from '#lib/visualizations/listeningGuide.ts';
     import { otherColor } from '#lib/utils/dimensionColors.ts';
     import { themeStore } from '#lib/stores/themeStore.svelte.ts';
 
@@ -226,6 +227,17 @@
         tooltip.y = Math.max(0, y);
     }
 
+    /**
+     * A tile's share of the view, which is the share of the plot it covers: of
+     * everything at the top, of the node zoomed into below. The smallest tiles
+     * drawn are under a tenth of a percent, and would read as "0%".
+     */
+    function shareOfView(node: Node, focus: Node): string {
+        const share = (node.value ?? 0) / (focus.value || 1);
+        const figure = share < 0.0005 ? `<${percent(0.001)}` : percent(share);
+        return `${figure} of ${focus.parent ? displayName(focus.data) : 'the total'}`;
+    }
+
     function showTooltip(event: PointerEvent, t: Tile) {
         tooltip.path = t.node
             .ancestors()
@@ -233,7 +245,8 @@
             .slice(1)
             .map((a) => displayName(a.data))
             .join(' → ');
-        tooltip.value = formatValue(t.node.value ?? 0);
+        const value = formatValue(t.node.value ?? 0);
+        tooltip.value = focusNode ? `${value} · ${shareOfView(t.node, focusNode)}` : value;
         tooltip.openable = !t.node.data.isOther && !!canOpen?.(t.node.data);
         tooltip.visible = true;
         positionTooltip(event);

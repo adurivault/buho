@@ -100,6 +100,50 @@ describe('TreemapExplorer', () => {
         });
     });
 
+    test('the tooltip gives a tile’s share of the view, the labels never do', async () => {
+        const filters = setup();
+        const tooltip = async (name: string) => {
+            await fireEvent.pointerEnter(tile(name).closest('g.tile')!);
+            return document.querySelector('.chart-tooltip span')!.textContent;
+        };
+        const n = (value: number) => value.toLocaleString();
+
+        expect(await tooltip('The Lanterns')).toBe(`${n(5500)} · ${n(61)}% of the total`);
+        expect(await tooltip('Low Tide')).toBe(`${n(4000)} · ${n(44)}% of the total`);
+
+        filters.setFilter('artist_name', 'The Lanterns');
+        await waitFor(() => expect(crumbNames()).toEqual(['All artists', 'The Lanterns']));
+        expect(await tooltip('Low Tide')).toBe(`${n(4000)} · ${n(73)}% of The Lanterns`);
+
+        expect(document.querySelector('svg')!.textContent).not.toContain('%');
+    });
+
+    test('a share too small to round reads as under a tenth of a percent', async () => {
+        render(TreemapExplorer, {
+            props: {
+                data: {
+                    name: 'All artists',
+                    children: [
+                        { name: 'The Lanterns', value: 100_000 },
+                        // Enough of them for a strip wide enough to draw.
+                        ...Array.from({ length: 30 }, (_, i) => ({ name: `Duo ${i}`, value: 40 })),
+                    ],
+                },
+                width: 800,
+                height: 600,
+                filters: new ExplorerFiltersStore(),
+                keyByDepth: KEY_BY_DEPTH,
+                rootLabel: 'All artists',
+            },
+        });
+        // Too narrow for a label; the bigger artist comes first.
+        const [, small] = document.querySelectorAll('g.tile');
+        await fireEvent.pointerEnter(small);
+        expect(document.querySelector('.chart-tooltip span')).toHaveTextContent(
+            `40 · <${(0.1).toLocaleString()}% of the total`
+        );
+    });
+
     test('a crumb steps back out, the first one clears the selection', async () => {
         const filters = setup();
         filters.setFilter('artist_name', 'The Lanterns');
