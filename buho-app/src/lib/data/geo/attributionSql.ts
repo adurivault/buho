@@ -11,7 +11,7 @@
  * correlated subquery) so the RTREE indexes from loadGeoAssets are used and it
  * stays within the in-browser memory cap.
  *
- * Batched by position: the spatial joins are by far the slow part of an upload,
+ * Batched by position: the spatial joins are by far the slow part of an import,
  * so instead of one monolithic pass we split the distinct positions into batches
  * (a `batch` column on `loc`) and resolve one batch per statement. Each position
  * is attributed independently (leaf → buffer → ocean → city, all partitioned by

@@ -36,7 +36,6 @@ vi.mock('#lib/data/queries/messagesGuideQueries.ts', () => ({
     getChatRanking: vi.fn(),
     getChatWeekHours: vi.fn(),
     getChatDays: vi.fn(),
-    getChatPoints: vi.fn().mockResolvedValue([]),
     getDayMessages: vi.fn(),
     getGapBins: vi.fn(),
     getReplyTimes: vi.fn(),
@@ -44,9 +43,10 @@ vi.mock('#lib/data/queries/messagesGuideQueries.ts', () => ({
 }));
 
 import * as queries from '#lib/data/queries/messagesGuideQueries.ts';
+import { formatDay } from '#lib/utils/dates.ts';
 import { weekHourChart } from '#lib/visualizations/d3/weekHour.ts';
 
-const STEP_TITLES = ['One line per message', 'Chats and conversations', 'From one day to years'];
+const STEP_TITLES = ['One line per message', 'Chats and conversations', 'Who writes when'];
 
 /** Meta's export is a folder per chat, so its guides open on one. */
 const META_STEP_TITLES = ['One folder per chat', ...STEP_TITLES.slice(1)];
@@ -113,13 +113,13 @@ describe('WhatsApp guide', () => {
             expect(queries.getChatsSummary).not.toHaveBeenCalled();
         });
 
-        it('points on to the Explorer and the Others page', () => {
+        it('points on to the Explorer and the page of more charts', () => {
             renderGuide();
             expect(screen.getByRole('link', { name: 'Open the Explorer' })).toHaveAttribute(
                 'href',
                 '/messages/explore'
             );
-            expect(screen.getByRole('link', { name: 'See Others' })).toHaveAttribute(
+            expect(screen.getByRole('link', { name: 'More charts' })).toHaveAttribute(
                 'href',
                 '/messages/others'
             );
@@ -199,6 +199,20 @@ describe('WhatsApp guide', () => {
             await waitFor(() =>
                 expect(prose('messages-days')).toContain(
                     'on Mondays around 20:00, and so do the others'
+                )
+            );
+        });
+
+        it('names the longest silence, when there is one', async () => {
+            vi.mocked(queries.getChatDays).mockResolvedValue([
+                { date: '2024-03-01', value: 20 },
+                { date: '2024-03-02', value: 40 },
+                { date: '2024-03-12', value: 60 },
+            ]);
+            renderGuide();
+            await waitFor(() =>
+                expect(prose('messages-days')).toContain(
+                    `the longest of them 9 days in a row, after ${formatDay('2024-03-02')}.`
                 )
             );
         });

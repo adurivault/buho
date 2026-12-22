@@ -148,9 +148,7 @@ describe('ImportDialog', () => {
         dataStore.demoModules.listening = true;
         open();
 
-        expect(
-            screen.getByText(/cleared the moment your own music import lands/i)
-        ).toBeInTheDocument();
+        expect(screen.getByText(/looking at demo data/i)).toBeInTheDocument();
         expect(screen.queryByText("What's loaded")).toBeNull();
     });
 

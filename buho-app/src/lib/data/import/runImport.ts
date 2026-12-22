@@ -266,8 +266,8 @@ export interface ImportContext extends Required<ImportOrigin> {
     adding: boolean;
 }
 
-/** The properties of the `upload` analytics event for a successful import. */
-export function uploadEventProps(
+/** The properties of the `import-done` analytics event for a successful import. */
+export function importEventProps(
     outcome: ImportOutcome,
     context: ImportContext,
     elapsedMs: number

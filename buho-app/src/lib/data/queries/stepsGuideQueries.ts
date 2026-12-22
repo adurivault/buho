@@ -1,5 +1,3 @@
-import { TIME_POINT_SQL } from './points';
-import type { TimePoint } from '#lib/visualizations/constellation.ts';
 import { query } from '#lib/data/db/index.ts';
 import { tableWithin, type DateRange, type DayAmount, type WeekHourCell } from './common';
 import { CADENCE_BANDS } from './stepsQueries';
@@ -109,28 +107,6 @@ export async function getDayPackets(date: string): Promise<DayPacket[]> {
         runningSteps: row.runningSteps,
         activeSeconds: row.activeSeconds,
     }));
-}
-
-/** A packet, at the moment its window closed. */
-export interface StepPoint extends TimePoint {
-    /** Wall-clock time the window opened. */
-    started: string;
-    steps: number;
-    runningSteps: number;
-}
-
-/** Every packet as a dot, by day and time of day, carrying its steps. */
-export async function getStepPoints(dateRange?: DateRange): Promise<StepPoint[]> {
-    return query<StepPoint>(`
-        SELECT
-            ${TIME_POINT_SQL},
-            CAST(start_timestamp AS VARCHAR) AS started,
-            steps,
-            COALESCE(running_steps, 0) AS running_steps
-        FROM ${tableWithin('step_packets', dateRange)}
-        WHERE ${GARMIN} AND steps > 0
-        ORDER BY timestamp
-    `);
 }
 
 export interface CadenceCount {

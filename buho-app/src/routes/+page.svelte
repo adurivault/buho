@@ -84,11 +84,13 @@
         url: SITE_URL,
         applicationCategory: 'UtilitiesApplication',
         operatingSystem: 'Any modern web browser',
-        description:
-            'Buho reads personal-data exports (Spotify, Last.fm, Deezer, Google Timeline, Google Activity, Garmin, Strava, WhatsApp, Messenger, Instagram) and charts them entirely in the browser. No account, no upload, no storage.',
+        description: `Buho reads personal-data exports (${CATALOG_SOURCES.map((source) => source.label).join(', ')}) and charts them entirely in the browser. No account, no upload, no storage.`,
         offers: { '@type': 'Offer', price: 0, priceCurrency: 'EUR' },
         featureList: CATALOG_SOURCES.map((source) => `Reads ${source.label} exports`),
     };
+
+    /** What the reader has to find: an export, or the app's own library. */
+    const fileName = (source: CatalogSource) => source.local?.name ?? `${source.label} export`;
 
     function go(next: FunnelStep) {
         // Resolved: the base path comes from `resolve('/')`, only the query is appended.
@@ -154,8 +156,8 @@
             <FunnelShell
                 {step}
                 onStep={onRail}
-                title="Pick where to start"
-                subtitle="Each of these hands you a file holding your own history. What separates them is how long it takes to arrive, and whether you have to ask for it."
+                title="Pick a service"
+                subtitle="Each one can give you your own history as a file. Some take two minutes, others a few days."
             >
                 <SourceChoice onPick={pick} onSkip={() => toDrop()} />
             </FunnelShell>
@@ -163,7 +165,7 @@
             <FunnelShell
                 {step}
                 onStep={onRail}
-                title="Get your {step.source.label} export"
+                title="{step.source.local ? 'Find' : 'Get'} your {fileName(step.source)}"
                 subtitle={step.source.request}
             >
                 <ExportStep
@@ -177,10 +179,9 @@
                 {step}
                 onStep={onRail}
                 title={step.kind === 'drop' && step.source
-                    ? `Drop your ${step.source.label} export in`
-                    : 'Hand it over'}
-                subtitle="Whatever you have: one file, a folder, a zip you never
-                    unpacked. Buho reads it here and works out the rest."
+                    ? `Drop your ${fileName(step.source)}`
+                    : 'Drop your exports'}
+                subtitle="As they came, zipped or not. You can drop several at once."
             >
                 <DropStep expected={step.kind === 'drop' ? step.source?.id : undefined} />
             </FunnelShell>
@@ -199,7 +200,9 @@
 
         <footer>
             <a href={resolve('sources')}>Every export Buho reads, and what it takes from each →</a>
-            <a href={resolve('faq')}>Is my data uploaded? And other questions →</a>
+            <a href={resolve('faq')}>
+                Your data stays in your browser: how to check, and other questions →
+            </a>
             <a href={SOURCE_HREF}>Open source: read the code on GitHub →</a>
             <a href={FEEDBACK_HREF}>Something to say? {FEEDBACK_EMAIL}</a>
         </footer>

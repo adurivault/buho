@@ -24,7 +24,7 @@ import {
  * `loadGeoAssets` deliberately throws away (it only needs geometry inside DuckDB).
  *
  * Fetched lazily, on the choropleth section coming into view — never at import
- * time. The parse retains a lot of JS objects, and doing it during the upload would
+ * time. The parse retains a lot of JS objects, and doing it during the import would
  * stack it on top of the zone attribution that already pushes DuckDB toward the
  * ~3 GB wasm ceiling (see the RTREE comment in loadGeoAssets). By the time this
  * runs, attribution has finished and released its working tables, so the two memory

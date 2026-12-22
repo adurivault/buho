@@ -181,8 +181,8 @@
 
     {#snippet clock()}
         The country matters for the clock: <code>ts</code> is in UTC, and here it is shown on this browser’s
-        clock, so a song played one evening abroad can be shown in the middle of the night. With that
-        in mind, a day can be laid out play by play from each play’s start
+        clock, so a song played one evening abroad can be shown in the middle of the night. On the line
+        of one day, each play goes from its start to its end
     {/snippet}
 
     {#snippet years()}

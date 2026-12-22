@@ -94,8 +94,8 @@
 
     {#snippet clock()}
         Each scrobble has the moment its track started, in <code>date.uts</code>: seconds since 1
-        January 1970, in UTC, shown here on this browser’s clock. So a day can be laid out scrobble
-        by scrobble
+        January 1970, in UTC, shown here on this browser’s clock. Without a length, a scrobble is a
+        single tick on the line of a day
     {/snippet}
 
     {#snippet years()}

@@ -22,7 +22,6 @@ vi.mock('#lib/visualizations/d3/weekHour.ts', async (importOriginal) => ({
 vi.mock('#lib/data/queries/stepsGuideQueries.ts', () => ({
     getStepsSummary: vi.fn(),
     getStepDays: vi.fn(),
-    getStepPoints: vi.fn().mockResolvedValue([]),
     getDayPackets: vi.fn(),
     getCadenceBands: vi.fn(),
     getStepWeekHours: vi.fn(),
@@ -31,7 +30,7 @@ vi.mock('#lib/data/queries/stepsGuideQueries.ts', () => ({
 import * as queries from '#lib/data/queries/stepsGuideQueries.ts';
 import type { StepsSummary } from '#lib/data/queries/stepsGuideQueries.ts';
 
-const STEP_TITLES = ['Two counters, not steps', 'From one day to years'];
+const STEP_TITLES = ['Two counters, not steps', 'What the counts add up to'];
 
 const SUMMARY: StepsSummary = {
     packets: 4,
@@ -127,7 +126,7 @@ describe('steps guide', () => {
             expect(prose('steps-days')).toContain('on Saturdays around 11:00');
             expect(prose('steps-days')).toContain('half of the days here are over');
             expect(prose('steps-days')).toContain(
-                'Of the 3 days from the first to the last, 1 has no step'
+                'or one it never synced: 1 of the 3 days from the first to the last.'
             );
         });
 

@@ -39,7 +39,7 @@ vi.mock('#lib/data/queries/activityGuideQueries.ts', () => ({
 
 import * as queries from '#lib/data/queries/activityGuideQueries.ts';
 
-const STEP_TITLES = ['One entry', 'Searches and videos', 'From one day to years'];
+const STEP_TITLES = ['One entry', 'Searches and videos', 'Times without a time zone'];
 
 useGuidePage();
 
@@ -161,10 +161,12 @@ describe('Google activity guide', () => {
             );
             expect(prose('activity-searches')).toContain('“How Tides Work” has 2');
             expect(prose('activity-searches')).toContain('Google Ads: 1 here');
-            expect(prose('activity-days')).toContain('1 entry on the day shown.');
-            expect(prose('activity-days')).toContain('on Fridays around 20:00');
+            expect(prose('activity-days')).toContain('1 entry on the day shown,');
+            expect(prose('activity-days')).toContain('busiest on Fridays around 20:00');
             expect(prose('activity-days')).toContain('“Searched for tide tables”, on');
-            expect(prose('activity-days')).toContain('2 have at least one and 1 has none');
+            expect(prose('activity-days')).toContain(
+                'doesn’t say which: 1 of the 3 days from the first entry to the last.'
+            );
             const values = [...document.querySelectorAll('.guide-value')].map(
                 (node) => node.textContent
             );

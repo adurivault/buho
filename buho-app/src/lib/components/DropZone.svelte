@@ -3,6 +3,7 @@
     import type { ImportSurface } from '#lib/data/import/runImport.ts';
     import { dataStore } from '#lib/stores/dataStore.svelte.ts';
     import { collectDrop } from '#lib/data/import/entries.ts';
+    import { canPickFolder, pickFolder as askForFolder } from '#lib/data/import/folderPicker.ts';
     import { warmUpDuckDB } from '#lib/data/db/index.ts';
     import { trackEvent } from '#lib/analytics.ts';
 
@@ -73,10 +74,12 @@
 
     async function onPicked(event: Event) {
         const target = event.target as HTMLInputElement;
-        const files = target.files;
+        // Copied before the reset, which lets the same file be picked again: the
+        // browser empties this very list with it.
+        const files = Array.from(target.files ?? []);
         target.value = '';
-        if (files && files.length > 0) {
-            await dataStore.handleFilesUpload(files, { pick: picked, surface, expected });
+        if (files.length > 0) {
+            await dataStore.handleFiles(files, { pick: picked, surface, expected });
         }
     }
 
@@ -96,10 +99,16 @@
         pickFiles();
     }
 
-    function pickFolder() {
-        picked = 'folder';
+    async function pickFolder() {
         trackEvent('import-start', { pick: 'folder', surface });
-        folderInput?.click();
+        if (!canPickFolder()) {
+            picked = 'folder';
+            folderInput?.click();
+            return;
+        }
+        const folder = await askForFolder();
+        if (!folder) return;
+        await dataStore.handleImport(() => folder.read(), { pick: 'folder', surface, expected });
     }
 </script>
 
@@ -112,7 +121,8 @@
     onchange={onPicked}
 />
 <!-- `webkitdirectory` turns the native dialog into a directory-only chooser, so
-     folder picking cannot share the control above. -->
+     folder picking cannot share the control above. Only for the browsers without a
+     folder picker of their own (see `folderPicker.ts`). -->
 <input type="file" webkitdirectory class="offscreen" bind:this={folderInput} onchange={onPicked} />
 
 <!-- Reaching for the zone is the sign a file is coming: the engine starts on

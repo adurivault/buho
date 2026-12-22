@@ -40,7 +40,7 @@
         <!-- One line each: the break is placed rather than left to the wrap. -->
         <p class="tagline">
             <span class="line">For Spotify, but also Google, WhatsApp, Strava, Garmin…</span>
-            <span class="line">Dive deeper into your personal data exports.</span>
+            <span class="line">Open the data they keep on you, and poke around.</span>
         </p>
 
         <div class="drop">

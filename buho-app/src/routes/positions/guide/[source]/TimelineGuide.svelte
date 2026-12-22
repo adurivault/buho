@@ -10,6 +10,7 @@
     import GuideValue from '#lib/components/guide/GuideValue.svelte';
     import GuideYearStrips from '#lib/components/guide/GuideYearStrips.svelte';
     import JsonListing from '#lib/components/guide/JsonListing.svelte';
+    import ShowDay from '#lib/components/guide/ShowDay.svelte';
     import ReplayMap from '#lib/components/calendar/ReplayMap.svelte';
     import TreemapExplorer from '#lib/components/visualizations/TreemapExplorer.svelte';
     import DayPointsMap from '#lib/components/visualizations/guide/DayPointsMap.svelte';
@@ -34,6 +35,7 @@
         type ZoneHours,
     } from '#lib/data/queries/positionsGuideQueries.ts';
     import { buildReplay } from '#lib/calendar/replay.ts';
+    import { busiestDay } from '#lib/guide/days.ts';
     import { Guide } from '#lib/guide/guide.svelte.ts';
     import { formatDay } from '#lib/utils/dates.ts';
     import { formatKm, percent, plural } from '#lib/utils/format.ts';
@@ -85,7 +87,7 @@
             records.value.map(({ day, kmTraveled }) => ({ date: day, value: kmTraveled })),
         holds: ({ summary }) => summary.visits + summary.activities + summary.pathPoints > 0,
     });
-    const { blank, ready, day, days, period, spanDays, emptyDays } = $derived(guide);
+    const { blank, ready, day, days, period } = $derived(guide);
     const summary = $derived(guide.figures?.summary);
     const speeds = $derived(guide.figures?.speeds);
 
@@ -153,6 +155,7 @@
 
     /* --- every day, and what they add up to ------------------------------------- */
 
+    const farthest = $derived(busiestDay(days));
     const kmTotal = $derived(days.reduce((sum, { value }) => sum + value, 0));
 
     // The places are named last, so they wait for the whole attribution.
@@ -343,11 +346,13 @@
                     <GuideValue value={() => formatKm(kmTotal)} /> over
                     <GuideValue value={() => days.length.toLocaleString()} />
                     {plural(days.length, 'day')} here{/if}.
-                {#if blank || (daysReady && emptyDays > 0)}
-                    Of the <GuideValue value={() => spanDays.toLocaleString()} /> days from the first
-                    to the last,
-                    <GuideValue value={() => emptyDays.toLocaleString()} />
-                    {plural(emptyDays, 'has', 'have')} no point at all.
+                {#if blank || (daysReady && farthest)}
+                    The farthest,
+                    <GuideValue value={() => formatDay(farthest!.date)} />, has
+                    <GuideValue value={() => formatKm(farthest!.value)} />.
+                    {#if daysReady && farthest}
+                        <ShowDay date={farthest.date} />
+                    {/if}
                 {/if}
             </p>
         </div>
@@ -431,7 +436,7 @@
 
         <div class="guide-links">
             <a class="guide-cta" href={resolve('/positions/explore')}>Open the Explorer</a>
-            <a class="guide-link" href={resolve('/positions/others')}>See Others</a>
+            <a class="guide-link" href={resolve('/positions/others')}>More charts</a>
         </div>
     </GuideStep>
 </GuideShell>

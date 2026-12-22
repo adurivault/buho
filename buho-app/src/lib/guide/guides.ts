@@ -130,7 +130,7 @@ const GUIDES = {
                 title: 'Inside a Messenger export',
                 seoTitle: 'Messenger export, explained message by message — Buho',
                 description:
-                    'What Facebook’s download of your Messenger messages holds: every message with its sender, time and reactions, enough to see when you write, to whom, and how fast the replies come.',
+                    'What the two downloads of your Messenger chats hold, encrypted or not: messages with their sender, time and reactions, enough to see when you write, to whom, and how fast the replies come.',
                 about: 'Facebook Messenger data export',
             },
             {

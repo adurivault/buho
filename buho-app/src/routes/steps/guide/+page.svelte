@@ -6,10 +6,8 @@
         getCadenceBands,
         getDayPackets,
         getStepDays,
-        getStepPoints,
         getStepWeekHours,
         getStepsSummary,
-        type StepPoint,
     } from '#lib/data/queries/stepsGuideQueries.ts';
     import { formatDay, hourLabel } from '#lib/utils/dates.ts';
     import { formatKm, percent, plural } from '#lib/utils/format.ts';
@@ -24,7 +22,6 @@
 
     import DayLine from '#lib/components/guide/DayLine.svelte';
     import DayPicker from '#lib/components/guide/DayPicker.svelte';
-    import GuideConstellation from '#lib/components/guide/GuideConstellation.svelte';
     import GuideFigure from '#lib/components/guide/GuideFigure.svelte';
     import GuideShell from '#lib/components/guide/GuideShell.svelte';
     import GuideStep from '#lib/components/guide/GuideStep.svelte';
@@ -45,7 +42,7 @@
 
     const STEPS = [
         { id: 'steps-file', title: 'Two counters, not steps' },
-        { id: 'steps-days', title: 'From one day to years' },
+        { id: 'steps-days', title: 'What the counts add up to' },
     ];
 
     const guide = new Guide({
@@ -55,7 +52,6 @@
         read: (range) => ({
             summary: getStepsSummary(range),
             history: getStepDays(),
-            points: getStepPoints(range),
             cadence: getCadenceBands(range),
             week: getStepWeekHours(range),
         }),
@@ -63,7 +59,6 @@
     });
     const { blank, ready, days, period, spanDays, emptyDays } = $derived(guide);
     const summary = $derived(guide.figures?.summary);
-    const points = $derived(guide.figures?.points ?? []);
     const cadence = $derived(guide.figures?.cadence ?? []);
     const week = $derived(guide.figures?.week ?? []);
 
@@ -77,16 +72,6 @@
     const dayPackets = $derived(packets.value);
     const marks = $derived(packetMarks(dayPackets));
     const dayTotal = $derived(dayPackets.reduce((sum, packet) => sum + packet.steps, 0));
-
-    function packetTooltip({ steps, runningSteps, started, at }: StepPoint) {
-        return {
-            title: `${steps.toLocaleString()} steps`,
-            lines: [
-                `${formatDay(at)}, ${started.slice(11, 16)}–${at.slice(11, 16)}`,
-                ...(runningSteps > 0 ? [`${runningSteps.toLocaleString()} running`] : []),
-            ],
-        };
-    }
 </script>
 
 <GuideShell {guide} steps={STEPS} unit={{ one: 'step', many: 'steps' }} sample="an invented watch">
@@ -156,8 +141,8 @@
                     <GuideValue value={() => dayTotal.toLocaleString()} />
                     {plural(dayTotal, 'step')} on the day shown, in
                     <GuideValue value={() => dayPackets.length.toLocaleString()} />
-                    {plural(dayPackets.length, 'window')}{/if}. Every day added together, by weekday
-                and hour, gives a week{#if blank || (ready && peak)}: you take the most steps on
+                    {plural(dayPackets.length, 'window')}{/if}. Sorted by weekday and hour instead,
+                the same windows show when you walk{#if blank || (ready && peak)}: most of all on
                     <GuideValue value={() => `${WEEKDAY_NAMES[peak!.dow]}s`} /> around
                     <GuideValue value={() => hourLabel(peak!.hour)} />{/if}.
             </p>
@@ -192,26 +177,13 @@
                     <GuideValue value={() => formatDay(busiest!.date)} />, has
                     <GuideValue value={() => busiest!.value.toLocaleString()} />{/if}.
                 {#if blank || (ready && spanDays > 1 && emptyDays > 0)}
-                    Of the <GuideValue value={() => spanDays.toLocaleString()} /> days from the first
-                    to the last,
+                    A day without a single step is a day without the watch, or one it never synced:
                     <GuideValue value={() => emptyDays.toLocaleString()} />
-                    {plural(emptyDays, 'has', 'have')} no step at all.
+                    of the <GuideValue value={() => spanDays.toLocaleString()} /> days from the first
+                    to the last.
                 {/if}
             </p>
         </div>
-
-        <GuideFigure
-            caption="One dot per window. The bars beside add up its steps, by month and by hour. Click a dot to open its day above."
-            ready={points.length > 0}
-            placeholderHeight={480}
-            bare
-        >
-            <GuideConstellation
-                {points}
-                barValue={(point) => point.steps}
-                tooltip={packetTooltip}
-            />
-        </GuideFigure>
 
         <GuideFigure
             caption="One row per year, one column per day. Click a day to open it above."

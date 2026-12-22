@@ -89,11 +89,11 @@
     }
 
     let container: HTMLDivElement | null = null;
-    // Derived buffers, rebuilt once per upload (never on highlight change).
+    // Derived buffers, rebuilt once per import (never on highlight change).
     let positions: Float32Array = new Float32Array(0);
     let mapPoints: PositionBasePoint[] = [];
     let prevData: PositionBasePoint[] | null = null;
-    // Level of detail: cell ids per level (built on first use, per upload), the
+    // Level of detail: cell ids per level (built on first use, per import), the
     // level currently drawn (null = every point), and the points standing in
     // for the rest at that level.
     let lodCells = new Map<number, CellIndex>();
@@ -122,7 +122,7 @@
         warmLevels();
     }
 
-    // Build every level's cells in idle time after an upload, one per slice, so
+    // Build every level's cells in idle time after an import, one per slice, so
     // a zoom gesture never pays for one the first time it crosses into it.
     let warmHandle = 0;
     function warmLevels() {
@@ -355,7 +355,7 @@
         cancelWarm();
     });
 
-    // New upload → rebuild the buffers, re-render, refit the view.
+    // New import → rebuild the buffers, re-render, refit the view.
     $effect(() => {
         const d = data;
         if (!deck.ready) return;

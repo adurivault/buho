@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { ImportEntry } from '#lib/data/sources/types.ts';
 import { emptyDrop, type DropResult } from '#lib/data/sources/registry.ts';
 import type { ModuleId } from '#lib/data/modules.ts';
-import { runImport, uploadEventProps, type ImportHooks } from './runImport';
+import { runImport, importEventProps, type ImportHooks } from './runImport';
 import { ImportError } from './errors';
 
 const drop = vi.hoisted(() => ({ result: {} as Record<keyof DropResult, unknown> }));
@@ -220,13 +220,13 @@ describe('runImport', () => {
     });
 });
 
-describe('uploadEventProps', () => {
+describe('importEventProps', () => {
     it('names the dominant service and whether the drop held what was expected', async () => {
         drop.result.plays = [play('spotify'), play('spotify'), play('deezer')];
         const { h } = hooks();
         const outcome = await runImport([entry('a'), entry('b')], h);
 
-        const props = uploadEventProps(
+        const props = importEventProps(
             outcome,
             { pick: 'drop', surface: 'window', expected: 'deezer', adding: true },
             1200

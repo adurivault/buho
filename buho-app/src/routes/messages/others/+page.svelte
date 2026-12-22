@@ -115,7 +115,7 @@
         <GuideSection
             id="messages-macro"
             title="Your conversations in numbers"
-            hint="Everything in this export at a glance. A conversation is one burst of back-and-forth: once six hours of silence pass, the next message starts a new one."
+            hint="Every chat you loaded, added up. After six hours of silence in a chat, the next message starts a new conversation."
         >
             <div class="stats">
                 <div class="stat">
@@ -126,7 +126,7 @@
                 </div>
                 <div class="stat">
                     <div class="value">{stats.contacts.toLocaleString()}</div>
-                    <div class="label">People</div>
+                    <div class="label">Chats</div>
                 </div>
                 <div class="stat">
                     <div class="value">{stats.words.toLocaleString()}</div>
@@ -167,18 +167,18 @@
                 From <b>{formatShortDay(stats.firstDay ?? '')}</b> to
                 <b>{formatShortDay(stats.lastDay ?? '')}</b>, across
                 <b>{stats.activeDays.toLocaleString()}</b> days with at least one message. Half of
-                everything you exchanged went to
+                the messages are in
                 <b>{halfOfEverything}</b>
-                {halfOfEverything === 1 ? 'person' : 'people'}.
+                {halfOfEverything === 1 ? 'chat' : 'chats'}.
             </p>
             {#if networks.length > 1}
                 <p class="coverage">
-                    Across {networks.length} services —
+                    From {networks.length} services:
                     {#each networks as { source, label, rows }, i (source)}{i > 0 ? ', ' : ''}<b>
                             {label}
                         </b>
-                        ({rows.toLocaleString()}){/each}. Someone you talk to on two of them counts
-                    as two contacts here: nothing in the exports links one identity to the other.
+                        ({rows.toLocaleString()}){/each}. Someone you write to on two of them counts
+                    twice here: nothing in the exports says they are the same person.
                 </p>
             {/if}
         </GuideSection>
@@ -186,9 +186,8 @@
         <BarChartRace
             trackId="messages-contact-race"
             title="Who you talk to, month by month"
-            hint="A month-by-month race between the people you message, counting
-            messages as they add up. The bars reorder as friendships take over and
-            others go quiet."
+            hint="A running total of messages per chat, month by month. A bar stops
+            growing when the chat goes quiet."
             rows={contactRace}
             formatValue={formatCount}
             ariaLabel="Bar chart race of cumulative messages per contact"
@@ -197,14 +196,15 @@
 
         <GuideSection
             id="messages-balance"
-            title="Who chases whom"
-            hint="One dot per person, sized by how big the thread is: the messages you sent them across, the ones they sent you up, both on a logarithmic scale. The dotted line is an even split — below it you're the one carrying the conversation, above it they are. Group threads sit this one out: you're one voice among many in them."
+            title="Who writes more"
+            hint="One dot per person, larger the more messages you have together: across, the ones you sent; up, the ones they sent. Both scales are logarithmic. On the dotted line you each wrote as much; below it you wrote more, above it they did. Groups are left out."
         >
             {#if balance.length}
                 <p class="coverage">
                     You wrote <b>{share(stats.sentMessages, stats.totalMessages)}%</b>
-                    of everything in this export, and followed up on your own message
-                    <b>{myDoubleTexts.toLocaleString()}</b> times without waiting for an answer.
+                    of the messages. And
+                    <b>{myDoubleTexts.toLocaleString()}</b> times, more than five minutes after your last
+                    message and with no answer yet, you wrote again.
                 </p>
                 <ChartFrame
                     chart={() => conversationBalanceChart(balance)}
@@ -217,13 +217,13 @@
 
         <GuideSection
             id="messages-starters"
-            title="Who reaches out first"
-            hint="Not who writes the most, but who breaks the silence: for each person, the share of conversations opened by your message against theirs. The number on the right is how many conversations there were. Groups sit out here too."
+            title="Who writes first"
+            hint="For each person, the share of conversations you started and the share they did. A conversation starts with the first message after six hours of silence. The number on the right is how many you had. Groups are left out."
         >
             {#if balance.length}
                 <p class="coverage">
-                    Of the <b>{openings.total.toLocaleString()}</b> conversations in this export,
-                    you opened
+                    Of the <b>{openings.total.toLocaleString()}</b> conversations, groups included,
+                    you started
                     <b>{share(openings.mine, openings.total)}%</b>.
                 </p>
                 <ChartFrame
@@ -238,16 +238,15 @@
         <GuideSection
             id="messages-reply-times"
             title="Who answers faster"
-            hint="Your median reply time to someone against theirs to you, both on a logarithmic scale. Below the dotted line they answer you faster than you answer them; above it you're the quick one. Only replies inside a live conversation count — a message sent after a night's sleep isn't a reply time, and groups are left out."
+            hint="One dot per person: across, your median reply time; up, theirs. Both scales are logarithmic. Below the dotted line they answer faster, above it you do. A message after six hours of silence starts a new conversation, so it isn't counted as a reply. Groups are left out."
         >
             {#if replyTimes.length}
                 <p class="coverage">
-                    You answer in <b>
+                    Half of your replies take under <b>
                         {stats.myMedianReplySeconds === null
                             ? '—'
                             : formatDelay(stats.myMedianReplySeconds)}
-                    </b>
-                    on median, they answer you in
+                    </b>, half of theirs under
                     <b>
                         {stats.theirMedianReplySeconds === null
                             ? '—'
@@ -259,16 +258,14 @@
                     share={{ name: 'reply-times' }}
                 />
             {:else}
-                <p class="empty">
-                    Not enough back-and-forth in this export to measure reply times.
-                </p>
+                <p class="empty">Not enough replies here to time them.</p>
             {/if}
         </GuideSection>
 
         <GuideSection
             id="messages-ridgeline"
-            title="Friendships over time"
-            hint="One ridge per person, stacked in the order they first appear in your messages. The swells are the months a friendship ran hot; the flat stretches are the months it didn't."
+            title="Chat by chat, over the years"
+            hint="One row per chat, for the fifteen with the most messages, from the oldest to the newest. The higher the ridge, the more messages that month."
         >
             {#if ridgeRows.length}
                 <div class="bleed">
@@ -284,8 +281,8 @@
 
         <GuideSection
             id="messages-reactions"
-            title="How people react"
-            hint="The emojis landing on your messages, against the ones you put on theirs. The two rarely match: people react to you in their own vocabulary."
+            title="Reactions, by emoji"
+            hint="The ten emoji used most as reactions, on your messages and on the ones you received."
         >
             {#if reactions.length}
                 {#if topReactor}

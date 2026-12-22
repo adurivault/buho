@@ -188,7 +188,7 @@ describe('the guides of recorded tracks', () => {
             );
             expect(queries.getTrackSummary).toHaveBeenCalledWith('garmin', undefined);
             expect(prose('positions-file')).toContain(
-                '3 outings, and 75% of the points have a heart rate'
+                '3 of them here, and 75% of the points have a heart rate'
             );
             await waitFor(() =>
                 expect(prose('positions-day')).toContain('2 points and 1 km on the day shown.')
@@ -200,14 +200,14 @@ describe('the guides of recorded tracks', () => {
                 '2 sports here, the most ground covered running, 30 km'
             );
             expect(prose('positions-days')).toContain('20 km of running');
-            expect(prose('positions-days')).toContain('2 have one and 0 have none');
-            expect(prose('positions-days')).toContain(fold(`${formatKm(25)}, on`));
+            expect(prose('positions-days')).toContain(fold(`in a day is ${formatKm(25)}, on`));
         });
 
         it('opens the day of the longest outing on request', async () => {
             mockExport();
             renderGuide('garmin');
-            const button = await screen.findByRole('button', { name: 'Show that day' });
+            // The first is the longest outing's, the other the farthest day's.
+            const [button] = await screen.findAllByRole('button', { name: 'Show that day' });
             button.click();
             await waitFor(() =>
                 expect(queries.getTrackDayPoints).toHaveBeenLastCalledWith('garmin', '2024-03-02')

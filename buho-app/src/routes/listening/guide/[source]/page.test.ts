@@ -264,13 +264,13 @@ describe('listening guide', () => {
             expect(prose('listening-years')).toContain('5 here.');
         });
 
-        it('ends on the Explorer and the Others page', () => {
+        it('ends on the Explorer and the page of more charts', () => {
             render(SpotifyGuide);
             expect(screen.getByRole('link', { name: 'Open the Explorer' })).toHaveAttribute(
                 'href',
                 '/listening/explore'
             );
-            expect(screen.getByRole('link', { name: 'See Others' })).toHaveAttribute(
+            expect(screen.getByRole('link', { name: 'More charts' })).toHaveAttribute(
                 'href',
                 '/listening/others'
             );
