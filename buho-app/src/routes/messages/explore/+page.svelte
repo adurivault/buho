@@ -1,8 +1,8 @@
 <script lang="ts">
     import { networkLabel } from '#lib/data/sources/catalog.ts';
     import { trackControl } from '#lib/analytics.ts';
-    import ContactRankingPanel from '#lib/components/visualizations/ContactRankingPanel.svelte';
     import ConversationReader from '#lib/components/visualizations/ConversationReader.svelte';
+    import ConversationTimelines from '#lib/components/visualizations/ConversationTimelines.svelte';
     import EmojiTally from '#lib/components/visualizations/EmojiTally.svelte';
     import type { Indicator } from '#lib/components/visualizations/ExplorerIndicators.svelte';
     import ExplorerPanel from '#lib/components/visualizations/ExplorerPanel.svelte';
@@ -20,11 +20,8 @@
     import { formatAt } from '#lib/utils/dates.ts';
     import { tallyEmojis } from '#lib/utils/emoji.ts';
     import { truncate } from '#lib/utils/text.ts';
-    import {
-        rankContacts,
-        readThread,
-        type ReaderSpot,
-    } from '#lib/visualizations/conversations.ts';
+    import { resolveTimeDomain } from '#lib/visualizations/constellation.ts';
+    import { readThread, type ReaderSpot } from '#lib/visualizations/conversations.ts';
 
     const CONTACT = 'contact';
 
@@ -84,10 +81,11 @@
         ];
     });
 
-    // Each bar has a side per direction: a filter on one would leave the other
-    // empty on every row, so the ranking ignores it along with its own.
-    const rankedMessages = explorer.except(CONTACT, 'direction');
-    const ranking = $derived(rankContacts(rankedMessages.points, explorer.measure.of));
+    // Each line says how much of the conversation is yours: a filter on one
+    // direction would make that all or nothing on every line, so the timelines
+    // ignore it along with their own.
+    const conversations = explorer.except(CONTACT, 'direction');
+    const history = $derived(resolveTimeDomain(explorer.points));
 
     // --- Emoji ------------------------------------------------------------------
 
@@ -186,12 +184,14 @@
     {tooltip}
     searchPlaceholder="Search the messages"
     rightName="conversations"
+    rightWidth="calc((100% - 1rem) * 0.36)"
 >
     {#snippet right()}
-        <ExplorerPanel label="Contact ranking" stackedHeight="22rem">
-            <ContactRankingPanel
-                rows={ranking}
-                measureLabel={explorer.measure.label.toLowerCase()}
+        <ExplorerPanel label="Conversations" stackedHeight="22rem">
+            <ConversationTimelines
+                points={conversations.points}
+                domain={explorer.window.time ?? history}
+                measure={explorer.measure}
                 selected={contact}
                 onSelect={(name) => open(name, null, 'bar')}
             />

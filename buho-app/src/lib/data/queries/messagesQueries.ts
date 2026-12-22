@@ -394,7 +394,7 @@ export interface MessageBasePoint extends ExplorerPoint, SearchablePoint {
     reactions: string;
     words: number;
     chars: number;
-    /** Not filter dimensions: the ranking panel splits group threads with them. */
+    /** Not filter dimensions: the timelines name who writes in a group with them. */
     isGroup: boolean;
     fSender: string;
     /**

@@ -93,6 +93,10 @@ export const formatFullDay = (day: string): string =>
 export const formatMonth = (day: string): string =>
     inWords(dayMs(day), day, { month: 'short', year: 'numeric' });
 
+/** Several months of one year, by a day in the first and one in the last: "Jul – Sep 2023". */
+export const formatMonths = (first: string, last: string): string =>
+    `${monthName(new Date(dayMs(first)).getUTCMonth())} – ${formatMonth(last)}`;
+
 /** A stored time: "14 July 2023, 18:42". */
 export const formatMoment = (at: string): string =>
     inWords(stampMs(at), at, {

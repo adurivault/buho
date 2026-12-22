@@ -121,7 +121,7 @@ const PAGES = [
         shots: [
             wholePage('messages'),
             { file: 'messages-constellation', region: '.constellation-layout' },
-            { file: 'messages-conversations', region: 'section[aria-label="Contact ranking"]' },
+            { file: 'messages-conversations', region: 'section[aria-label="Conversations"]' },
         ],
     },
     {
@@ -243,8 +243,9 @@ try {
 async function loadDemo(page, url, region) {
     await page.goto(url);
     await page.getByRole('button', { name: 'Load demo data' }).click();
-    // Off the charts, so no point is hovered and no tooltip is drawn.
-    await page.mouse.move(0, 0);
+    // On the header: off the charts, so no tooltip is drawn, and off the rail,
+    // which opens over the page while it is pointed at.
+    await page.mouse.move(400, 5);
     await page.locator(region).first().waitFor({ state: 'visible', timeout: 300_000 });
     await page.waitForFunction(
         () => {

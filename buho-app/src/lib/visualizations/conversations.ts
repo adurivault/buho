@@ -1,60 +1,128 @@
 /**
- * What the messages Explorer's right half draws from the selected messages: the
- * ranking of conversations, and the stretch of one that is open for reading.
+ * What the messages Explorer's right half draws from the selected messages: each
+ * conversation's timeline, and the stretch of one that is open for reading.
  */
 import type { MessageBasePoint } from '#lib/data/queries/messagesQueries.ts';
 import { topNSlices } from '#lib/explorer/crossfilter.ts';
+import { bucketFinder, type TimeBuckets } from './timeBuckets';
 
-/** Conversations listed: enough to scroll, not to drown. */
-const RANKED = 60;
-/** Past this many people in a group, the segments are thinner than a pixel. */
-const PARTICIPANTS = 10;
+/** Conversations listed, the biggest ones: enough to scroll, not to drown. */
+const LISTED = 100;
+/** People named in a group before the rest is folded into "Other". */
+const PEOPLE = 5;
 
-/** One conversation's bar. */
-export interface ContactRankRow {
+/** One conversation, summed up over the selected messages. */
+export interface ConversationRow {
     contact: string;
     /** Total for the active measure, both sides of the conversation. */
-    messages: number;
+    total: number;
     /** The part of that total written by the user. */
     sent: number;
     isGroup: boolean;
-    /** Group threads only: what each of the others wrote, biggest first, the rest as "Other". */
-    parts?: { sender: string; value: number }[];
+    /** The days of its first and last messages, in epoch ms read as UTC. */
+    first: number;
+    last: number;
+    /** What each time bucket holds of the total. */
+    amounts: number[];
+    /** Groups only: what each of the others wrote, biggest first, the rest as "Other". */
+    people?: { sender: string; value: number }[];
 }
 
-/** The conversations holding most of `points`, each split between its people. */
-export function rankContacts(
+export interface ConversationTimelines {
+    /** The biggest conversations, biggest first. */
+    rows: ConversationRow[];
+    /** How many there are, listed or not. */
+    count: number;
+    /** The most any listed conversation holds in one bucket: the top of their shared scale. */
+    peak: number;
+}
+
+/** The conversations holding most of `points`, each spread over `buckets`. */
+export function conversationTimelines(
     points: Iterable<MessageBasePoint>,
-    weight: (message: MessageBasePoint) => number
-): ContactRankRow[] {
+    weight: (message: MessageBasePoint) => number,
+    buckets: TimeBuckets
+): ConversationTimelines {
+    const bucketOf = bucketFinder(buckets);
+    const width = buckets.edges.length - 1;
     const threads = new Map<
         string,
-        { messages: number; sent: number; isGroup: boolean; senders: Map<string, number> }
+        Omit<ConversationRow, 'contact' | 'people'> & { senders: Map<string, number> }
     >();
     for (const point of points) {
         let thread = threads.get(point.fContact);
         if (!thread) {
-            thread = { messages: 0, sent: 0, isGroup: point.isGroup, senders: new Map() };
+            thread = {
+                total: 0,
+                sent: 0,
+                isGroup: point.isGroup,
+                first: point.x,
+                last: point.x,
+                amounts: new Array<number>(width).fill(0),
+                senders: new Map(),
+            };
             threads.set(point.fContact, thread);
         }
         const amount = weight(point);
-        thread.messages += amount;
+        thread.total += amount;
+        if (point.x < thread.first) thread.first = point.x;
+        if (point.x > thread.last) thread.last = point.x;
+        const bucket = bucketOf(point.x);
+        if (bucket !== -1) thread.amounts[bucket] += amount;
         if (point.fDirection === 'Sent') thread.sent += amount;
         else thread.senders.set(point.fSender, (thread.senders.get(point.fSender) ?? 0) + amount);
     }
-    return [...threads]
-        .sort(([, a], [, b]) => b.messages - a.messages)
-        .slice(0, RANKED)
+    const rows = [...threads]
+        .sort(([, a], [, b]) => b.total - a.total)
+        .slice(0, LISTED)
         .map(([contact, { senders, ...thread }]) => ({
             contact,
             ...thread,
-            parts: thread.isGroup
-                ? topNSlices(senders, PARTICIPANTS).map(({ value, amount }) => ({
+            people: thread.isGroup
+                ? topNSlices(senders, PEOPLE).map(({ value, amount }) => ({
                       sender: value,
                       value: amount,
                   }))
                 : undefined,
         }));
+    const peak = rows.reduce((max, { amounts }) => Math.max(max, ...amounts), 0);
+    return { rows, count: threads.size, peak };
+}
+
+export type ConversationOrder = 'biggest' | 'oldest' | 'latest';
+
+/** The rows in another order; the bigger conversation first where two tie. */
+export function orderConversations(
+    rows: ConversationRow[],
+    order: ConversationOrder
+): ConversationRow[] {
+    if (order === 'biggest') return rows;
+    return rows.toSorted((a, b) => (order === 'oldest' ? a.first - b.first : b.last - a.last));
+}
+
+/** A stretch of a timeline in one shade: from bucket `from` up to `to`, at `level`. */
+export interface TimelineRun {
+    from: number;
+    to: number;
+    /** 1 for the palest shade. */
+    level: number;
+}
+
+/**
+ * A timeline as runs of equal shade, the empty buckets left out. The shade
+ * follows the square root of the amount: a conversation of a few messages a
+ * month still shows beside one of a thousand.
+ */
+export function timelineRuns(amounts: number[], peak: number, levels: number): TimelineRun[] {
+    const runs: TimelineRun[] = [];
+    amounts.forEach((amount, i) => {
+        if (amount <= 0) return;
+        const level = Math.max(1, Math.ceil(Math.sqrt(amount / peak) * levels));
+        const previous = runs.at(-1);
+        if (previous?.to === i && previous.level === level) previous.to = i + 1;
+        else runs.push({ from: i, to: i + 1, level });
+    });
+    return runs;
 }
 
 /** Where a thread is open: around which message, and how far on each side. */

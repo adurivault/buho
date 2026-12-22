@@ -172,7 +172,7 @@ function presetColor(key: string, value: string, color: () => string): void {
     dimPresets.set(value, color);
 }
 
-// The Direction pie and the conversation ranking name the same two things, so
+// The Direction pie and the conversations' timelines name the same two things, so
 // the pair is pinned rather than handed out in whatever order they first render.
 presetColor('direction', 'Sent', sentColor);
 presetColor('direction', 'Received', receivedColor);

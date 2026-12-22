@@ -20,7 +20,7 @@
     /**
      * The messages a search found, newest first, across every conversation.
      *
-     * The constellation shows where the hits fall and the ranking who they are
+     * The constellation shows where the hits fall and the timelines who they are
      * with; this is the list that lets you read them. A row opens its
      * conversation at that message — a hit on its own is rarely the whole story.
      */
