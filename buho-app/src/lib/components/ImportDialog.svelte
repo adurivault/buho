@@ -74,9 +74,11 @@
 
     async function handleFileChange(event: Event) {
         const target = event.target as HTMLInputElement;
-        const files = target.files;
+        // Copied before the reset, which lets the same file be picked again: the
+        // browser empties this very list with it.
+        const files = Array.from(target.files ?? []);
         target.value = '';
-        if (files && files.length > 0) {
+        if (files.length > 0) {
             await dataStore.handleFilesUpload(files, {
                 pick: picked,
                 surface: 'dialog',

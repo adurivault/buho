@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/svelte';
 import '@testing-library/jest-dom/vitest';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import DropZone from './DropZone.svelte';
+import { pickFile } from './pickFile.testing.ts';
 import { dataStore } from '#lib/stores/dataStore.svelte.ts';
 
 /**
@@ -49,6 +50,22 @@ describe('DropZone', () => {
 
         window.removeEventListener('drop', onWindowDrop);
         expect(onWindowDrop).not.toHaveBeenCalled();
+    });
+
+    test('a picked file reaches the importer, though the input is reset', async () => {
+        const upload = vi.spyOn(dataStore, 'handleFilesUpload').mockResolvedValue(undefined);
+        const { container } = render(DropZone, {
+            props: { surface: 'source-page', expected: 'garmin' },
+        });
+
+        const file = new File(['x'], 'export.zip');
+        await pickFile(container.querySelector('input[accept]') as HTMLInputElement, file);
+
+        expect(upload).toHaveBeenCalledWith([file], {
+            pick: 'file',
+            surface: 'source-page',
+            expected: 'garmin',
+        });
     });
 
     test('a click anywhere on the zone opens the file picker', async () => {

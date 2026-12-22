@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/svelte';
 import '@testing-library/jest-dom/vitest';
 import ImportDialog from './ImportDialog.svelte';
+import { pickFile } from './pickFile.testing.ts';
 import { tick } from 'svelte';
 import { dataStore } from '#lib/stores/dataStore.svelte.ts';
 import { uiStore } from '#lib/stores/uiStore.svelte.ts';
@@ -189,6 +190,19 @@ describe('ImportDialog', () => {
         expect(reachedWindow).not.toHaveBeenCalled();
 
         window.removeEventListener('drop', reachedWindow);
+    });
+
+    it('hands a picked file to the importer, though the input is reset', async () => {
+        const upload = vi.spyOn(dataStore, 'handleFilesUpload').mockResolvedValue(undefined);
+        const { container } = render(ImportDialog, {
+            props: { open: true, onClose: vi.fn() },
+        });
+
+        const file = new File(['x'], 'export.zip');
+        await pickFile(container.querySelector('input[accept]') as HTMLInputElement, file);
+
+        expect(upload).toHaveBeenCalledWith([file], { pick: 'file', surface: 'dialog' });
+        upload.mockRestore();
     });
 
     it('closes on Escape', async () => {
