@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import { decodeAttributedBody } from './attributedBody';
 import { attributedBody } from './chatDb.testutil';
