@@ -32,7 +32,7 @@ describe('SourceNav', () => {
             'href',
             '/listening/guide'
         );
-        expect(screen.getByRole('link', { name: 'Others' })).toHaveAttribute(
+        expect(screen.getByRole('link', { name: 'More charts' })).toHaveAttribute(
             'href',
             '/listening/others'
         );

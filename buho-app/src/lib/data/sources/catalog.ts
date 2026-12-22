@@ -692,7 +692,7 @@ export const CATALOG_SOURCES: CatalogSource[] = [
             label: 'Open Strava',
         },
         guide: {
-            intro: 'One request exports every activity you uploaded, in its original format.',
+            intro: 'One request exports every activity on your account, each in its original format.',
             get: 'Request it from Strava',
             steps: [
                 'Sign in if Strava asks. The page is also under <strong>Settings</strong> &rarr; <strong>My Account</strong>.',

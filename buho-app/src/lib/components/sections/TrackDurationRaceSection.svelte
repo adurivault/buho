@@ -36,7 +36,7 @@
 </script>
 
 <BarChartRace
-    title="Bar Chart Race: tracks"
+    title="Tracks over time"
     {rows}
     {formatValue}
     formatName={truncateLabel}

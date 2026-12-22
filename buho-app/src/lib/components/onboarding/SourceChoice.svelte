@@ -46,17 +46,15 @@
     </span>
     <span class="lead-name">{lead.label}</span>
     <span class="lead-why">
-        Export is a button inside the app, on one conversation at a time. Nothing to request and
-        nobody to wait for: about two minutes, and one long thread with somebody you have known for
-        years is already enough to see something.
+        The export is a button in the app, one chat at a time. It takes about two minutes, and one
+        long chat is enough to see something.
     </span>
     <span class="lead-cta">Show me how →</span>
 </button>
 
 <p class="rest-lede">
-    <strong>Or ask another service.</strong> Most of these are a request rather than a download: you ask,
-    the service takes its own time, and the file is waiting when you come back. Nothing stops you doing
-    both: send a request now, then carry on with WhatsApp while it is being prepared.
+    <strong>Or pick another one.</strong> Most prepare the file, then email you when it is ready. You
+    can send the request now and try WhatsApp while you wait.
 </p>
 
 <ul class="others">

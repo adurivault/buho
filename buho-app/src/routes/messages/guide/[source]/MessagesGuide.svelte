@@ -1,10 +1,9 @@
 <script lang="ts">
     import { resolve } from '$app/paths';
     import { Guide } from '#lib/guide/guide.svelte.ts';
-    import { busiestDay } from '#lib/guide/days.ts';
+    import { busiestDay, longestGap } from '#lib/guide/days.ts';
     import {
         getChatDays,
-        getChatPoints,
         getChatRanking,
         getChatWeekHours,
         getChatsSummary,
@@ -12,7 +11,6 @@
         getGapBins,
         getReactionRanking,
         getReplyTimes,
-        type ChatPoint,
         type GuideNetwork,
     } from '#lib/data/queries/messagesGuideQueries.ts';
     import { formatDay, hourLabel } from '#lib/utils/dates.ts';
@@ -22,7 +20,6 @@
         SESSION_BIN,
         chatListing,
         chatRows,
-        excerpt,
         extraParts,
         formatGap,
         gapRows,
@@ -34,7 +31,6 @@
 
     import DayLine from '#lib/components/guide/DayLine.svelte';
     import DayPicker from '#lib/components/guide/DayPicker.svelte';
-    import GuideConstellation from '#lib/components/guide/GuideConstellation.svelte';
     import GuideFigure from '#lib/components/guide/GuideFigure.svelte';
     import GuideShell from '#lib/components/guide/GuideShell.svelte';
     import GuideStep from '#lib/components/guide/GuideStep.svelte';
@@ -43,13 +39,14 @@
     import GuideYearStrips from '#lib/components/guide/GuideYearStrips.svelte';
     import JsonListing from '#lib/components/guide/JsonListing.svelte';
     import RankedBars from '#lib/components/guide/RankedBars.svelte';
+    import ShowDay from '#lib/components/guide/ShowDay.svelte';
     import MeasureToggle from '#lib/components/visualizations/MeasureToggle.svelte';
 
     /**
      * What one service's export of your messages records, told by what a
      * reader learns from it, in three parts: the file and what it leaves out;
      * the chats, where a conversation ends and how long a reply takes; then
-     * one day, a week, and how far back it all goes. WhatsApp writes a text
+     * when each side writes, how far back it all goes, and the silences. WhatsApp writes a text
      * file per chat; Messenger and Instagram, both Meta's, the same JSON, which
      * also has the photos, the unsent messages and the reactions.
      *
@@ -69,7 +66,7 @@
     const STEPS = $derived([
         { id: 'messages-file', title: meta ? 'One folder per chat' : 'One line per message' },
         { id: 'messages-chats', title: 'Chats and conversations' },
-        { id: 'messages-days', title: 'From one day to years' },
+        { id: 'messages-days', title: 'Who writes when' },
     ]);
 
     const guide = new Guide({
@@ -81,7 +78,6 @@
             summary: getChatsSummary(source, range),
             history: getChatDays(source),
             chats: getChatRanking(source, undefined, range),
-            points: getChatPoints(source, range),
             gaps: getGapBins(source, range),
             replies: getReplyTimes(source, range),
             everyone: getChatWeekHours(source, null, range),
@@ -91,10 +87,9 @@
         }),
         holds: ({ summary }) => summary.messages > 0,
     });
-    const { blank, ready, day, days, history, period, spanDays, emptyDays } = $derived(guide);
+    const { blank, ready, day, days, history, period } = $derived(guide);
     const summary = $derived(guide.figures?.summary);
     const chats = $derived(guide.figures?.chats ?? []);
-    const points = $derived(guide.figures?.points ?? []);
     const gaps = $derived(guide.figures?.gaps ?? []);
     const replies = $derived(guide.figures?.replies);
     const reactions = $derived(guide.figures?.reactions ?? []);
@@ -104,6 +99,7 @@
     const count = (kind: string) => summary?.kinds[kind] ?? 0;
     const extras = $derived(extraParts(summary ?? null));
     const busiest = $derived(busiestDay(days));
+    const silence = $derived(longestGap(days));
     const myPeak = $derived(peakCell(guide.figures?.mine ?? []));
     const theirPeak = $derived(peakCell(guide.figures?.theirs ?? []));
 
@@ -126,16 +122,6 @@
     ];
     let side = $state<'everyone' | 'mine' | 'theirs'>('everyone');
     const week = $derived(guide.figures?.[side] ?? []);
-
-    function messageTooltip({ chat, sender, text, at }: ChatPoint) {
-        return {
-            title: chat,
-            lines: [
-                `${sender} · ${formatDay(at)}, ${at.slice(11, 16)}`,
-                ...(text ? [excerpt(text)] : []),
-            ],
-        };
-    }
 
     /* --- replies ------------------------------------------------------------------- */
 
@@ -170,11 +156,13 @@
     steps={STEPS}
     unit={{ one: 'message', many: 'messages' }}
     sample="invented chats"
+    invitation={source === 'messenger' ? "Let's explore what's in them." : undefined}
 >
     {#snippet lede()}
         {#if source === 'messenger'}
-            Facebook’s “Download your information”, asked for in JSON, has a folder for each of your
-            Messenger chats: every message, with its sender, its time and its reactions.
+            Your Messenger chats come in two downloads: Facebook’s “Download your information” for
+            the groups and the older chats, and one of its own for the chats encrypted since late
+            2023. Each message is there with its sender, its time and its reactions.
         {:else if source === 'instagram'}
             Instagram’s “Download your information”, asked for in JSON, has a folder for each of
             your chats in direct messages: every message, with its sender, its time and its
@@ -196,8 +184,9 @@
         {#if meta}
             <div class="guide-prose">
                 <p>
-                    Each chat is a folder in <code>messages/inbox</code>, its messages in a file
-                    named
+                    {#if source === 'messenger'}In “Download your information”, asked for in JSON,
+                        each{:else}Each{/if} chat is a folder in <code>messages/inbox</code>, its
+                    messages in a file named
                     <code>message_1.json</code>, then <code>message_2.json</code> and on when there are
                     many. Message requests and archived chats have folders of their own, beside the inbox.
                     A message looks like this:
@@ -356,11 +345,12 @@
     <GuideStep id="messages-days">
         <div class="guide-prose">
             <p>
-                Every message has its date and time, so a day can be laid out message by message{#if blank || (ready && day && dayMessages.length > 0)}:
+                Every message has its date and time. On one day, they show who wrote and how long
+                the answer took{#if blank || (ready && day && dayMessages.length > 0)}:
                     <GuideValue value={() => dayMessages.length.toLocaleString()} />
-                    {plural(dayMessages.length, 'message')} on the day shown{/if}. Every day added
-                together, by weekday and hour, gives a week{#if blank || (ready && myPeak)}: you
-                    write most on
+                    {plural(dayMessages.length, 'message')} on the day shown{/if}. Over all the
+                days, they show when each side writes{#if blank || (ready && myPeak)}: you most of
+                    all on
                     <GuideValue value={() => `${WEEKDAY_NAMES[myPeak!.dow]}s`} /> around
                     <GuideValue
                         value={() => hourLabel(myPeak!.hour)}
@@ -416,32 +406,21 @@
                 </p>
             {/if}
             <p>
-                A day without a message is simply absent from the {meta
-                    ? 'export'
-                    : 'file'}{#if blank || (ready && spanDays > 1)}:
-                    {#if blank || emptyDays > 0}
-                        of the <GuideValue value={() => spanDays.toLocaleString()} />
-                        days from the first message to the last,
-                        <GuideValue value={() => days.length.toLocaleString()} />
-                        {plural(days.length, 'has', 'have')} at least one and
-                        <GuideValue value={() => emptyDays.toLocaleString()} />
-                        {plural(emptyDays, 'has', 'have')} none{:else}
-                        each of the <GuideValue value={() => spanDays.toLocaleString()} />
-                        days from the first message to the last has at least one{/if}{#if blank || busiest};
-                        the busiest, <GuideValue value={() => formatDay(busiest!.date)} />, has
-                        <GuideValue value={() => busiest!.value.toLocaleString()} />
-                        {plural(busiest?.value, 'message')}{/if}{/if}.
+                Scrolling through a chat, you don’t see the days without a message. On a calendar
+                they are the blanks{#if blank || (ready && silence)}, the longest of them
+                    <GuideValue value={() => silence!.days.toLocaleString()} />
+                    {plural(silence?.days, 'day')} in a row, after
+                    <GuideValue value={() => formatDay(silence!.after)} />{/if}.
+                {#if blank || (ready && busiest)}
+                    The busiest day, <GuideValue value={() => formatDay(busiest!.date)} />, has
+                    <GuideValue value={() => busiest!.value.toLocaleString()} />
+                    {plural(busiest?.value, 'message')}.
+                    {#if ready && busiest}
+                        <ShowDay date={busiest.date} />
+                    {/if}
+                {/if}
             </p>
         </div>
-
-        <GuideFigure
-            caption="One dot per message, by date and time of day. Hover a dot to read it; click it to open its day above."
-            ready={points.length > 0}
-            placeholderHeight={480}
-            bare
-        >
-            <GuideConstellation {points} tooltip={messageTooltip} />
-        </GuideFigure>
 
         <GuideFigure
             caption="One row per year, one column per day. Click a day to open it above."
@@ -456,7 +435,7 @@
 
         <div class="guide-links">
             <a class="guide-cta" href={resolve('/messages/explore')}>Open the Explorer</a>
-            <a class="guide-link" href={resolve('/messages/others')}>See Others</a>
+            <a class="guide-link" href={resolve('/messages/others')}>More charts</a>
         </div>
     </GuideStep>
 </GuideShell>

@@ -8,10 +8,9 @@ import { rememberLibrary } from '../sources/applePhotos/previews';
  * Everything the user can hand over — a zip, a picked folder, loose files, a
  * drag-and-drop — reduced to one flat list of lazily-readable entries.
  *
- * Browser support is the constraint here: `webkitdirectory` (folder picker) and
- * `DataTransferItem.webkitGetAsEntry` (dropped folders) both work on Chrome and
- * Firefox ≥ 50. The File System Access API (`showDirectoryPicker`) would be
- * nicer and is Chrome-only, so it is deliberately not used.
+ * A folder comes in three ways: dropped (`DataTransferItem.webkitGetAsEntry`),
+ * picked with the File System Access API where there is one (`folderPicker.ts`),
+ * or picked with a `webkitdirectory` input everywhere else.
  */
 
 /** Text files worth opening. Everything else in an export is an attachment. */
@@ -280,14 +279,18 @@ export function collectDrop(dataTransfer: DataTransfer): DropContents {
 
     const files = Array.from(dataTransfer.files ?? []);
 
-    return {
-        async read() {
-            if (roots.length === 0) return entriesFromFileList(files);
-            const out: ImportEntry[] = [];
-            for (const root of roots) {
-                await walkEntry(root, out);
-            }
-            return out;
-        },
-    };
+    return roots.length === 0
+        ? { read: () => entriesFromFileList(files) }
+        : { read: () => readRoots(roots) };
+}
+
+/** The same, for one folder picked rather than dropped. */
+export function collectFolder(root: FileSystemEntryLike): DropContents {
+    return { read: () => readRoots([root]) };
+}
+
+async function readRoots(roots: FileSystemEntryLike[]): Promise<ImportEntry[]> {
+    const out: ImportEntry[] = [];
+    for (const root of roots) await walkEntry(root, out);
+    return out;
 }

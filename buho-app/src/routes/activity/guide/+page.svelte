@@ -1,7 +1,6 @@
 <script lang="ts">
     import { resolve } from '$app/paths';
     import { Guide } from '#lib/guide/guide.svelte.ts';
-    import { busiestDay } from '#lib/guide/days.ts';
     import {
         getActivityDays,
         getActivityPoints,
@@ -48,14 +47,14 @@
      * What a Google My Activity export lists, told by what a reader learns
      * from it, in three parts: one entry and what comes with it, the
      * approximate location among them; the searches kept as typed and the
-     * videos without durations; then one day, a week, and how far back it all
-     * goes.
+     * videos without durations; then the times, all in UTC, and what that does
+     * to a day, a week and the years.
      */
 
     const STEPS = [
         { id: 'activity-entry', title: 'One entry' },
         { id: 'activity-searches', title: 'Searches and videos' },
-        { id: 'activity-days', title: 'From one day to years' },
+        { id: 'activity-days', title: 'Times without a time zone' },
     ];
 
     const guide = new Guide({
@@ -74,7 +73,7 @@
         }),
         holds: ({ summary }) => summary.entries > 0,
     });
-    const { blank, ready, day, days, period, spanDays, emptyDays } = $derived(guide);
+    const { blank, ready, day, period, spanDays, emptyDays } = $derived(guide);
     const summary = $derived(guide.figures?.summary);
     const points = $derived(guide.figures?.points ?? []);
     const youtube = $derived(guide.figures?.youtube);
@@ -94,10 +93,6 @@
     const topSite = $derived(search?.sites[0] ?? null);
     const topChannel = $derived(youtube?.channels[0] ?? null);
     const mostWatched = $derived(youtube?.replays[0] ?? null);
-    const busiest = $derived(busiestDay(days));
-    const spanText = $derived(spanDays.toLocaleString());
-    const daysText = $derived(days.length.toLocaleString());
-    const emptyText = $derived(emptyDays.toLocaleString());
 
     /* --- one word, over the years ------------------------------------------- */
 
@@ -365,12 +360,10 @@
             <p>
                 Every entry has its time in UTC, with no word of the time zone you were in. Here the
                 times are shown in this browser’s time zone, so a search made one evening abroad can
-                be shown in the middle of the night. With that in mind, a day can be laid out entry
-                by entry{#if blank || (ready && day && dayEntries.value.length > 0)}:
+                be shown in the middle of the night. The day below is drawn that way{#if blank || (ready && day && dayEntries.value.length > 0)}:
                     <GuideValue value={() => dayEntries.value.length.toLocaleString()} />
-                    {plural(dayEntries.value.length, 'entry', 'entries')} on the day shown{/if}.
-                Every day added together, by weekday and hour, gives a week{#if blank || (ready && weekPeak)}:
-                    the most entries are on
+                    {plural(dayEntries.value.length, 'entry', 'entries')} on the day shown{/if}, and
+                so is the week under it{#if blank || (ready && weekPeak)}, busiest on
                     <GuideValue value={() => `${WEEKDAY_NAMES[weekPeak!.dow]}s`} /> around
                     <GuideValue value={() => hourLabel(weekPeak!.hour)} />{/if}.
             </p>
@@ -404,23 +397,18 @@
                     “<GuideValue value={() => entryTitle(oldest!.action, oldest!.label)} />”, on
                     <GuideValue value={() => formatDay(oldest!.at)} />{/if}. With auto-delete on,
                 nothing is older than 3, 18 or 36 months, and it has been on by default for new
-                accounts since 2020. Nothing is saved while a setting is paused, either.
+                accounts since 2020. Nothing is saved while a setting is paused, either, so a day
+                without an entry is a day away from Google or a day it wasn’t saving, and the file
+                doesn’t say which{#if blank || (ready && emptyDays > 0)}:
+                    <GuideValue value={() => emptyDays.toLocaleString()} />
+                    of the <GuideValue value={() => spanDays.toLocaleString()} /> days from the first
+                    entry to the last{/if}.
             </p>
-            {#if blank || (ready && spanDays > 1)}
-                <p>
-                    {#if blank || emptyDays > 0}
-                        Of the <GuideValue value={() => spanText} /> days from the first entry to the
-                        last, <GuideValue value={() => daysText} />
-                        {plural(days.length, 'has', 'have')} at least one and
-                        <GuideValue value={() => emptyText} />
-                        {plural(emptyDays, 'has', 'have')} none{:else}
-                        Each of the <GuideValue value={() => spanText} /> days from the first entry to
-                        the last has at least one{/if}{#if blank || busiest}; the busiest,
-                        <GuideValue value={() => formatDay(busiest!.date)} />, has
-                        <GuideValue value={() => busiest!.value.toLocaleString()} />
-                        {plural(busiest?.value, 'entry', 'entries')}{/if}.
-                </p>
-            {/if}
+            <p>
+                Put side by side, the days also show where the clock is wrong. The nights are the
+                empty band across the dots below, and during a stay in another time zone the band
+                moves up or down.
+            </p>
         </div>
 
         <GuideFigure
@@ -430,17 +418,6 @@
             bare
         >
             <GuideConstellation {points} tooltip={entryTooltip} />
-        </GuideFigure>
-
-        <GuideFigure
-            caption="One row per year, one column per day. Click a day to open it above."
-            ready={days.length > 0}
-            placeholderHeight={220}
-        >
-            <GuideYearStrips
-                legend="Entries / day"
-                share={{ name: 'activity-per-day', title: 'Google activity per day' }}
-            />
         </GuideFigure>
 
         <div class="guide-links">

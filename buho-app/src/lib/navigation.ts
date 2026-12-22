@@ -98,10 +98,10 @@ const MODULE_PAGES: Record<ModuleId, NavPage[]> = {
             description: EXPLORE_DESCRIPTION,
         },
         {
-            label: 'Others',
+            label: 'More charts',
             href: 'listening/others',
             icon: 'chart-no-axes-column',
-            description: "The charts that didn't earn a place in the guide",
+            description: 'Your tracks month by month, and scatter plots with the axes you pick',
         },
     ],
     positions: [
@@ -120,10 +120,10 @@ const MODULE_PAGES: Record<ModuleId, NavPage[]> = {
             description: EXPLORE_DESCRIPTION,
         },
         {
-            label: 'Others',
+            label: 'More charts',
             href: 'positions/others',
             icon: 'chart-no-axes-column',
-            description: "The maps and charts that didn't earn a place in the guide",
+            description: 'Your time by country and region, and how far you went each day',
         },
     ],
     messages: [
@@ -142,10 +142,10 @@ const MODULE_PAGES: Record<ModuleId, NavPage[]> = {
             description: EXPLORE_DESCRIPTION,
         },
         {
-            label: 'Others',
+            label: 'More charts',
             href: 'messages/others',
             icon: 'chart-no-axes-column',
-            description: 'More charts of who you wrote to, and when',
+            description: 'Who writes more, who writes first and who answers faster',
         },
     ],
     activity: [

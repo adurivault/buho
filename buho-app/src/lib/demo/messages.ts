@@ -24,14 +24,14 @@ import { Random, zipfWeights } from './random';
  *
  * - **Who you talk to, month by month.** Needs contacts to *arrive and leave*.
  *   A friendship that runs flat for eight years draws a rectangle.
- * - **Who chases whom.** Needs the sent/received balance to be *per contact*.
+ * - **Who writes more.** Needs the sent/received balance to be *per contact*.
  *   One global ratio piles every dot onto the diagonal.
- * - **Who reaches out first.** Needs who opens a conversation to be its own
+ * - **Who writes first.** Needs who opens a conversation to be its own
  *   trait: tie it to the balance and the chart is a copy of the previous one.
  * - **Who answers faster.** Needs two reply speeds per contact, mine and
  *   theirs, drawn from different distributions.
- * - **Friendships over time.** The eras again, at monthly resolution.
- * - **How people react.** Needs reactions to be a minority, unevenly spread,
+ * - **Chat by chat, over the years.** The eras again, at monthly resolution.
+ * - **Reactions, by emoji.** Needs reactions to be a minority, unevenly spread,
  *   and *absent from WhatsApp* — which is not a modelling choice but a fact
  *   about the export, and one the sample would be lying about if it ignored it.
  * - **Your conversations in numbers.** Needs media, voice notes and groups to

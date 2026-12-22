@@ -88,9 +88,9 @@ describe('Timeline guide', () => {
             expect(guideQueries.getTimelineSummary).not.toHaveBeenCalled();
         });
 
-        it('points on to the Explorer and the Others page', () => {
+        it('points on to the Explorer and the page of more charts', () => {
             render(Page);
-            expect(screen.getByRole('link', { name: 'See Others' })).toHaveAttribute(
+            expect(screen.getByRole('link', { name: 'More charts' })).toHaveAttribute(
                 'href',
                 '/positions/others'
             );

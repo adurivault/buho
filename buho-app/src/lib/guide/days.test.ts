@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { busiestDay, focusDay } from './days';
+import { busiestDay, focusDay, longestGap } from './days';
 
 const days = (...values: number[]) =>
     values.map((value, i) => ({ date: `2024-03-${String(i + 1).padStart(2, '0')}`, value }));
@@ -19,4 +19,15 @@ describe('focusDay', () => {
 it('busiestDay takes the most, the first of them on a tie', () => {
     expect(busiestDay(days(1, 7, 7))?.date).toBe('2024-03-02');
     expect(busiestDay([])).toBeNull();
+});
+
+it('longestGap counts the days missing between two, and says after which', () => {
+    const on = (...dates: string[]) => dates.map((date) => ({ date, value: 1 }));
+    // Across the change to summer time and the end of a month.
+    expect(longestGap(on('2024-03-01', '2024-03-03', '2024-03-30', '2024-04-02'))).toEqual({
+        days: 26,
+        after: '2024-03-03',
+    });
+    expect(longestGap(on('2024-03-01', '2024-03-02'))).toBeNull();
+    expect(longestGap([])).toBeNull();
 });

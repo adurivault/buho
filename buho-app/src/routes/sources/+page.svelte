@@ -59,7 +59,7 @@
 
 <Seo
     title="Every export Buho reads, and what it takes from each"
-    description="Spotify, Last.fm, Deezer, Google Timeline, Google Activity, Garmin, Strava, WhatsApp, Messenger and Instagram — which export fills which dataset, and how to get hold of one."
+    description="Every export Buho reads, from Spotify and WhatsApp to Garmin and Apple Photos: what each one fills, how long it takes to arrive and how to get it."
     jsonLd={matrixLd}
 />
 
@@ -146,7 +146,9 @@
     </div>
 
     <footer>
-        <a href={resolve('faq')}>Is my data uploaded? And other questions →</a>
+        <a href={resolve('faq')}>
+            Your data stays in your browser: how to check, and other questions →
+        </a>
     </footer>
 </div>
 

@@ -2,6 +2,7 @@
     import { dataStore } from '#lib/stores/dataStore.svelte.ts';
     import { openModal, closeModal } from '#lib/stores/modals.svelte.ts';
     import { collectDrop } from '#lib/data/import/entries.ts';
+    import { canPickFolder, pickFolder as askForFolder } from '#lib/data/import/folderPicker.ts';
     import { warmUpDuckDB } from '#lib/data/db/index.ts';
     import { CATALOG_SOURCES } from '#lib/data/sources/catalog.ts';
     import type { ModuleId } from '#lib/data/modules.ts';
@@ -74,7 +75,7 @@
         const files = Array.from(target.files ?? []);
         target.value = '';
         if (files.length > 0) {
-            await dataStore.handleFilesUpload(files, {
+            await dataStore.handleFiles(files, {
                 pick: picked,
                 surface: 'dialog',
             });
@@ -108,11 +109,17 @@
         fileInput?.click();
     }
 
-    function pickFolder() {
-        picked = 'folder';
+    async function pickFolder() {
         trackEvent('import-start', { pick: 'folder', surface: 'dialog' });
         close();
-        folderInput?.click();
+        if (!canPickFolder()) {
+            picked = 'folder';
+            folderInput?.click();
+            return;
+        }
+        const folder = await askForFolder();
+        if (!folder) return;
+        await dataStore.handleImport(() => folder.read(), { pick: 'folder', surface: 'dialog' });
     }
 
     function toggleHelp() {
@@ -206,21 +213,18 @@
             <h2 class="pr-8 text-lg font-semibold">Import my data</h2>
 
             <p class="mt-1 text-sm text-muted-foreground">
-                Drop any export — music, messages, positions, Google activity, a watch archive — <strong
-                    class="font-medium text-foreground"
-                >
+                Drop any export <strong class="font-medium text-foreground">
                     anywhere on the page
-                </strong>. Buho works out which service each file came from, so you never have to
-                say, and it lands in the right place whichever page you're on. Everything stays in
-                your browser.
+                </strong>. Buho recognises the service it is from, and reads it in your browser
+                without uploading it.
             </p>
 
             {#if dataStore.isDemo}
                 <p
                     class="mt-4 rounded-lg border border-border bg-secondary/30 p-3 text-sm text-muted-foreground"
                 >
-                    You're on the demo listening data right now. It's cleared the moment your own
-                    music import lands — the two are never mixed.
+                    You are looking at demo data. Your own replaces it, module by module, as you
+                    import it.
                 </p>
             {/if}
 
@@ -243,13 +247,7 @@
             >
                 <p class="text-sm font-medium">Drop your export here</p>
                 <p class="mt-1 text-xs text-muted-foreground">
-                    A <code class="text-xs">.zip</code>, an unzipped folder, or loose
-                    <code class="text-xs">.json</code>
-                    /
-                    <code class="text-xs">.txt</code>
-                    /
-                    <code class="text-xs">.xlsx</code>
-                    files — or pick them yourself
+                    A .zip, an unzipped folder or loose files.
                 </p>
                 <div class="mt-4 flex justify-center gap-2">
                     <button
@@ -276,7 +274,7 @@
                     aria-expanded={helpOpen}
                     onclick={toggleHelp}
                 >
-                    <span>I don't have my export yet — how do I get one?</span>
+                    <span>No export yet: how do I get one?</span>
                     <span aria-hidden="true">{helpOpen ? '▾' : '▸'}</span>
                 </button>
 
@@ -313,9 +311,8 @@
                     </div>
 
                     <p class="mt-3 text-xs text-muted-foreground">
-                        These services show their labels in your own language and move the pages
-                        around from time to time. However the files reach you, they stay yours: Buho
-                        reads them here in your browser and never uploads them.
+                        The menus are in your own language, and services move them from time to
+                        time.
                     </p>
 
                     <!-- The same steps, plus what the archive actually holds and

@@ -12,6 +12,7 @@ import { dataStore } from '#lib/stores/dataStore.svelte.ts';
 describe('DropZone', () => {
     afterEach(() => {
         vi.restoreAllMocks();
+        vi.unstubAllGlobals();
     });
 
     function dropFiles(zone: HTMLElement, files: File[]) {
@@ -53,7 +54,7 @@ describe('DropZone', () => {
     });
 
     test('a picked file reaches the importer, though the input is reset', async () => {
-        const upload = vi.spyOn(dataStore, 'handleFilesUpload').mockResolvedValue(undefined);
+        const upload = vi.spyOn(dataStore, 'handleFiles').mockResolvedValue(undefined);
         const { container } = render(DropZone, {
             props: { surface: 'source-page', expected: 'garmin' },
         });
@@ -84,6 +85,29 @@ describe('DropZone', () => {
         expect((click.mock.contexts[1] as HTMLInputElement).hasAttribute('webkitdirectory')).toBe(
             true
         );
+    });
+
+    // The input makes Chrome ask to "upload" the folder; its own picker asks to
+    // view it, which is what happens.
+    test('the browser’s own folder picker is used where there is one', async () => {
+        const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {});
+        const handleImport = vi.spyOn(dataStore, 'handleImport').mockResolvedValue(undefined);
+        vi.stubGlobal(
+            'showDirectoryPicker',
+            vi.fn(async () => ({ kind: 'directory', name: 'export', async *values() {} }))
+        );
+        render(DropZone, { props: { surface: 'source-page', expected: 'instagram' } });
+
+        await fireEvent.click(screen.getByRole('button', { name: 'Choose a folder' }));
+
+        await vi.waitFor(() =>
+            expect(handleImport).toHaveBeenCalledWith(expect.any(Function), {
+                pick: 'folder',
+                surface: 'source-page',
+                expected: 'instagram',
+            })
+        );
+        expect(click).not.toHaveBeenCalled();
     });
 
     test('the pickers are there for anyone who would rather not drag', () => {

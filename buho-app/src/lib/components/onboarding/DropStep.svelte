@@ -36,9 +36,8 @@
          What wants a wider screen is the reading, not the import, and that is a recommendation rather
          than a wall. -->
     <p class="handoff">
-        This works on a phone. The file is right there, and Buho reads it here. The charts are drawn
-        for a wider screen, though: opening this page on a computer is what gets you the full
-        picture.
+        This works on a phone, but the charts are drawn for a wider screen. To see them in full,
+        open this page on a computer.
     </p>
     {#if deviceStore.showcase}
         <div class="handoff-send">
@@ -47,15 +46,11 @@
     {/if}
 
     <ul class="reassurance">
-        <li>Every file is read locally, inside your browser. None of it is uploaded.</li>
         <li>
-            Buho works out which service each file came from by looking inside it, so a whole export
-            folder can go in at once.
+            No need to say which service a file is from, or to sort a folder first. Files Buho can't
+            read are skipped.
         </li>
-        <li>
-            Nothing is written to disk and nothing is remembered: closing the page clears it, and
-            reopening starts over.
-        </li>
+        <li>Nothing is uploaded or saved. Close the tab and it's all gone.</li>
     </ul>
 </div>
 

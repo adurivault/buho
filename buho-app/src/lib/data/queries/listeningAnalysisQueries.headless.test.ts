@@ -79,7 +79,7 @@ describe('getArtistAnalysis', () => {
                 skipRate: 0,
                 eveningRate: 0,
                 meanListenDateEpochMs: expect.closeTo(Date.UTC(2024, 3, 1, 22, 19, 30), -3),
-                listenDateVarianceDays2: expect.closeTo(0.25, 2),
+                listenDateSpreadDays: 0.5,
                 recencyDays: 0,
                 repeatIntensity: 10,
             },

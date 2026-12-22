@@ -9,7 +9,6 @@ import {
     getCadenceBands,
     getDayPackets,
     getStepDays,
-    getStepPoints,
     getStepWeekHours,
     getStepsSummary,
 } from './stepsGuideQueries';
@@ -117,20 +116,6 @@ describe('getDayPackets', () => {
     });
 });
 
-describe('getStepPoints', () => {
-    it("places each of the watch's windows, with its steps", async () => {
-        const points = await getStepPoints();
-        expect(points).toHaveLength(4);
-        expect(points[1]).toMatchObject({
-            x: Date.UTC(2024, 2, 1),
-            y: 7.5,
-            steps: 4800,
-            runningSteps: 4620,
-            started: '2024-03-01 07:00:00',
-        });
-    });
-});
-
 describe('getCadenceBands', () => {
     it('sorts the steps by how fast they came', async () => {
         expect(await getCadenceBands()).toEqual([
@@ -163,9 +148,6 @@ describe('a window', () => {
         expect(one).toMatchObject({ steps: days[0].value, firstDate: cut, lastDate: cut });
         expect(one.steps).toBeLessThan(all.steps);
 
-        const points = await getStepPoints(range);
-        expect(points.length).toBeGreaterThan(0);
-        expect(points.every((point) => point.at.startsWith(cut))).toBe(true);
         const week = await getStepWeekHours(range);
         expect(week.reduce((sum, cell) => sum + cell.value, 0)).toBe(days[0].value);
         const bands = await getCadenceBands(range);

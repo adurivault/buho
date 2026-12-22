@@ -5,12 +5,12 @@ import GuideToExploreHandoffSection from './GuideToExploreHandoffSection.svelte'
 describe('GuideToExploreHandoffSection', () => {
     it('should display the correct CTA text', () => {
         render(GuideToExploreHandoffSection);
-        expect(screen.getByText('Want to explore on your own?')).toBeInTheDocument();
+        expect(screen.getByText('Open the Explorer')).toBeInTheDocument();
     });
 
     it('should have a link to the explorer page', () => {
         render(GuideToExploreHandoffSection);
-        const link = screen.getByRole('link', { name: 'Want to explore on your own?' });
+        const link = screen.getByRole('link', { name: 'Open the Explorer' });
         expect(link).toBeInTheDocument();
         expect(link).toHaveAttribute('href', expect.stringContaining('/listening/explore'));
     });

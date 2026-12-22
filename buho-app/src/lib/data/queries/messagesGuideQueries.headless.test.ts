@@ -15,7 +15,6 @@ import type { ImportEntry } from '../sources/types';
 import type { ParsedThread } from '#lib/types/messages.ts';
 import {
     getChatDays,
-    getChatPoints,
     getChatRanking,
     getChatWeekHours,
     getChatsSummary,
@@ -195,21 +194,6 @@ describe('getDayMessages', () => {
     });
 });
 
-describe('getChatPoints', () => {
-    it('places every WhatsApp message by day and hour', async () => {
-        const points = await getChatPoints('whatsapp');
-        expect(points).toHaveLength(10);
-        expect(points[0]).toMatchObject({
-            x: Date.UTC(2024, 2, 1),
-            y: 9,
-            matched: true,
-            chat: 'Sam',
-            sender: 'Sam',
-            at: '2024-03-01 09:00:00',
-        });
-    });
-});
-
 describe('getGapBins', () => {
     it('bins the silence before each message, the first of each chat left out', async () => {
         // Sam: 2 min, none, 28 min, a day and a half hour, 5 min. The club: 1, 2 and 7 min.
@@ -279,7 +263,6 @@ describe('a window', () => {
         expect(count(await getChatRanking('whatsapp', 8, range))).toBe(2);
         const week = await getChatWeekHours('whatsapp', null, range);
         expect(week.reduce((sum, cell) => sum + cell.value, 0)).toBe(2);
-        expect(await getChatPoints('whatsapp', range)).toHaveLength(2);
         expect(count(await getGapBins('whatsapp', range))).toBeLessThanOrEqual(2);
         const replies = await getReplyTimes('whatsapp', range);
         expect(count([...replies.mine, ...replies.theirs])).toBeLessThanOrEqual(2);

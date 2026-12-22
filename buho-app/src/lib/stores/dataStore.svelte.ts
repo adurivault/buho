@@ -2,7 +2,7 @@ import { forgetLibraries } from '#lib/data/sources/applePhotos/previews.ts';
 import { entriesFromFileList } from '#lib/data/import/entries.ts';
 import {
     runImport,
-    uploadEventProps,
+    importEventProps,
     type ImportContext,
     type ImportOrigin,
     type ImportReport,
@@ -258,10 +258,10 @@ class DataStore {
             await new Promise((r) => setTimeout(r, 300));
             this.loading = null;
 
-            trackEvent('upload', uploadEventProps(outcome, context, Date.now() - startedAt));
+            trackEvent('import-done', importEventProps(outcome, context, Date.now() - startedAt));
         } catch (e) {
             console.error(e);
-            trackEvent('upload-error', {
+            trackEvent('import-error', {
                 reason: failureReason(e),
                 // The code says what kind of failure; these say where in our
                 // code it happened, which is what an `unknown` needs most.
@@ -289,7 +289,7 @@ class DataStore {
      * The reader is passed unevaluated so an oversized-zip failure lands inside
      * `handleImport`'s catch rather than escaping as an unhandled rejection.
      */
-    async handleFilesUpload(files: FileList | File[], origin: ImportOrigin = {}) {
+    async handleFiles(files: FileList | File[], origin: ImportOrigin = {}) {
         return this.handleImport(() => entriesFromFileList(files), origin);
     }
 

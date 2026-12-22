@@ -6,10 +6,10 @@
 
 <div class="others">
     <header>
-        <h1>Others</h1>
+        <h1>More charts</h1>
         <p>
-            Charts that didn't earn a place in the story, kept here for anyone who wants them. No
-            narration: pick your own axes and see what falls out.
+            Your tracks month by month, then your artists, tracks and days as dots, on the two axes
+            you pick.
         </p>
     </header>
 

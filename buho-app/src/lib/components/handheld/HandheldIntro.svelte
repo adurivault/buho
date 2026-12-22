@@ -56,7 +56,7 @@
         <h1>Spotify Wrapped on steroids.</h1>
         <p class="sub">
             <span class="line">For Spotify, but also Google, WhatsApp, Strava, Garmin…</span>
-            <span class="line">Dive deeper into your personal data exports.</span>
+            <span class="line">Open the data they keep on you, and poke around.</span>
         </p>
         <p class="promise">
             <span class="dot" aria-hidden="true"></span>Nothing is uploaded. It all runs in your
@@ -118,10 +118,10 @@
 
     {#if guides.length > 0}
         <section class="guides" aria-labelledby="guides-title">
-            <h2 id="guides-title">Or read a story</h2>
+            <h2 id="guides-title">Or read a guide</h2>
             <p class="sub">
-                The guides scroll like an article and read well on a phone. Load the sample history
-                from there to see one before you bring your own.
+                Each one is an article on what an export holds, and reads well on a phone. No export
+                yet? Load the demo data from there.
             </p>
             {#each guides as module (module.id)}
                 {#if module.guide}

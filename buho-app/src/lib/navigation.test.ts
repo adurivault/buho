@@ -125,7 +125,7 @@ describe('navigation', () => {
     test('a page of the rail names its tab after its module and its label', () => {
         expect(tabTitle('/listening/explore')).toBe('Listening · Explore — Buho');
         expect(tabTitle('/activity/explore')).toBe('Google activity · Explore — Buho');
-        expect(tabTitle('/positions/others')).toBe('Positions · Others — Buho');
+        expect(tabTitle('/positions/others')).toBe('Positions · More charts — Buho');
         expect(tabTitle('/photos/faces')).toBe('Photos · Faces — Buho');
         expect(tabTitle('/calendar')).toBe('Calendar — Buho');
         expect(tabTitle('/spotify-mapped')).toBe('Spotify Mapped — Buho');

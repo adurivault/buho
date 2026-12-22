@@ -24,50 +24,50 @@ const percent = (value: number) => `${value.toLocaleString()}%`;
 const days = (value: number) => `${value.toLocaleString()} d`;
 
 const ARTIST_METRICS: Metric<ArtistAnalysis>[] = [
-    { key: 'totalMinutes', label: 'Listening time (minutes)' },
-    { key: 'playCount', label: 'Number of plays' },
-    { key: 'uniqueTracks', label: 'Unique tracks' },
-    { key: 'intentionalStopRate', label: 'Intentional stop rate (%)', format: percent },
-    { key: 'shuffleRate', label: 'Shuffle play rate (%)', format: percent },
-    { key: 'intentionalStartRate', label: 'Intentional start rate (%)', format: percent },
-    { key: 'meanListenDateEpochMs', label: 'Mean listen date', isDate: true },
-    { key: 'listenDateVarianceDays2', label: 'Listen date variance (days²)' },
-    { key: 'eveningRate', label: 'Evening listening rate (7pm-5am) (%)', format: percent },
-    { key: 'recencyDays', label: 'Recency (days since last listen)', format: days },
-    { key: 'activeDays', label: 'Active days' },
-    { key: 'skipRate', label: 'Skip rate (%)', format: percent },
-    { key: 'repeatIntensity', label: 'Repeat intensity (plays/track)' },
+    { key: 'totalMinutes', label: 'Minutes listened' },
+    { key: 'playCount', label: 'Plays' },
+    { key: 'uniqueTracks', label: 'Different tracks' },
+    { key: 'repeatIntensity', label: 'Plays per track' },
+    { key: 'activeDays', label: 'Days with a play' },
+    { key: 'recencyDays', label: 'Days since the last play', format: days },
+    { key: 'meanListenDateEpochMs', label: 'Average date of the plays', isDate: true },
+    { key: 'listenDateSpreadDays', label: 'Spread of the plays around that date', format: days },
+    { key: 'intentionalStartRate', label: 'Plays you started (%)', format: percent },
+    { key: 'intentionalStopRate', label: 'Plays you stopped (%)', format: percent },
+    { key: 'skipRate', label: 'Plays skipped (%)', format: percent },
+    { key: 'shuffleRate', label: 'Plays on shuffle (%)', format: percent },
+    { key: 'eveningRate', label: 'Plays between 7 pm and 6 am (%)', format: percent },
 ];
 
 const TRACK_METRICS: Metric<TrackAnalysis>[] = [
     { key: 'playCount', label: 'Plays' },
-    { key: 'totalMinutes', label: 'Listening time (minutes)' },
-    { key: 'intentionalityRate', label: 'Intentionality rate (%)', format: percent },
-    { key: 'skipRate', label: 'Skip rate (%)', format: percent },
-    { key: 'recencyDays', label: 'Recency (days)', format: days },
-    { key: 'maxSameDayPlays', label: 'Max plays in a single day' },
-    { key: 'artistPrevalenceRate', label: 'Prevalence within the artist (%)', format: percent },
-    { key: 'activeDays', label: 'Active days' },
+    { key: 'totalMinutes', label: 'Minutes listened' },
+    { key: 'activeDays', label: 'Days with a play' },
+    { key: 'maxSameDayPlays', label: 'Most plays in one day' },
+    { key: 'recencyDays', label: 'Days since the last play', format: days },
+    { key: 'artistPrevalenceRate', label: "Share of the artist's plays (%)", format: percent },
+    { key: 'intentionalityRate', label: 'Plays you started (%)', format: percent },
+    { key: 'skipRate', label: 'Plays skipped (%)', format: percent },
 ];
 
 const DAY_METRICS: Metric<DayAnalysis>[] = [
     { key: 'dateEpochMs', label: 'Date', isDate: true },
     { key: 'playCount', label: 'Plays' },
-    { key: 'totalMinutes', label: 'Listening time (minutes)' },
-    { key: 'uniqueArtists', label: 'Unique artists' },
-    { key: 'uniqueTracks', label: 'Unique tracks' },
-    { key: 'maxSameTrackPlays', label: 'Max plays of a single track' },
-    { key: 'shuffleRate', label: 'Shuffle rate (%)', format: percent },
-    { key: 'intentionalStopRate', label: 'Intentional stop rate (%)', format: percent },
-    { key: 'intentionalStartRate', label: 'Intentional start rate (%)', format: percent },
-    { key: 'skipRate', label: 'Skip rate (%)', format: percent },
-    { key: 'eveningRate', label: 'Evening listening rate (7pm-5am) (%)', format: percent },
-    { key: 'meanListenHour', label: 'Mean listen hour' },
-    { key: 'repeatIntensity', label: 'Repeat intensity (plays/track)' },
+    { key: 'totalMinutes', label: 'Minutes listened' },
+    { key: 'uniqueArtists', label: 'Different artists' },
+    { key: 'uniqueTracks', label: 'Different tracks' },
+    { key: 'repeatIntensity', label: 'Plays per track' },
+    { key: 'maxSameTrackPlays', label: 'Most plays of one track' },
+    { key: 'meanListenHour', label: 'Average hour of the plays' },
+    { key: 'intentionalStartRate', label: 'Plays you started (%)', format: percent },
+    { key: 'intentionalStopRate', label: 'Plays you stopped (%)', format: percent },
+    { key: 'skipRate', label: 'Plays skipped (%)', format: percent },
+    { key: 'shuffleRate', label: 'Plays on shuffle (%)', format: percent },
+    { key: 'eveningRate', label: 'Plays between 7 pm and 6 am (%)', format: percent },
 ];
 
 /**
- * Charts that don't serve the guide's narrative but are worth keeping: the track
+ * Charts the guide's narrative doesn't need but worth keeping: the track
  * race (a second race straight after the artist one adds nothing to the story)
  * and the free-axis scatters, which are exploratory by nature.
  */
@@ -77,8 +77,8 @@ export const sections: Section[] = [
         id: 'artist-metrics-scatter',
         component: MetricsScatterSection,
         props: {
-            title: 'Artists: scatter plot',
-            intro: 'Each artist is a point. Pick the X/Y axes from the available metrics.',
+            title: 'Your artists, by any two measures',
+            intro: 'One dot per artist with at least twenty plays. Pick what each axis measures. You started a play when you picked the track or pressed play, next or previous; otherwise the one before it had ended.',
             control: 'artist-scatter',
             shareName: 'artist-metrics',
             load: getArtistAnalysis,
@@ -91,8 +91,8 @@ export const sections: Section[] = [
         id: 'track-metrics-scatter',
         component: MetricsScatterSection,
         props: {
-            title: 'Tracks: scatter plot',
-            intro: 'One point = one track (track + artist). Pick the axes from the available metrics.',
+            title: 'Your tracks, by any two measures',
+            intro: 'One dot per track. Pick what each axis measures.',
             control: 'track-scatter',
             shareName: 'track-metrics',
             load: getTrackAnalysis,
@@ -105,8 +105,8 @@ export const sections: Section[] = [
         id: 'daily-metrics-scatter',
         component: MetricsScatterSection,
         props: {
-            title: 'Days: scatter plot',
-            intro: 'One point = one day. Freely pick the axes from the daily metrics.',
+            title: 'Your days, by any two measures',
+            intro: 'One dot per day. Pick what each axis measures.',
             control: 'daily-metrics-scatter',
             shareName: 'daily-metrics',
             load: getDayAnalysis,

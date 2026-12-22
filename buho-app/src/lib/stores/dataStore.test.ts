@@ -194,8 +194,8 @@ describe('dataStore', () => {
         expect(dataStore.holdsOwnData).toBe(true);
     });
 
-    it('handleFilesUpload should process multiple Spotify JSON files', async () => {
-        await dataStore.handleFilesUpload(
+    it('handleFiles should process multiple Spotify JSON files', async () => {
+        await dataStore.handleFiles(
             asFileList([
                 jsonFile('Streaming_History_Audio_2023_0.json', [SPOTIFY_ENTRY]),
                 jsonFile('Streaming_History_Audio_2023_1.json', [SPOTIFY_ENTRY]),
@@ -219,7 +219,7 @@ describe('dataStore', () => {
         await loadSample('listening');
         vi.mocked(db.dropTable).mockClear();
 
-        await dataStore.handleFilesUpload(
+        await dataStore.handleFiles(
             asFileList([jsonFile('Streaming_History_Audio_2023_0.json', [SPOTIFY_ENTRY])])
         );
         await settle();
@@ -236,7 +236,7 @@ describe('dataStore', () => {
         await loadSample('listening');
         explorerFilters.listening.setFilter('artist', 'An invented band');
 
-        await dataStore.handleFilesUpload(
+        await dataStore.handleFiles(
             asFileList([jsonFile('Streaming_History_Audio_2023_0.json', [SPOTIFY_ENTRY])])
         );
         await settle();
@@ -248,7 +248,7 @@ describe('dataStore', () => {
         dataStore.loaded.listening = true;
         explorerFilters.listening.setFilter('artist', 'A real band');
 
-        await dataStore.handleFilesUpload(
+        await dataStore.handleFiles(
             asFileList([jsonFile('Streaming_History_Audio_2023_0.json', [SPOTIFY_ENTRY])])
         );
         await settle();
@@ -326,7 +326,7 @@ describe('dataStore', () => {
         dataStore.loaded.listening = true;
         vi.mocked(db.dropTable).mockClear();
 
-        await dataStore.handleFilesUpload(
+        await dataStore.handleFiles(
             asFileList([jsonFile('Streaming_History_Audio_2023_0.json', [SPOTIFY_ENTRY])])
         );
         await settle();
@@ -336,26 +336,22 @@ describe('dataStore', () => {
         expect(db.dropTable).not.toHaveBeenCalledWith('plays');
     });
 
-    it('handleFilesUpload should report files no parser claimed', async () => {
-        await dataStore.handleFilesUpload(
-            asFileList([jsonFile('invalid.json', { not: 'a history' })])
-        );
+    it('handleFiles should report files no parser claimed', async () => {
+        await dataStore.handleFiles(asFileList([jsonFile('invalid.json', { not: 'a history' })]));
 
         expect(dataStore.error).not.toBeNull();
         expect(dataStore.error?.message).toContain('Nothing Buho reads');
     });
 
-    it('handleFilesUpload accepts a root-level Timeline array', async () => {
-        await dataStore.handleFilesUpload(
-            asFileList([jsonFile('location-history.json', [VISIT_ENTRY])])
-        );
+    it('handleFiles accepts a root-level Timeline array', async () => {
+        await dataStore.handleFiles(asFileList([jsonFile('location-history.json', [VISIT_ENTRY])]));
 
         expect(dataStore.error).toBeNull();
         expect(filled()).toEqual(['positions']);
     });
 
-    it('handleFilesUpload accepts the phone export wrapped in semanticSegments', async () => {
-        await dataStore.handleFilesUpload(
+    it('handleFiles accepts the phone export wrapped in semanticSegments', async () => {
+        await dataStore.handleFiles(
             asFileList([
                 jsonFile('Timeline.json', {
                     semanticSegments: [VISIT_ENTRY],
@@ -369,16 +365,16 @@ describe('dataStore', () => {
         expect(filled()).toEqual(['positions']);
     });
 
-    it('handleFilesUpload errors on an unrelated JSON object', async () => {
-        await dataStore.handleFilesUpload(
+    it('handleFiles errors on an unrelated JSON object', async () => {
+        await dataStore.handleFiles(
             asFileList([jsonFile('other.json', { somethingElse: [1, 2, 3] })])
         );
 
         expect(dataStore.error?.message).toContain('Nothing Buho reads');
     });
 
-    it('handleFilesUpload returns before geo attribution finishes', async () => {
-        await dataStore.handleFilesUpload(asFileList([jsonFile('Timeline.json', [VISIT_ENTRY])]));
+    it('handleFiles returns before geo attribution finishes', async () => {
+        await dataStore.handleFiles(asFileList([jsonFile('Timeline.json', [VISIT_ENTRY])]));
 
         // The routes gate on `loading`/`source`: both say "ready" already, while
         // the attribution is still held open by the gate.
@@ -391,7 +387,7 @@ describe('dataStore', () => {
     });
 
     it('releases the daily table before attribution finishes', async () => {
-        await dataStore.handleFilesUpload(asFileList([jsonFile('Timeline.json', [VISIT_ENTRY])]));
+        await dataStore.handleFiles(asFileList([jsonFile('Timeline.json', [VISIT_ENTRY])]));
         await new Promise((r) => setTimeout(r, 0));
 
         // The day-based views only need the segments, so they light up while
@@ -402,7 +398,7 @@ describe('dataStore', () => {
     });
 
     it('marks geo ready and bumps geoVersion once enrichment lands', async () => {
-        await dataStore.handleFilesUpload(asFileList([jsonFile('Timeline.json', [VISIT_ENTRY])]));
+        await dataStore.handleFiles(asFileList([jsonFile('Timeline.json', [VISIT_ENTRY])]));
         geo.release();
         await settle();
 
@@ -413,8 +409,8 @@ describe('dataStore', () => {
         expect(geoEnrichment.version).toBe(1);
     });
 
-    it('handleFilesUpload accepts a thread JSON file', async () => {
-        await dataStore.handleFilesUpload(asFileList([jsonFile('Dana Fox_0.json', THREAD)]));
+    it('handleFiles accepts a thread JSON file', async () => {
+        await dataStore.handleFiles(asFileList([jsonFile('Dana Fox_0.json', THREAD)]));
 
         expect(dataStore.error).toBeNull();
         expect(filled()).toEqual(['messages']);
@@ -423,7 +419,7 @@ describe('dataStore', () => {
         expect(geoEnrichment.state).toBeNull();
     });
 
-    it('handleFilesUpload reads an unzipped folder, skipping its media', async () => {
+    it('handleFiles reads an unzipped folder, skipping its media', async () => {
         // What a `webkitdirectory` input hands over: every entry of the folder,
         // conversations and attachments alike.
         const media = {
@@ -433,16 +429,16 @@ describe('dataStore', () => {
             },
         } as unknown as File;
 
-        await dataStore.handleFilesUpload(asFileList([jsonFile('Dana Fox_0.json', THREAD), media]));
+        await dataStore.handleFiles(asFileList([jsonFile('Dana Fox_0.json', THREAD), media]));
 
         expect(dataStore.error).toBeNull();
         expect(filled()).toEqual(['messages']);
     });
 
-    it('handleFilesUpload says how many files it made nothing of', async () => {
+    it('handleFiles says how many files it made nothing of', async () => {
         // Auto-detection means the user never declares a format, so a drop that
         // matches nothing has to explain itself rather than just fail.
-        await dataStore.handleFilesUpload(
+        await dataStore.handleFiles(
             asFileList([jsonFile('other.json', { somethingElse: [1, 2, 3] })])
         );
 
@@ -450,25 +446,25 @@ describe('dataStore', () => {
         expect(dataStore.error?.message).toContain('1 file');
     });
 
-    it('handleFilesUpload surfaces an oversized zip as a readable error', async () => {
+    it('handleFiles surfaces an oversized zip as a readable error', async () => {
         // The entries are gathered inside the import's own try/catch; if they
         // weren't, this would be an unhandled rejection and the user would see
         // nothing at all.
         const huge = new File([new Uint8Array()], 'facebook-export.zip');
         Object.defineProperty(huge, 'size', { value: 3 * 1024 ** 3 });
 
-        await dataStore.handleFilesUpload(asFileList([huge]));
+        await dataStore.handleFiles(asFileList([huge]));
 
         expect(dataStore.error?.message).toContain('facebook-export.zip');
         expect(dataStore.error?.message).toContain('Choose a folder');
         expect(dataStore.loading).toBeNull();
     });
 
-    it('handleFilesUpload explains a media-only drop instead of just failing', async () => {
+    it('handleFiles explains a media-only drop instead of just failing', async () => {
         // Meta splits large exports across several zips, some holding nothing but
         // photos. That drop has zero readable files, and the reason is not
         // guessable from the folder alone.
-        await dataStore.handleFilesUpload(
+        await dataStore.handleFiles(
             asFileList([
                 { name: 'photo.jpeg', text: async () => '' } as unknown as File,
                 { name: 'clip.mp4', text: async () => '' } as unknown as File,
@@ -478,8 +474,8 @@ describe('dataStore', () => {
         expect(dataStore.error?.message).toContain('split across several zips');
     });
 
-    it('handleFilesUpload errors on a conversation with no messages', async () => {
-        await dataStore.handleFilesUpload(
+    it('handleFiles errors on a conversation with no messages', async () => {
+        await dataStore.handleFiles(
             asFileList([
                 jsonFile('Empty_0.json', {
                     participants: ['Me', 'Empty'],
@@ -492,8 +488,8 @@ describe('dataStore', () => {
         expect(dataStore.error?.message).toContain('hold nothing to import');
     });
 
-    it('handleFilesUpload detects the service without being told', async () => {
-        await dataStore.handleFilesUpload(asFileList([jsonFile('Dana Fox_0.json', THREAD)]));
+    it('handleFiles detects the service without being told', async () => {
+        await dataStore.handleFiles(asFileList([jsonFile('Dana Fox_0.json', THREAD)]));
 
         expect(dataStore.lastImport?.modules).toEqual([
             { module: 'messages', rows: 1, services: ['messenger'] },
@@ -501,8 +497,8 @@ describe('dataStore', () => {
         expect(dataStore.lastImport?.unrecognisedFiles).toBe(0);
     });
 
-    it('handleFilesUpload reports the files it recognised nothing in', async () => {
-        await dataStore.handleFilesUpload(
+    it('handleFiles reports the files it recognised nothing in', async () => {
+        await dataStore.handleFiles(
             asFileList([
                 jsonFile('Dana Fox_0.json', THREAD),
                 jsonFile('settings.json', { theme: 'dark' }),
@@ -513,22 +509,20 @@ describe('dataStore', () => {
         expect(dataStore.lastImport?.unrecognisedFiles).toBe(1);
     });
 
-    it('handleFilesUpload appends conversations rather than replacing them', async () => {
+    it('handleFiles appends conversations rather than replacing them', async () => {
         // WhatsApp must not erase Messenger: the two share the table.
         const files = () => asFileList([jsonFile('Dana Fox_0.json', THREAD)]);
 
-        await dataStore.handleFilesUpload(files());
-        await dataStore.handleFilesUpload(files());
+        await dataStore.handleFiles(files());
+        await dataStore.handleFiles(files());
 
         expect(db.dropTable).not.toHaveBeenCalledWith('messages');
     });
 
     // --- Google activity ---------------------------------------------------
 
-    it('handleFilesUpload imports a Takeout activity file', async () => {
-        await dataStore.handleFilesUpload(
-            asFileList([jsonFile('My Activity.json', [YOUTUBE_ENTRY])])
-        );
+    it('handleFiles imports a Takeout activity file', async () => {
+        await dataStore.handleFiles(asFileList([jsonFile('My Activity.json', [YOUTUBE_ENTRY])]));
 
         expect(dataStore.error).toBeNull();
         expect(dataStore.loaded.activity).toBe(true);
@@ -538,21 +532,19 @@ describe('dataStore', () => {
         ]);
     });
 
-    it('handleFilesUpload appends activity rather than replacing it', async () => {
+    it('handleFiles appends activity rather than replacing it', async () => {
         const files = () => asFileList([jsonFile('My Activity.json', [YOUTUBE_ENTRY])]);
 
-        await dataStore.handleFilesUpload(files());
-        await dataStore.handleFilesUpload(files());
+        await dataStore.handleFiles(files());
+        await dataStore.handleFiles(files());
 
         expect(db.dropTable).not.toHaveBeenCalledWith('google_activity');
     });
 
-    it('handleFilesUpload points at the JSON export when it recognises nothing', async () => {
+    it('handleFiles points at the JSON export when it recognises nothing', async () => {
         // The commonest mistake by far: Takeout defaults to HTML, which carries
         // none of this. A bare "nothing found" would leave the user stuck.
-        await dataStore.handleFilesUpload(
-            asFileList([jsonFile('Settings.json', { theme: 'dark' })])
-        );
+        await dataStore.handleFiles(asFileList([jsonFile('Settings.json', { theme: 'dark' })]));
 
         expect(dataStore.error?.message).toContain('JSON');
         expect(dataStore.loaded.activity).toBe(false);
@@ -567,7 +559,7 @@ describe('dataStore', () => {
      * findings.
      */
     it('fills every module a single drop turns out to hold', async () => {
-        await dataStore.handleFilesUpload(
+        await dataStore.handleFiles(
             asFileList([
                 jsonFile('Streaming_History_Audio_2023_0.json', [SPOTIFY_ENTRY]),
                 jsonFile('Timeline.json', [VISIT_ENTRY]),
@@ -592,7 +584,7 @@ describe('dataStore', () => {
         // not part of the question, which is the whole point of one drop zone.
         await loadSample('listening');
 
-        await dataStore.handleFilesUpload(asFileList([jsonFile('Timeline.json', [VISIT_ENTRY])]));
+        await dataStore.handleFiles(asFileList([jsonFile('Timeline.json', [VISIT_ENTRY])]));
         await settle();
 
         expect(dataStore.loaded.positions).toBe(true);
@@ -602,11 +594,11 @@ describe('dataStore', () => {
 
     it('clears the demo rows the drop covers, and nothing else', async () => {
         await loadSample('listening');
-        await dataStore.handleFilesUpload(asFileList([jsonFile('Timeline.json', [VISIT_ENTRY])]));
+        await dataStore.handleFiles(asFileList([jsonFile('Timeline.json', [VISIT_ENTRY])]));
         await settle();
         vi.mocked(db.dropTable).mockClear();
 
-        await dataStore.handleFilesUpload(
+        await dataStore.handleFiles(
             asFileList([jsonFile('Streaming_History_Audio_2023_0.json', [SPOTIFY_ENTRY])])
         );
         await settle();
@@ -618,10 +610,10 @@ describe('dataStore', () => {
     });
 
     it('does not cancel a running enrichment for a drop with no positions in it', async () => {
-        await dataStore.handleFilesUpload(asFileList([jsonFile('Timeline.json', [VISIT_ENTRY])]));
+        await dataStore.handleFiles(asFileList([jsonFile('Timeline.json', [VISIT_ENTRY])]));
         expect(geoEnrichment.state?.status).toBe('running');
 
-        await dataStore.handleFilesUpload(
+        await dataStore.handleFiles(
             asFileList([jsonFile('Streaming_History_Audio_2023_0.json', [SPOTIFY_ENTRY])])
         );
         geo.release();
@@ -665,9 +657,7 @@ describe('dataStore', () => {
     // --- Removing a source --------------------------------------------------
 
     it('recounts what is loaded after a removal instead of trusting the flag', async () => {
-        await dataStore.handleFilesUpload(
-            asFileList([jsonFile('My Activity.json', [YOUTUBE_ENTRY])])
-        );
+        await dataStore.handleFiles(asFileList([jsonFile('My Activity.json', [YOUTUBE_ENTRY])]));
         await settle();
         expect(dataStore.loaded.activity).toBe(true);
 
@@ -695,19 +685,15 @@ describe('dataStore', () => {
 
     /** The tables live side by side: loading one module must not make the others unavailable. */
     it('keeps every imported source available', async () => {
-        await dataStore.handleFilesUpload(asFileList([jsonFile('Dana Fox_0.json', THREAD)]));
-        await dataStore.handleFilesUpload(
-            asFileList([jsonFile('My Activity.json', [YOUTUBE_ENTRY])])
-        );
+        await dataStore.handleFiles(asFileList([jsonFile('Dana Fox_0.json', THREAD)]));
+        await dataStore.handleFiles(asFileList([jsonFile('My Activity.json', [YOUTUBE_ENTRY])]));
 
         expect(dataStore.loaded.messages).toBe(true);
         expect(dataStore.loaded.activity).toBe(true);
     });
 
     it('reset clears every source', async () => {
-        await dataStore.handleFilesUpload(
-            asFileList([jsonFile('My Activity.json', [YOUTUBE_ENTRY])])
-        );
+        await dataStore.handleFiles(asFileList([jsonFile('My Activity.json', [YOUTUBE_ENTRY])]));
         dataStore.reset();
 
         expect(dataStore.loaded.activity).toBe(false);
@@ -718,20 +704,14 @@ describe('dataStore', () => {
 
     /** Replacing would delete a watch's tracks with a Timeline import, and vice versa. */
     it('appends positions rather than replacing them', async () => {
-        await dataStore.handleFilesUpload(
-            asFileList([jsonFile('location-history.json', [VISIT_ENTRY])])
-        );
-        await dataStore.handleFilesUpload(
-            asFileList([jsonFile('location-history.json', [VISIT_ENTRY])])
-        );
+        await dataStore.handleFiles(asFileList([jsonFile('location-history.json', [VISIT_ENTRY])]));
+        await dataStore.handleFiles(asFileList([jsonFile('location-history.json', [VISIT_ENTRY])]));
 
         expect(db.dropTable).not.toHaveBeenCalledWith('location_segments');
     });
 
     it('reports what a positions import recognised, per provider', async () => {
-        await dataStore.handleFilesUpload(
-            asFileList([jsonFile('location-history.json', [VISIT_ENTRY])])
-        );
+        await dataStore.handleFiles(asFileList([jsonFile('location-history.json', [VISIT_ENTRY])]));
 
         expect(dataStore.lastImport).toEqual({
             modules: [{ module: 'positions', rows: 1, services: ['google-timeline'] }],
@@ -740,7 +720,7 @@ describe('dataStore', () => {
     });
 
     it('points at the export formats when it recognises nothing', async () => {
-        await dataStore.handleFilesUpload(
+        await dataStore.handleFiles(
             asFileList([jsonFile('other.json', { somethingElse: [1, 2, 3] })])
         );
 
@@ -750,9 +730,7 @@ describe('dataStore', () => {
     });
 
     it('leaves the steps table alone when a drop carries no steps', async () => {
-        await dataStore.handleFilesUpload(
-            asFileList([jsonFile('location-history.json', [VISIT_ENTRY])])
-        );
+        await dataStore.handleFiles(asFileList([jsonFile('location-history.json', [VISIT_ENTRY])]));
 
         expect(tables.has('step_packets')).toBe(false);
         expect(dataStore.loaded.steps).toBe(false);
@@ -805,13 +783,13 @@ describe('import analytics', () => {
             Record<string, unknown> | undefined;
 
     it('names the export a drop was mostly about, not the page it was made from', async () => {
-        await dataStore.handleFilesUpload(
+        await dataStore.handleFiles(
             asFileList([jsonFile('Streaming_History_Audio_2023_0.json', [SPOTIFY_ENTRY])]),
             { pick: 'folder', surface: 'dialog' }
         );
         await settle();
 
-        expect(eventNamed('upload')).toMatchObject({
+        expect(eventNamed('import-done')).toMatchObject({
             service: 'spotify',
             services: 'spotify',
             rows: '<1k',
@@ -825,7 +803,7 @@ describe('import analytics', () => {
     });
 
     it('reports every service in a drop, and which of them dominated it', async () => {
-        await dataStore.handleFilesUpload(
+        await dataStore.handleFiles(
             asFileList([
                 jsonFile('Streaming_History_Audio_2023_0.json', [SPOTIFY_ENTRY, SPOTIFY_ENTRY]),
                 jsonFile('location-history.json', [VISIT_ENTRY]),
@@ -833,7 +811,7 @@ describe('import analytics', () => {
         );
         await settle();
 
-        expect(eventNamed('upload')).toMatchObject({
+        expect(eventNamed('import-done')).toMatchObject({
             service: 'spotify',
             services: 'google-timeline+spotify',
         });
@@ -842,17 +820,17 @@ describe('import analytics', () => {
     it('says a second import is a second import', async () => {
         const file = () => asFileList([jsonFile('Dana Fox_0.json', THREAD)]);
 
-        await dataStore.handleFilesUpload(file());
+        await dataStore.handleFiles(file());
         await settle();
         track.mockClear();
-        await dataStore.handleFilesUpload(file());
+        await dataStore.handleFiles(file());
         await settle();
 
-        expect(eventNamed('upload')).toMatchObject({ adding: true });
+        expect(eventNamed('import-done')).toMatchObject({ adding: true });
     });
 
     it('compares what the funnel promised with what arrived', async () => {
-        await dataStore.handleFilesUpload(asFileList([jsonFile('Dana Fox_0.json', THREAD)]), {
+        await dataStore.handleFiles(asFileList([jsonFile('Dana Fox_0.json', THREAD)]), {
             pick: 'file',
             surface: 'onboarding',
             expected: 'whatsapp',
@@ -861,7 +839,7 @@ describe('import analytics', () => {
 
         // They were following the WhatsApp how-to and dropped a Messenger
         // archive: an import that worked, and a funnel that didn't.
-        expect(eventNamed('upload')).toMatchObject({
+        expect(eventNamed('import-done')).toMatchObject({
             service: 'messenger',
             expected: 'whatsapp',
             asExpected: 'false',
@@ -869,11 +847,11 @@ describe('import analytics', () => {
     });
 
     it('classifies a failure by code and by the stage it broke in', async () => {
-        await dataStore.handleFilesUpload(
+        await dataStore.handleFiles(
             asFileList([jsonFile('other.json', { somethingElse: [1, 2, 3] })])
         );
 
-        expect(eventNamed('upload-error')).toMatchObject({
+        expect(eventNamed('import-error')).toMatchObject({
             reason: 'unrecognised',
             stage: 'parse',
             files: '1',
@@ -881,11 +859,11 @@ describe('import analytics', () => {
     });
 
     it('tells "nothing readable in the selection" from "nothing Buho reads"', async () => {
-        await dataStore.handleFilesUpload(
+        await dataStore.handleFiles(
             asFileList([{ name: 'photo.jpeg', text: async () => '' } as unknown as File])
         );
 
-        expect(eventNamed('upload-error')).toMatchObject({
+        expect(eventNamed('import-error')).toMatchObject({
             reason: 'empty-selection',
             stage: 'read',
             files: '0',

@@ -11,20 +11,20 @@ import {
  * (country / region / department / nearest city), adding those columns in place.
  *
  * Preconditions: the `spatial` extension is loaded (`loadSpatial`) and the
- * reference tables exist (`loadGeoAssets`). Rerun safely after each upload —
- * the segments table is dropped and rebuilt per upload, and every statement is
+ * reference tables exist (`loadGeoAssets`). Rerun safely after each import —
+ * the segments table is dropped and rebuilt per import, and every statement is
  * CREATE OR REPLACE / ADD COLUMN IF NOT EXISTS.
  *
  * The original `lat`/`lon` are never modified: the ~11 m rounding is only a join
  * key for deduplication, so points stay precise for map placement.
  *
  * Distinct positions are resolved in batches (the slow spatial joins are the bulk
- * of an upload), so `onProgress(processed, total)` is called after each batch with
+ * of an import), so `onProgress(processed, total)` is called after each batch with
  * the number of positions located so far — the UI can show real, steadily
  * advancing progress with a point count.
  *
  * Attribution runs in the background while the app is already usable, so a new
- * upload can land mid-run: `signal.aborted` is polled between batches and stops
+ * import can land mid-run: `signal.aborted` is polled between batches and stops
  * the run before it writes into a table the new import has meanwhile rebuilt.
  * Returns false when it stopped early, true when it completed.
  */

@@ -85,7 +85,7 @@ describe('the structure the charts are built to find', () => {
         expect(counts.at(-1)!).toBeLessThan(counts[0] / 10);
     });
 
-    /** "Friendships over time": people arrive and leave. */
+    /** "Chat by chat, over the years": people arrive and leave. */
     it('gives contacts eras rather than running them all flat', () => {
         const spans = [...by((row) => row.contact).keys()].map((contact) => {
             const dates = rows.filter((row) => row.contact === contact).map((row) => row.date);
@@ -119,7 +119,7 @@ describe('the structure the charts are built to find', () => {
         expect(covered).toBeLessThan(0.98);
     });
 
-    /** "Who chases whom" and "who answers faster": both are per contact. */
+    /** "Who writes more" and "who answers faster": both are per contact. */
     it('varies the balance and the reply speed between contacts', () => {
         const balances: number[] = [];
         const medians: number[] = [];
@@ -137,7 +137,7 @@ describe('the structure the charts are built to find', () => {
         expect(Math.max(...medians)).toBeGreaterThan(Math.min(...medians) * 2);
     });
 
-    /** "Who reaches out first": who opens is its own trait, not the balance again. */
+    /** "Who writes first": who opens is its own trait, not the balance again. */
     it('varies who opens the conversations, independently of who writes the most', () => {
         const opened: number[] = [];
         for (const contact of by((row) => row.contact).keys()) {

@@ -1,5 +1,3 @@
-import { TIME_POINT_SQL } from './points';
-import type { TimePoint } from '#lib/visualizations/constellation.ts';
 import { query } from '../db';
 import { REACTION_SEPARATOR } from '../import/buildRows';
 import { tableWithin, type DateRange, type DayAmount, type WeekHourCell } from './common';
@@ -240,26 +238,6 @@ export async function getDayMessages(network: GuideNetwork, date: string): Promi
         mediaKind: row.mediaKind ?? 'none',
         text: row.text ?? '',
     }));
-}
-
-export interface ChatPoint extends TimePoint {
-    chat: string;
-    sender: string;
-    text: string;
-}
-
-/** Every message as a dot, by day and time of day. */
-export async function getChatPoints(
-    network: GuideNetwork,
-    dateRange?: DateRange
-): Promise<ChatPoint[]> {
-    return query<ChatPoint>(
-        `SELECT ${TIME_POINT_SQL}, thread AS chat, sender, LEFT(COALESCE(text, ''), 120) AS text
-         FROM ${tableWithin('messages', dateRange)}
-         WHERE ${OF_NETWORK}
-         ORDER BY timestamp`,
-        [network]
-    );
 }
 
 export interface GapBin {

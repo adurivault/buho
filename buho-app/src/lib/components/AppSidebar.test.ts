@@ -210,7 +210,7 @@ describe('AppSidebar', () => {
             const pages = screen.getByRole('list', { name: 'Listening pages' });
             const explore = within(pages).getByRole('link', { name: 'Explore' });
             const guide = within(pages).getByRole('link', { name: 'Guide' });
-            const others = within(pages).getByRole('link', { name: 'Others' });
+            const others = within(pages).getByRole('link', { name: 'More charts' });
             expect(explore.querySelector('.lucide-layout-dashboard')).toBeTruthy();
             expect(guide.querySelector('.lucide-book-open')).toBeTruthy();
             expect(others.querySelector('.lucide-chart-no-axes-column')).toBeTruthy();
@@ -220,7 +220,7 @@ describe('AppSidebar', () => {
         });
 
         test('a module with nothing in it offers its guide, and its Explorer for the welcome', () => {
-            // The guide's prose is there before any import; Others would only
+            // The guide's prose is there before any import; More charts would only
             // repeat the welcome, so it waits for data.
             render(AppSidebar);
 

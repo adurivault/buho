@@ -149,9 +149,7 @@ describe('ImportDialog', () => {
         dataStore.demoModules.listening = true;
         open();
 
-        expect(
-            screen.getByText(/cleared the moment your own music import lands/i)
-        ).toBeInTheDocument();
+        expect(screen.getByText(/looking at demo data/i)).toBeInTheDocument();
         expect(screen.queryByText("What's loaded")).toBeNull();
     });
 
@@ -196,7 +194,7 @@ describe('ImportDialog', () => {
     });
 
     it('hands a picked file to the importer, though the input is reset', async () => {
-        const upload = vi.spyOn(dataStore, 'handleFilesUpload').mockResolvedValue(undefined);
+        const upload = vi.spyOn(dataStore, 'handleFiles').mockResolvedValue(undefined);
         const { container } = render(ImportDialog, {
             props: { open: true, onClose: vi.fn() },
         });

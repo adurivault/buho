@@ -53,7 +53,7 @@ type EventData = Record<string, string | number | boolean>;
  */
 export type EventName =
     // The import funnel, one event per step so each one breaks down by
-    // `service` on its own: howto-open → export-open → import-start → upload.
+    // `service` on its own: howto-open → export-open → import-start → import-done.
     //
     // An export's guide was shown — onboarding, import dialog or /sources, which
     // the page context tells apart.
@@ -64,10 +64,10 @@ export type EventName =
     // A drop, or a click on a file / folder button (the picker may still be
     // cancelled). Starts and outcomes apart are the imports that killed the tab.
     | 'import-start'
-    | 'upload'
-    | 'upload-error'
+    | 'import-done'
+    | 'import-error'
     // One service failed inside a drop the others may have survived — invisible
-    // to `upload` / `upload-error`, which only see the drop's overall verdict.
+    // to `import-done` / `import-error`, which only see the drop's overall verdict.
     | 'parse-error'
     // The import dialog opened from inside a module.
     | 'import-open'

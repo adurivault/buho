@@ -59,8 +59,8 @@
 
     <p class="reference">
         <a href={resolve('/sources/[source]', { source: source.id })}>
-            Everything about the {source.label} export: what lands on disk, and which of it Buho opens
-            →
+            More about the {source.label}
+            {source.local ? 'library' : 'export'} →
         </a>
     </p>
 </div>

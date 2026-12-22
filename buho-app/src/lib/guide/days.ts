@@ -13,6 +13,19 @@ export function focusDay(days: DayAmount[]): string | null {
     return ranked[Math.round(0.85 * (ranked.length - 1))].date;
 }
 
+/**
+ * The longest run of days missing between two that are there, and the day it
+ * follows. Null when every day is there.
+ */
+export function longestGap(days: DayAmount[]): { days: number; after: string } | null {
+    let longest: { days: number; after: string } | null = null;
+    for (let i = 1; i < days.length; i++) {
+        const missing = (Date.parse(days[i].date) - Date.parse(days[i - 1].date)) / 86_400_000 - 1;
+        if (missing > (longest?.days ?? 0)) longest = { days: missing, after: days[i - 1].date };
+    }
+    return longest;
+}
+
 /** The day with the most of it, the first of them on a tie. */
 export function busiestDay(days: DayAmount[]): DayAmount | null {
     let best: DayAmount | null = null;

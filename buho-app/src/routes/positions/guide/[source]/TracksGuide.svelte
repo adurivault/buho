@@ -96,7 +96,7 @@
         // The sample is an invented Timeline.
         sampled: false,
     });
-    const { blank, ready, day, days, spanDays, emptyDays } = $derived(guide);
+    const { blank, ready, day, days } = $derived(guide);
     const summary = $derived(guide.figures?.summary);
     const outings = $derived(guide.figures?.outings ?? []);
     const speeds = $derived(guide.figures?.speeds);
@@ -121,8 +121,8 @@
             A Garmin watch records where you are while an activity runs, a run, a ride, a hike: a
             point every second or two, with your heart rate beside it.
         {:else if source === 'strava'}
-            Strava keeps every activity you recorded or uploaded, as the file it came in: a point
-            every few seconds, each with its time.
+            Strava keeps every activity you recorded or added, as the file it came in: a point every
+            few seconds, each with its time.
         {:else}
             Arc Timeline, an iPhone app, records where you go all day: the places you stay and the
             trips between them, with a location every few seconds.
@@ -133,16 +133,15 @@
         <div class="guide-prose">
             <p>
                 {#if source === 'garmin'}
-                    Each activity is a binary <code>.fit</code> file, among the export’s ten
-                    thousand or so: most are the all-day files the steps and health pages read.
-                    Decoded, an activity is a list of records{#if blank || ready}:
-                        <GuideValue value={() => summary!.points.toLocaleString()} /> points here{/if}.
-                    One of them looks like this:
+                    Each activity is a file of its own, in <code>.fit</code>, a format no text
+                    editor opens. Decoded, it is a list of points{#if blank || ready}:
+                        <GuideValue value={() => summary!.points.toLocaleString()} /> of them here{/if}.
+                    One looks like this:
                 {:else if source === 'strava'}
                     The archive has every activity in its folder <code>activities/</code>, in the
-                    format it was uploaded in: GPX from a phone, FIT from a watch, TCX from older
-                    apps, most of them gzipped. A point of a GPX file looks like this{#if blank || ready},
-                        and there are <GuideValue value={() => summary!.points.toLocaleString()} />
+                    format it came in: GPX from a phone, FIT from a watch, TCX from older apps, most
+                    of them gzipped. A point of a GPX file looks like this{#if blank || ready}, and
+                        there are <GuideValue value={() => summary!.points.toLocaleString()} />
                         here{/if}:
                 {:else}
                     Arc exports one JSON file per month, or per day, with a list of timeline items,
@@ -160,26 +159,21 @@
         <div class="guide-prose">
             {#if arc}
                 <p>
-                    Each sample also has its own time zone and the phone’s motion, steps a second
-                    and acceleration. Here a trip is thinned to a point every 30 seconds or every
-                    200 metres, without the ones the phone was unsure of by more than 100 metres{#if blank || ready}:
-                        <GuideValue value={() => summary!.points.toLocaleString()} /> points{/if}.
+                    Each sample has its own time zone, which few exports write down, and how the
+                    phone was moving. A walk of ten minutes has more of them than a map can show, so
+                    this guide reads one every 30 seconds or 200 metres{#if blank || ready}:
+                        <GuideValue value={() => summary!.points.toLocaleString()} /> in all{/if}.
                 </p>
             {:else}
                 <p>
-                    {#if source === 'garmin'}
-                        The units are FIT’s own: positions in semicircles, 2³¹ of them to 180°, and
-                        time in seconds since the last day of 1989.
-                    {:else}
+                    {#if source === 'strava'}
                         A watch that also syncs to Garmin Connect puts the same activities in both
                         exports.
                     {/if}
-                    Only the points are kept here, not the activities they came from, so the outings are
-                    found again by cutting wherever {OUTING_GAP_MINUTES} minutes pass without a point,
-                    or the sport changes{#if blank || ready}:
+                    An outing, in this guide, is a series of points in one sport with no gap longer than
+                    {OUTING_GAP_MINUTES} minutes{#if blank || ready}:
                         <GuideValue value={() => summary!.outings.toLocaleString()} />
-                        {plural(summary?.outings, 'outing')}{#if blank || summary!.withHeart > 0},
-                            and <GuideValue
+                        of them here{#if blank || summary!.withHeart > 0}, and <GuideValue
                                 value={() => percent(summary!.withHeart / summary!.points)}
                             /> of the points have a heart rate{/if}{/if}.
                 </p>
@@ -301,19 +295,15 @@
 
         <div class="guide-prose">
             <p>
-                {arc
-                    ? 'A day without a sample has no row in the export'
-                    : 'A day without an outing has no row in the export'}{#if blank || (ready && spanDays > 1)}:
-                    of the <GuideValue value={() => spanDays.toLocaleString()} /> days from the first
-                    to the last, <GuideValue value={() => days.length.toLocaleString()} />
-                    {plural(days.length, 'has', 'have')}
-                    {arc ? 'some' : 'one'} and
-                    <GuideValue value={() => emptyDays.toLocaleString()} />
-                    {plural(emptyDays, 'has', 'have')} none{/if}.
+                Day by day, the {arc ? 'trips' : 'outings'} add up to the squares below, darker the farther
+                you went.
                 {#if blank || (ready && farthest && farthest!.value > 0)}
                     The most ground covered in a day is
                     <GuideValue value={() => formatKm(farthest!.value)} />, on
                     <GuideValue value={() => formatDay(farthest!.date)} />.
+                    {#if ready && farthest}
+                        <ShowDay date={farthest.date} />
+                    {/if}
                 {/if}
             </p>
         </div>
@@ -331,7 +321,7 @@
 
         <div class="guide-links">
             <a class="guide-cta" href={resolve('/positions/explore')}>Open the Explorer</a>
-            <a class="guide-link" href={resolve('/positions/others')}>See Others</a>
+            <a class="guide-link" href={resolve('/positions/others')}>More charts</a>
         </div>
     </GuideStep>
 </GuideShell>

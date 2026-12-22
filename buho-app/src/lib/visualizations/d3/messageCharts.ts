@@ -231,8 +231,8 @@ export function conversationBalanceChart(
             size: d.messages,
             color: d.sent >= d.received ? YOU_COLOR : THEM_COLOR,
             lines: [
-                `I sent ${d.sent.toLocaleString()} · they sent ${d.received.toLocaleString()}`,
-                `${Math.round((d.sent / d.messages) * 100)}% of the thread is mine`,
+                `You sent ${d.sent.toLocaleString()} · they sent ${d.received.toLocaleString()}`,
+                `${Math.round((d.sent / d.messages) * 100)}% of the messages are yours`,
             ],
         }));
 
@@ -245,11 +245,11 @@ export function conversationBalanceChart(
 
     return contactQuadrantChart(rows, {
         domain,
-        xLabel: 'Messages I sent them',
-        yLabel: 'Messages they sent me',
+        xLabel: 'Messages you sent them',
+        yLabel: 'Messages they sent you',
         tickFormat: formatTick,
-        aboveLabel: 'They carry the thread',
-        belowLabel: 'You carry the thread',
+        aboveLabel: THEIRS_SIDE,
+        belowLabel: MINE_SIDE,
         legend: swatchLegend([
             { label: MINE_SIDE, color: YOU_COLOR },
             { label: THEIRS_SIDE, color: THEM_COLOR },
@@ -280,7 +280,7 @@ export function replyTimeQuadrantChart(
                 size: d.messages,
                 color: peakVar('messages'),
                 lines: [
-                    `I answer in ${formatDelay(mine)}`,
+                    `You answer in ${formatDelay(mine)}`,
                     `They answer in ${formatDelay(theirs)}`,
                     `${d.messages.toLocaleString()} messages`,
                 ],
@@ -298,13 +298,13 @@ export function replyTimeQuadrantChart(
 
     return contactQuadrantChart(rows, {
         domain,
-        xLabel: 'My median reply time',
+        xLabel: 'Your median reply time',
         yLabel: 'Their median reply time',
         tickFormat: formatDelay,
         ticks: DURATION_TICKS,
-        aboveLabel: 'They keep you waiting',
-        belowLabel: 'You keep them waiting',
-        label: 'My median reply time against theirs, one dot per contact',
+        aboveLabel: 'You answer faster',
+        belowLabel: 'They answer faster',
+        label: 'Your median reply time against theirs, one dot per contact',
         width: options.width,
     });
 }
@@ -342,7 +342,7 @@ export function conversationStartersChart(
         margin: { top: 4, right: 56, bottom: 48, left: 140 },
         label: 'Share of conversations each side opened, one row per contact',
         legend: swatchLegend([
-            { label: 'Me', color: YOU_COLOR },
+            { label: 'You', color: YOU_COLOR },
             { label: 'Them', color: THEM_COLOR },
         ]),
     });
@@ -376,13 +376,13 @@ export function conversationStartersChart(
         .attr('y', chart.innerHeight + chart.margin.bottom - 8)
         .attr('text-anchor', 'end')
         .attr('fill', 'currentColor')
-        .text('I reach out');
+        .text('You start');
     chart.plot
         .append('text')
         .attr('x', zero + 8)
         .attr('y', chart.innerHeight + chart.margin.bottom - 8)
         .attr('fill', 'currentColor')
-        .text('They reach out');
+        .text('They start');
 
     const bars = chart.plot.append('g');
     bars.selectAll('path.mine')
@@ -426,8 +426,8 @@ export function conversationStartersChart(
         .attr('fill', 'transparent')
         .on('pointermove', (event: PointerEvent, r) =>
             chart.tooltip.show(event, r.contact, [
-                `I opened ${r.mine.toLocaleString()} · they opened ${r.theirs.toLocaleString()}`,
-                `${Math.round(r.share * 100)}% of the conversations are mine`,
+                `You started ${r.mine.toLocaleString()} · they started ${r.theirs.toLocaleString()}`,
+                `${Math.round(r.share * 100)}% of the conversations started by you`,
             ])
         )
         .on('pointerleave', () => chart.tooltip.hide());
@@ -466,8 +466,8 @@ export function reactionBreakdownChart(
     const { width = 760, topN = 10 } = options;
     const top = data.slice(0, topN);
     const SIDES = [
-        { key: 'Received', color: THEM_COLOR, count: (r: ReactionCount) => r.received },
-        { key: 'Given', color: YOU_COLOR, count: (r: ReactionCount) => r.given },
+        { key: 'On your messages', color: THEM_COLOR, count: (r: ReactionCount) => r.received },
+        { key: 'On theirs', color: YOU_COLOR, count: (r: ReactionCount) => r.given },
     ] as const;
     const bars = top
         .flatMap((r) => SIDES.map((side) => ({ emoji: r.emoji, side, count: side.count(r) })))

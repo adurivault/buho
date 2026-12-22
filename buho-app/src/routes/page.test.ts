@@ -225,7 +225,7 @@ describe('step two — getting the export', () => {
         nav.url = new URL('http://localhost/?source=whatsapp');
         render(LandingPage);
 
-        const link = screen.getByRole('link', { name: /Everything about the WhatsApp export/i });
+        const link = screen.getByRole('link', { name: /More about the WhatsApp export/i });
         expect(link).toHaveAttribute('href', '/sources/whatsapp');
     });
 
@@ -252,7 +252,7 @@ describe('step three — dropping the file', () => {
         nav.url = new URL('http://localhost/?step=drop');
         render(LandingPage);
 
-        expect(screen.getByText(/None of it is uploaded/i)).toBeInTheDocument();
+        expect(screen.getByText(/without uploading it/i)).toBeInTheDocument();
     });
 
     test('arriving from a how-to keeps naming that export', () => {
@@ -260,7 +260,7 @@ describe('step three — dropping the file', () => {
         render(LandingPage);
 
         expect(
-            screen.getByRole('heading', { name: /Drop your WhatsApp export in/i })
+            screen.getByRole('heading', { name: /Drop your WhatsApp export/i })
         ).toBeInTheDocument();
     });
 

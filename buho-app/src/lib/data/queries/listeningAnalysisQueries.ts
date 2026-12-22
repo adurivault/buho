@@ -65,7 +65,8 @@ export interface ArtistAnalysis {
     skipRate: number | null;
     eveningRate: number;
     meanListenDateEpochMs: number;
-    listenDateVarianceDays2: number;
+    /** Standard deviation of the days it was played on. */
+    listenDateSpreadDays: number;
     recencyDays: number;
     repeatIntensity: number;
 }
@@ -89,7 +90,7 @@ export async function getArtistAnalysis(dateRange?: DateRange): Promise<ArtistAn
             ${rateSql('skipped')} AS skip_rate,
             ${rateSql('evening')} AS evening_rate,
             round(AVG(epoch(timestamp)) * 1000) AS mean_listen_date_epoch_ms,
-            round(VAR_POP(epoch(timestamp) / 86400.0), 3) AS listen_date_variance_days2,
+            round(STDDEV_POP(epoch(timestamp) / 86400.0), 1) AS listen_date_spread_days,
             ${RECENCY_SQL} AS recency_days,
             ${REPEAT_SQL} AS repeat_intensity
         FROM facts

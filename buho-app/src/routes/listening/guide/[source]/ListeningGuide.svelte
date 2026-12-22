@@ -86,7 +86,7 @@
         dayCaption,
     }: Props = $props();
 
-    const { blank, ready, day, period, spanDays, emptyDays } = $derived(guide);
+    const { blank, ready, day, period } = $derived(guide);
     const summary = $derived(guide.figures?.summary);
     const points = $derived(guide.figures?.points ?? []);
     const cohorts = $derived(guide.figures?.cohorts ?? []);
@@ -174,11 +174,12 @@
             <p>
                 {@render clock()}{#if blank || (ready && play.plays.length > 0)}:
                     <GuideValue value={() => play.plays.length.toLocaleString()} />
-                    {plural(play.plays.length, word)} on the day shown{/if}. Every day added
-                together, by weekday and hour, gives a week{#if blank || (ready && peak)}: you
-                    listen most on
+                    {plural(play.plays.length, word)} on the day shown{/if}.
+                {#if blank || (ready && peak)}
+                    Over all the weeks, you listen most on
                     <GuideValue value={() => `${WEEKDAY_NAMES[peak!.dow]}s`} /> around
-                    <GuideValue value={() => hourLabel(peak!.hour)} />{/if}.
+                    <GuideValue value={() => hourLabel(peak!.hour)} />.
+                {/if}
             </p>
         </div>
 
@@ -260,19 +261,14 @@
 
         <div class="guide-prose">
             <p>
-                Last, every {word} at once: one dot each, by date and time of day, then one row of days
-                per year.
+                The dots below are every {word}, by date and time of day. Under them, each year is a
+                row of days.
                 {#if blank || (ready && streak.length > 1)}
                     The longest run of days with music lasts
                     <GuideValue value={() => streak.length.toLocaleString()} />
                     days{#if blank || streak.start}, from <GuideValue
                             value={() => formatDay(streak.start!)}
-                        />{/if}{#if blank || emptyDays > 0}, and <GuideValue
-                            value={() => emptyDays.toLocaleString()}
-                        />
-                        of the
-                        <GuideValue value={() => spanDays.toLocaleString()} /> days from the first {word}
-                        to the last {plural(emptyDays, 'has', 'have')} none{/if}.
+                        />{/if}.
                 {/if}
             </p>
         </div>
@@ -302,7 +298,7 @@
 
         <div class="guide-links">
             <a class="guide-cta" href={resolve('/listening/explore')}>Open the Explorer</a>
-            <a class="guide-link" href={resolve('/listening/others')}>See Others</a>
+            <a class="guide-link" href={resolve('/listening/others')}>More charts</a>
         </div>
     </GuideStep>
 </GuideShell>

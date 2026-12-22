@@ -13,7 +13,7 @@
 <section class="handoff-section" aria-label="Explorer Handoff">
     <div class="handoff-content">
         <a href={resolvePage(explorePath)} class="cta-button" data-testid="explore-cta">
-            Want to explore on your own?
+            Open the Explorer
         </a>
     </div>
 </section>
