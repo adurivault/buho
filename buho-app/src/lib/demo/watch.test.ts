@@ -62,10 +62,46 @@ describe('the days differ by what they held', () => {
     it('walks less at home and when ill, more on holiday and far more on a hike', () => {
         expect(stepsOn('remote')).toBeLessThan(stepsOn('work'));
         expect(stepsOn('sick')).toBeLessThan(stepsOn('work') * 0.7);
-        expect(stepsOn('holiday')).toBeGreaterThan(stepsOn('work') * 1.5);
+        // Against an office day with nothing else in it: a run or an evening
+        // walk makes one as long as a day of sightseeing.
+        const plainWork = stepsWhere((date) => {
+            const day = days.get(date)!;
+            return day.kind === 'work' && day.run === 'none' && day.outings.length === 0;
+        });
+        expect(stepsOn('holiday')).toBeGreaterThan(plainWork * 1.5);
         expect(stepsWhere((date) => days.get(date)!.outings.includes('hike'))).toBeGreaterThan(
             15_000
         );
+    });
+
+    it('has months that stand out from one another', () => {
+        const all = stepPacketsFromFiles(generateWatchFiles({ until: UNTIL, agenda }));
+        const months = new Map<string, { steps: number; dates: Set<string> }>();
+        for (const { date, steps } of all) {
+            const key = date.slice(0, 7);
+            const month = months.get(key) ?? { steps: 0, dates: new Set<string>() };
+            month.steps += steps;
+            month.dates.add(date);
+            months.set(key, month);
+        }
+        const means = [...months.values()]
+            .filter(({ dates }) => dates.size > 20)
+            .map(({ steps, dates }) => steps / dates.size)
+            .sort((a, b) => a - b);
+        // The ankle at one end, the summers at the other, and a real spread between.
+        expect(means[0]).toBeLessThan(median(means) * 0.4);
+        const at = (share: number) => means[Math.floor((means.length - 1) * share)];
+        expect(at(0.9)).toBeGreaterThan(at(0.1) * 1.7);
+    });
+
+    it('walks at more than one pace', () => {
+        const paces = packets
+            .filter((p) => p.runningSteps === 0 && p.steps > 300 && p.cadenceSpm !== null)
+            .map((p) => p.cadenceSpm!)
+            .sort((a, b) => a - b);
+        const at = (share: number) => paces[Math.floor((paces.length - 1) * share)];
+        expect(at(0.9) - at(0.1)).toBeGreaterThan(25);
+        expect(at(0.99)).toBeLessThan(140);
     });
 
     it('counts the runs on the running counter, on run days only', () => {

@@ -14,7 +14,8 @@ describe('the life turns halfway', () => {
         const moved = days.findIndex((day) => day.phase === 'B');
         expect(moved).toBeGreaterThan(days.length * 0.4);
         expect(days.slice(moved).every((day) => day.phase === 'B')).toBe(true);
-        expect(count((day) => day.kind === 'remote' && day.phase === 'A')).toBe(0);
+        // Before the move, only the sprained ankle keeps it at home.
+        expect(count((day) => day.kind === 'remote' && day.phase === 'A' && !day.laidUp)).toBe(0);
         expect(count((day) => day.kind === 'remote')).toBeGreaterThan(80);
     });
 
@@ -29,6 +30,16 @@ describe('the life turns halfway', () => {
         expect(count((day) => day.run === 'race')).toBe(1);
         expect(days[days.length - 1].fitness).toBeGreaterThan(0.6);
     });
+
+    it('runs more and more until the race, and little after it', () => {
+        const first = days.findIndex((day) => day.run !== 'none');
+        const race = days.findIndex((day) => day.run === 'race');
+        const middle = Math.round((first + race) / 2);
+        const often = (from: number, to: number) =>
+            days.slice(from, to).filter((day) => day.run !== 'none').length / (to - from);
+        expect(often(middle, race)).toBeGreaterThan(often(first, middle) * 1.2);
+        expect(often(race + 1, days.length)).toBeLessThan(often(middle, race) * 0.6);
+    });
 });
 
 describe('the weeks are not all alike', () => {
@@ -40,6 +51,12 @@ describe('the weeks are not all alike', () => {
             return span.reduce((sum, day) => sum + day.outings.length, 0) / span.length;
         };
         expect(outings([5, 6, 7])).toBeGreaterThan(outings([0, 1, 11]) * 1.2);
+    });
+
+    it('stays in for weeks on a sprained ankle', () => {
+        const laidUp = days.filter((day) => day.laidUp);
+        expect(laidUp.length).toBeGreaterThan(30);
+        expect(laidUp.every((day) => day.outings.length === 0 && day.run === 'none')).toBe(true);
     });
 
     it('has trips, colds, late nights and three weeks without the watch', () => {
