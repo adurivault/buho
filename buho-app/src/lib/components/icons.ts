@@ -27,6 +27,7 @@ export type IconName =
     | 'strava'
     | 'calendar'
     | 'circle-play'
+    | 'fast-forward'
     | 'folded-map'
     | 'circles-overlap'
     | 'layout-dashboard'

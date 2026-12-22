@@ -45,19 +45,20 @@ import { getHealthMetrics, getHealthSlots, SLOT_MINUTES } from './healthQueries'
 /** Which modules hold data — `dataStore.loaded`. */
 export type LoadedModules = Record<ModuleId, boolean>;
 
-const HEART_RATE: HealthMetric = 'heart_rate';
+export const HEART_RATE: HealthMetric = 'heart_rate';
 
 /** Kilometres over a group of position rows: the moving legs' lengths. */
-const KM_SQL = `COALESCE(SUM(distance_meters) FILTER (WHERE segment_type = 'moving'), 0) / 1000.0`;
+export const KM_SQL = `COALESCE(SUM(distance_meters) FILTER (WHERE segment_type = 'moving'), 0) / 1000.0`;
 
 /** The position rows every positions view reads — the ones that have a place. */
-const PLACED_SQL = 'lat IS NOT NULL AND lon IS NOT NULL';
+export const PLACED_SQL = 'lat IS NOT NULL AND lon IS NOT NULL';
 
 /** Minutes since the day's midnight of a row's `timestamp`, on a table whose `date` is its day. */
 const MINUTE_OF_DAY_SQL = 'CAST((epoch(timestamp) - epoch(date)) / 60.0 AS DOUBLE)';
 
 /** The wall-clock quarter-hour of a row's `timestamp`, 0–95. */
-const QUARTER_SQL = 'CAST(FLOOR((hour(timestamp) * 60 + minute(timestamp)) / 15) AS INTEGER)';
+export const QUARTER_SQL =
+    'CAST(FLOOR((hour(timestamp) * 60 + minute(timestamp)) / 15) AS INTEGER)';
 
 // ---------------------------------------------------------------------------
 // Years
@@ -205,11 +206,11 @@ export async function getYearData(
     return data;
 }
 
-/** One figure a day from one table, for the days in `range` that have rows. */
-async function getDailyCounts(
+/** One figure a day from one table, for the days in `range` that have rows; every day without one. */
+export async function getDailyCounts(
     table: 'plays' | 'messages' | 'google_activity' | 'steps' | 'photos',
     figure: string,
-    range: DateRange,
+    range?: DateRange,
     conditions: string[] = []
 ): Promise<DayAmount[]> {
     return query<DayAmount>(`
@@ -237,7 +238,7 @@ const NIGHT_FROM_HOUR = 16;
  * place a recorder labelled, so a watch's tracks name their towns as a phone's
  * history does. Null until attribution has run.
  */
-async function getPositionDays(range: DateRange): Promise<PositionDay[]> {
+export async function getPositionDays(range: DateRange): Promise<PositionDay[]> {
     const sql = `
         WITH km AS (
             SELECT date, ${KM_SQL} AS km

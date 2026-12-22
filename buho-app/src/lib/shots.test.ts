@@ -9,6 +9,7 @@ import {
     moduleShots,
     REPLAY_SHOTS,
     shotSrc,
+    TIMELAPSE_SHOTS,
     type Shot,
 } from './shots';
 
@@ -16,7 +17,10 @@ const STATIC = join(__dirname, '../../static');
 
 const every: Shot[] = [
     ...Object.values(MODULE_SHOTS).flatMap(({ page, main, side }) => [page, main, side]),
-    ...[CALENDAR_SHOTS, REPLAY_SHOTS, MAPPED_SHOTS].flatMap(({ main, side }) => [main, side]),
+    ...[CALENDAR_SHOTS, TIMELAPSE_SHOTS, REPLAY_SHOTS, MAPPED_SHOTS].flatMap(({ main, side }) => [
+        main,
+        side,
+    ]),
 ];
 
 describe('the explorer captures', () => {

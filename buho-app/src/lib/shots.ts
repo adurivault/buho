@@ -37,6 +37,8 @@ export type ShotFile =
     | 'health-stress'
     | 'calendar-year'
     | 'calendar-clock'
+    | 'timelapse-board'
+    | 'timelapse-orbit'
     | 'replay-map'
     | 'replay-close'
     | 'mapped-map'
@@ -117,6 +119,12 @@ export function moduleShots(module: ModuleId): (Preview & { page: Shot }) | null
 export const CALENDAR_SHOTS: Preview = {
     main: { file: 'calendar-year', focus: 'left top' },
     side: { file: 'calendar-clock', focus: 'center' },
+};
+
+/** The timelapse's pair, stopped partway: the whole board, its map included, and the conversations. */
+export const TIMELAPSE_SHOTS: Preview = {
+    main: { file: 'timelapse-board', focus: 'left top', credit: MAP_CREDIT },
+    side: { file: 'timelapse-orbit', focus: 'center' },
 };
 
 /**

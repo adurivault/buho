@@ -78,6 +78,9 @@ const DEMO_CENTRE = { center: [2.343, 48.861], zoom: 12.6 };
  */
 const REPLAY_MINUTE = 14 * 60;
 
+/** Where the timelapse is stopped, as a share of the history: late enough for every module to run. */
+const TIMELAPSE_SHARE = 0.86;
+
 /**
  * Each page, and what is captured on it. `region` is the element captured;
  * `before` sets the view up first, `viewport` resizes the window for it, and
@@ -158,6 +161,22 @@ const PAGES = [
         shots: [
             { file: 'calendar-year', region: '.lanes' },
             { file: 'calendar-clock', region: 'figure.year-clock' },
+        ],
+    },
+    {
+        path: 'timelapse',
+        shots: [
+            {
+                file: 'timelapse-board',
+                region: '.timelapse .stage',
+                viewport: { width: 1360, height: 900 },
+                before: (tab) => timelapseAt(tab, '30 days'),
+            },
+            {
+                file: 'timelapse-orbit',
+                region: '.timelapse section[aria-label="Conversations"] .body',
+                before: (tab) => timelapseAt(tab, 'Since the start'),
+            },
         ],
     },
     {
@@ -357,11 +376,36 @@ async function frameMap(page, view) {
 async function replayAt(page, view) {
     if (view) await frameMap(page, view);
     else await hideMapControls(page);
-    // Playwright does not fill a range input: set it as a drag would.
-    await page.getByRole('slider', { name: 'Time of day' }).evaluate((input, minute) => {
-        input.value = String(minute);
+    await slide(page, 'Time of day', () => REPLAY_MINUTE);
+}
+
+/**
+ * The timelapse, stopped at {@link TIMELAPSE_SHARE}, its controls hidden and a
+ * margin round it, counting over `span`.
+ */
+async function timelapseAt(page, span) {
+    await page.getByRole('button', { name: span, exact: true }).click();
+    await slide(page, 'Day', (max) => Math.round(max * TIMELAPSE_SHARE));
+    // Off the rail, which opens over the page while it is pointed at.
+    await page.mouse.move(400, 5);
+    await hideMapControls(page);
+    await page.addStyleTag({
+        content:
+            '.timelapse [data-export-hide] { opacity: 0 !important; } .timelapse .stage { padding: 16px 20px; }',
+    });
+}
+
+/**
+ * Set a slider as a drag would, which Playwright does not do for a range input.
+ * `at` gives the value from the slider's highest.
+ */
+async function slide(page, name, at) {
+    const slider = page.getByRole('slider', { name, exact: true });
+    const value = at(await slider.evaluate((input) => Number(input.max)));
+    await slider.evaluate((input, value) => {
+        input.value = String(value);
         input.dispatchEvent(new Event('input', { bubbles: true }));
-    }, REPLAY_MINUTE);
+    }, value);
 }
 
 async function toWebp(png, maxWidth) {

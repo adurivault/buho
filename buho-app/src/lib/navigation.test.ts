@@ -114,6 +114,7 @@ describe('navigation', () => {
         expect(pageIsWide('/listening/guide/[source]')).toBe(false);
         expect(pageIsWide('/listening/others')).toBe(false);
         expect(pageIsWide('/photos/faces')).toBe(true);
+        expect(pageIsWide('/timelapse')).toBe(true);
         expect(pageIsWide('/replay')).toBe(true);
         expect(pageIsWide('/spotify-mapped')).toBe(true);
         expect(pageIsWide('/calendar')).toBe(false);
@@ -164,13 +165,15 @@ describe('navigation', () => {
         }
     });
 
-    test('the calendar, the replay and Spotify Mapped sit together, across modules', () => {
+    test('the calendar, the timelapse, the replay and Spotify Mapped sit together, across modules', () => {
         expect(ACROSS_MODULES.pages.map((page) => page.label)).toEqual([
             'Calendar',
+            'Timelapse',
             'Replay',
             'Spotify Mapped',
         ]);
         expect(inGroup(ACROSS_MODULES, '/calendar')).toBe(true);
+        expect(inGroup(ACROSS_MODULES, '/timelapse')).toBe(true);
         expect(inGroup(ACROSS_MODULES, '/replay')).toBe(true);
         expect(inGroup(ACROSS_MODULES, '/spotify-mapped')).toBe(true);
         expect(inGroup(ACROSS_MODULES, '/listening/guide')).toBe(false);
