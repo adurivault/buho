@@ -1,11 +1,13 @@
 <script lang="ts">
     import { resolve } from '$app/paths';
     import { dataStore } from '#lib/stores/dataStore.svelte.ts';
+    import { GuidePeriod } from '#lib/stores/guidePeriod.svelte.ts';
     import { SITE_URL } from '#lib/seo.ts';
 
     import Seo from '#lib/components/Seo.svelte';
     import GuideArticle from '#lib/components/guide/GuideArticle.svelte';
     import GuideHero from '#lib/components/guide/GuideHero.svelte';
+    import GuidePeriodPicker from '#lib/components/guide/GuidePeriodPicker.svelte';
     import GuideStep from '#lib/components/guide/GuideStep.svelte';
     import GuideFigure from '#lib/components/guide/GuideFigure.svelte';
     import GuideValue from '#lib/components/guide/GuideValue.svelte';
@@ -117,36 +119,44 @@
 
     const hasData = $derived(dataStore.loaded.positions && !dataStore.isLoading);
 
+    /** The window the figures are read through, picked at the top. */
+    const period = new GuidePeriod();
+
     let loaded = $state(false);
     let summary = $state<TrackSummary | null>(null);
     let outings = $state.raw<Outing[]>([]);
-    let days = $state.raw<Array<{ date: string; km: number; points: number }>>([]);
+    /** Every day of the export; `days` are the ones in the window. */
+    let history = $state.raw<Array<{ date: string; km: number; points: number }>>([]);
+    const amounts = $derived(history.map((day) => ({ date: day.date, value: day.km })));
+    const days = $derived(period.within(history));
     let speeds = $state<SpeedDistribution | null>(null);
     let counts = $state<Array<{ source: string; rows: number }>>([]);
 
     // One pass over a table the import has already finished building. Dropped
     // when the positions go and read again when they are back.
-    let reading = false;
+    let readFor: string | null = null;
     $effect(() => {
+        const { key, range } = period;
         if (!hasData) {
+            readFor = null;
             loaded = false;
+            period.clear();
             return;
         }
-        if (loaded || reading) return;
-        reading = true;
+        if (readFor === key) return;
+        readFor = key;
         (async () => {
-            try {
-                [summary, outings, days, speeds, counts] = await Promise.all([
-                    getTrackSummary(source),
-                    getOutings(source),
-                    getTrackDays(source),
-                    getTrackSpeeds(source),
-                    getSegmentsBySource(),
-                ]);
-                loaded = true;
-            } finally {
-                reading = false;
-            }
+            const read = await Promise.all([
+                getTrackSummary(source, range),
+                getOutings(source, range),
+                getTrackDays(source),
+                getTrackSpeeds(source, range),
+                getSegmentsBySource(),
+            ]);
+            // Another window was picked meanwhile: its own figures are on the way.
+            if (readFor !== key) return;
+            [summary, outings, history, speeds, counts] = read;
+            loaded = true;
         })();
     });
 
@@ -156,13 +166,15 @@
     /** Nothing read yet: the figures in the sentences are placeholders. */
     const blank = $derived(!hasData || !loaded);
     /** Positions are loaded, but none from this source. */
-    const otherSources = $derived(hasData && loaded && rows === 0);
+    const otherSources = $derived(hasData && loaded && history.length === 0);
     const placeholder = $derived(
         !hasData
             ? 'Drawn from your export, in this tab, once it is loaded.'
             : otherSources
               ? `Drawn once ${about.label} positions are loaded: the ones here come from another source.`
-              : 'Reading your export…'
+              : loaded && !ready
+                ? 'Nothing in the period picked above.'
+                : 'Reading your export…'
     );
     const noun = (count: number, one: string, many: string) => (count === 1 ? one : many);
 
@@ -281,18 +293,7 @@
                     Arc Timeline, an iPhone app, records where you go all day: the places you stay
                     and the trips between them, with a location every few seconds.
                 {/if}
-                {#if blank || ready}
-                    Yours covers
-                    <GuideValue value={blank ? null : summary!.days.toLocaleString()} />
-                    {noun(
-                        blank ? 2 : summary!.days,
-                        'day',
-                        'days'
-                    )}{#if blank || summary!.firstDate}, since <GuideValue
-                            value={blank ? null : formatDay(summary!.firstDate!)}
-                        />{/if}, with <GuideValue value={blank ? null : formatKm(summary!.km)} />
-                    of {arc ? 'trips' : 'tracks'}.
-                {:else if otherSources}
+                {#if otherSources}
                     None of the positions loaded comes from {about.label}, so the figures here stay
                     empty{#if elsewhere.length > 0}: yours are in the guide for {#each elsewhere as other, index (other.id)}{index ===
                             0
@@ -302,6 +303,15 @@
                 Let's explore what's in it.
             </p>
         {/snippet}
+        {#if !otherSources}
+            <GuidePeriodPicker
+                {period}
+                days={amounts}
+                unit={{ one: arc ? 'of trips' : 'of tracks', many: arc ? 'of trips' : 'of tracks' }}
+                format={formatKm}
+                trackId="tracks-guide"
+            />
+        {/if}
     </GuideHero>
 
     <GuideStep {...step('positions-file')}>

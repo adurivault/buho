@@ -209,15 +209,15 @@ describe('WhatsApp guide', () => {
                 await screen.findByRole('slider', { name: /Every message of/ })
             ).toBeInTheDocument();
             expect(queries.getDayMessages).toHaveBeenCalledWith('whatsapp', '2024-03-02');
-            expect(queries.getChatsSummary).toHaveBeenCalledWith('whatsapp');
+            expect(queries.getChatsSummary).toHaveBeenCalledWith('whatsapp', undefined);
         });
 
         it('puts the export’s own figures inside the sentences, in colour', async () => {
             renderGuide();
 
             await waitFor(() =>
-                expect(fold(document.querySelector('.lede')?.textContent)).toContain(
-                    'Yours has 120 messages in 3 chats and 900 words.'
+                expect(fold(document.querySelector('.period .live')?.textContent)).toMatch(
+                    /covers 120 messages \(in 3 chats, 900 words\) over 2 days, between/
                 )
             );
             expect(prose('messages-file')).toContain(
@@ -283,11 +283,10 @@ describe('WhatsApp guide', () => {
             state.sample = true;
             renderGuide();
             await waitFor(() =>
-                expect(fold(document.querySelector('.lede')?.textContent)).toContain(
-                    'The sample, invented chats, has 120 messages'
+                expect(fold(document.querySelector('.period .live')?.textContent)).toMatch(
+                    /It reads the sample, invented chats\./
                 )
             );
-            expect(fold(document.querySelector('.lede')?.textContent)).not.toContain('Yours has');
         });
 
         it('says so when none of the messages came from WhatsApp, and where they are', async () => {
@@ -454,8 +453,12 @@ describe('the guides by service', () => {
                     'here, 12 photos, 3 voice messages and 6 links.'
                 )
             );
-            expect(queries.getChatsSummary).toHaveBeenCalledWith('messenger');
-            expect(queries.getReactionRanking).toHaveBeenCalledWith('messenger');
+            expect(queries.getChatsSummary).toHaveBeenCalledWith('messenger', undefined);
+            expect(queries.getReactionRanking).toHaveBeenCalledWith(
+                'messenger',
+                undefined,
+                undefined
+            );
             expect(prose('messages-file')).toContain('marked is_unsent (3 here).');
             expect(prose('messages-file')).toContain('40 here, on 25% of the messages.');
             expect(prose('messages-file')).toContain('taken as yours: Alex Example.');

@@ -214,11 +214,11 @@ describe('the guides of recorded tracks', () => {
             mockExport();
             renderGuide('garmin');
             await waitFor(() =>
-                expect(fold(document.querySelector('.lede')?.textContent)).toContain(
-                    'Yours covers 2 days, since'
+                expect(fold(document.querySelector('.period .live')?.textContent)).toMatch(
+                    /covers .+ km of tracks over 2 days, between/
                 )
             );
-            expect(queries.getTrackSummary).toHaveBeenCalledWith('garmin');
+            expect(queries.getTrackSummary).toHaveBeenCalledWith('garmin', undefined);
             expect(prose('positions-file')).toContain(
                 'or the sport changes: 3 outings, and 75% of the points have a heart rate.'
             );
@@ -252,6 +252,7 @@ describe('the guides of recorded tracks', () => {
 
         it('says so when none of the positions came from this source, and where they are', async () => {
             mockExport({ points: 0, visits: 0, outings: 0, days: 0, km: 0 });
+            vi.mocked(queries.getTrackDays).mockResolvedValue([]);
             vi.mocked(queries.getSegmentsBySource).mockResolvedValue([
                 { source: 'google-timeline', rows: 900 },
             ]);

@@ -1,11 +1,13 @@
 <script lang="ts">
     import { resolve } from '$app/paths';
     import { dataStore } from '#lib/stores/dataStore.svelte.ts';
+    import { GuidePeriod } from '#lib/stores/guidePeriod.svelte.ts';
     import { SITE_URL } from '#lib/seo.ts';
 
     import Seo from '#lib/components/Seo.svelte';
     import GuideArticle from '#lib/components/guide/GuideArticle.svelte';
     import GuideHero from '#lib/components/guide/GuideHero.svelte';
+    import GuidePeriodPicker from '#lib/components/guide/GuidePeriodPicker.svelte';
     import GuideStep from '#lib/components/guide/GuideStep.svelte';
     import GuideFigure from '#lib/components/guide/GuideFigure.svelte';
     import GuideValue from '#lib/components/guide/GuideValue.svelte';
@@ -107,32 +109,40 @@
         }
     }
 
+    /** The window the figures are read through, picked at the top. */
+    const period = new GuidePeriod();
+
     let loaded = $state(false);
     let summary = $state<HealthSummary | null>(null);
-    let days = $state.raw<HealthDay[]>([]);
+    /** Every day of the export; `days` are the ones in the window. */
+    let history = $state.raw<HealthDay[]>([]);
+    const amounts = $derived(history.map((day) => ({ date: day.date, value: day.readings })));
+    const days = $derived(period.within(history));
     let metrics = $state.raw<HealthMetricSummary[]>([]);
     let extremes = $state<HeartExtremes | null>(null);
 
-    let reading = false;
+    let readFor: string | null = null;
     $effect(() => {
+        const { key, range } = period;
         if (!hasData) {
+            readFor = null;
             loaded = false;
+            period.clear();
             return;
         }
-        if (loaded || reading) return;
-        reading = true;
+        if (readFor === key) return;
+        readFor = key;
         (async () => {
-            try {
-                [summary, days, metrics, extremes] = await Promise.all([
-                    getHealthSummary(),
-                    getHealthDays(),
-                    getHealthMetrics(),
-                    getHeartExtremes(),
-                ]);
-                loaded = true;
-            } finally {
-                reading = false;
-            }
+            const read = await Promise.all([
+                getHealthSummary(range),
+                getHealthDays(),
+                getHealthMetrics(range),
+                getHeartExtremes(range),
+            ]);
+            // Another window was picked meanwhile: its own figures are on the way.
+            if (readFor !== key) return;
+            [summary, history, metrics, extremes] = read;
+            loaded = true;
         })();
     });
 
@@ -140,10 +150,13 @@
     /** Nothing read yet: the figures in the sentences are placeholders. */
     const blank = $derived(!hasData || !loaded);
     const placeholder = $derived(
-        hasData ? 'Reading your export…' : 'Drawn from your export, in this tab, once it is loaded.'
+        !hasData
+            ? 'Drawn from your export, in this tab, once it is loaded.'
+            : loaded && !ready
+              ? 'Nothing in the period picked above.'
+              : 'Reading your export…'
     );
     const sampleOffer = $derived(hasData ? undefined : loadSample);
-    const noun = (count: number, one: string, many: string) => (count === 1 ? one : many);
 
     /** The signals in reading order, as the summary found them. */
     const signals = $derived(
@@ -151,7 +164,6 @@
             summary?.signals.find((signal) => signal.metric === metric.id)
         ).filter((signal) => signal !== undefined)
     );
-    const readings = $derived(signals.reduce((sum, signal) => sum + signal.readings, 0));
 
     /** How often each signal is written, in words; a placeholder for each before any export. */
     const rhythm = $derived(
@@ -220,7 +232,8 @@
     let grid = $state.raw<SignalGrid | null>(null);
     let gridFor: string | null = null;
     $effect(() => {
-        const current = ready ? metric : null;
+        const range = period.range;
+        const current = ready ? `${metric}|${period.key}` : null;
         if (!current) {
             gridFor = null;
             grid = null;
@@ -228,7 +241,7 @@
         }
         if (current === gridFor) return;
         gridFor = current;
-        getHealthSlots(current).then((rows) => {
+        getHealthSlots(metric, range).then((rows) => {
             if (gridFor === current) grid = buildSignalGrid(rows, SLOT_MINUTES);
         });
     });
@@ -283,24 +296,16 @@
             <p>
                 A Garmin watch takes your pulse every few minutes, night and day as long as it is on
                 your wrist, and writes your breathing and a stress score beside it. Years of it, in
-                the export.
-                {#if blank || (ready && summary)}
-                    {sample ? 'The sample, an invented watch, covers' : 'Yours covers'}
-                    <GuideValue value={blank ? null : summary!.days.toLocaleString()} />
-                    {noun(
-                        blank ? 2 : summary!.days,
-                        'day',
-                        'days'
-                    )}{#if blank || summary!.firstDate}, since <GuideValue
-                            value={blank ? null : formatDay(summary!.firstDate!)}
-                        />{/if}, with <GuideValue
-                        value={blank ? null : readings.toLocaleString()}
-                    />
-                    {noun(blank ? 2 : readings, 'reading', 'readings')}.
-                {/if}
-                Let's explore what's in it.
+                the export. Let's explore what's in it.
             </p>
         {/snippet}
+        <GuidePeriodPicker
+            {period}
+            days={amounts}
+            unit={{ one: 'reading', many: 'readings' }}
+            sample={sample ? 'an invented watch' : undefined}
+            trackId="health-guide"
+        />
     </GuideHero>
 
     <GuideStep {...step('health-rhythms')}>

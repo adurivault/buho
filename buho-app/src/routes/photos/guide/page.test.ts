@@ -28,6 +28,7 @@ vi.mock('#lib/stores/photoPreviewsStore.svelte.ts', () => ({
 
 vi.mock('#lib/data/queries/photosGuideQueries.ts', () => ({
     getPhotoGuideSummary: vi.fn(),
+    getPhotoDays: vi.fn(),
     getStoredPhotoRow: vi.fn(),
     getTopPhotoUuid: vi.fn(),
     getRandomPhotoUuid: vi.fn(),
@@ -52,6 +53,10 @@ beforeEach(() => {
         firstDate: '2024-01-05',
         lastDate: '2024-03-02',
     });
+    vi.mocked(queries.getPhotoDays).mockResolvedValue([
+        { date: '2024-01-05', pictures: 2 },
+        { date: '2024-03-02', pictures: 3 },
+    ]);
     vi.mocked(queries.getTopPhotoUuid).mockResolvedValue('TOP');
     vi.mocked(queries.getRandomPhotoUuid).mockResolvedValue('RND');
     vi.mocked(queries.getStoredPhotoRow).mockImplementation(async (uuid) => ({
@@ -141,9 +146,11 @@ describe('Photos guide, before a library is dropped', () => {
     it('prints no value as if it came from a library, only places for them', () => {
         const { container } = render(Page);
         expect(container.querySelectorAll('.guide-value:not(.placeholder)')).toHaveLength(0);
-        const lede = container.querySelector('.lede')!;
-        expect(lede.querySelectorAll('.guide-value.placeholder')).toHaveLength(4);
-        expect(lede).toHaveTextContent(/Yours has … photos and … videos, taken between … and …\./);
+        const line = container.querySelector('.period .live')!;
+        expect(line.querySelectorAll('.guide-value.placeholder')).toHaveLength(6);
+        expect(line).toHaveTextContent(
+            /covers … pictures\s\(… photos and … videos\) over … days, between … and …\./
+        );
     });
 });
 
@@ -152,16 +159,18 @@ describe('Photos guide, with a library', () => {
         state.loaded = true;
     });
 
-    it("says what the library has in the lede, the library's values set apart", async () => {
+    it("says what the library has at the top, the library's values set apart", async () => {
         const { container } = render(Page);
-        const lede = container.querySelector('.lede')!;
+        const line = container.querySelector('.period .live')!;
         await waitFor(() =>
-            expect(lede).toHaveTextContent(/Yours has 4 photos and 1 video, taken between/)
+            expect(line).toHaveTextContent(
+                /covers 5 pictures\s\(4 photos and 1 video\) over 2 days, between/
+            )
         );
         expect(
-            [...lede.querySelectorAll('.guide-value')].map((value) => value.textContent)
-        ).toHaveLength(4);
-        expect(lede.querySelectorAll('.placeholder')).toHaveLength(0);
+            [...line.querySelectorAll('.guide-value')].map((value) => value.textContent)
+        ).toHaveLength(6);
+        expect(line.querySelectorAll('.placeholder')).toHaveLength(0);
         expect(screen.getByText(/Only the database was dropped/)).toBeInTheDocument();
     });
 

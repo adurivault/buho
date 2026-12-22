@@ -2,11 +2,13 @@
     import { resolve } from '$app/paths';
     import { dataStore } from '#lib/stores/dataStore.svelte.ts';
     import { themeStore } from '#lib/stores/themeStore.svelte.ts';
+    import { GuidePeriod } from '#lib/stores/guidePeriod.svelte.ts';
     import { SITE_URL } from '#lib/seo.ts';
 
     import Seo from '#lib/components/Seo.svelte';
     import GuideArticle from '#lib/components/guide/GuideArticle.svelte';
     import GuideHero from '#lib/components/guide/GuideHero.svelte';
+    import GuidePeriodPicker from '#lib/components/guide/GuidePeriodPicker.svelte';
     import GuideStep from '#lib/components/guide/GuideStep.svelte';
     import GuideFigure from '#lib/components/guide/GuideFigure.svelte';
     import GuideValue from '#lib/components/guide/GuideValue.svelte';
@@ -120,9 +122,15 @@
         }
     }
 
+    /** The window the figures are read through, picked at the top. */
+    const period = new GuidePeriod();
+
     let loaded = $state(false);
     let summary = $state<ActivitySummary | null>(null);
-    let days = $state.raw<ActivityDay[]>([]);
+    /** Every day of the export; `days` are the ones in the window. */
+    let history = $state.raw<ActivityDay[]>([]);
+    const amounts = $derived(history.map((day) => ({ date: day.date, value: day.entries })));
+    const days = $derived(period.within(history));
     let points = $state.raw<ActivityPoint[]>([]);
     let youtube = $state<YouTubeNames | null>(null);
     let search = $state<SearchNames | null>(null);
@@ -132,31 +140,32 @@
 
     // One pass over a table the import has already finished building, read
     // again when the entries go and come back.
-    let reading = false;
+    let readFor: string | null = null;
     $effect(() => {
+        const { key, range } = period;
         if (!hasData) {
+            readFor = null;
             loaded = false;
+            period.clear();
             return;
         }
-        if (loaded || reading) return;
-        reading = true;
+        if (readFor === key) return;
+        readFor = key;
         (async () => {
-            try {
-                [summary, days, points, youtube, search, locations, spots, oldest] =
-                    await Promise.all([
-                        getActivitySummary(),
-                        getActivityDays(),
-                        getActivityPoints(),
-                        getYouTubeNames(),
-                        getSearchNames(),
-                        getLocationSources(),
-                        getPlacedSpots(),
-                        getOldestEntry(),
-                    ]);
-                loaded = true;
-            } finally {
-                reading = false;
-            }
+            const read = await Promise.all([
+                getActivitySummary(range),
+                getActivityDays(),
+                getActivityPoints(range),
+                getYouTubeNames(undefined, range),
+                getSearchNames(undefined, range),
+                getLocationSources(range),
+                getPlacedSpots(undefined, range),
+                getOldestEntry(),
+            ]);
+            // Another window was picked meanwhile: its own figures are on the way.
+            if (readFor !== key) return;
+            [summary, history, points, youtube, search, locations, spots, oldest] = read;
+            loaded = true;
         })();
     });
 
@@ -164,7 +173,11 @@
     /** Nothing read yet: the figures in the sentences are placeholders. */
     const blank = $derived(!hasData || !loaded);
     const placeholder = $derived(
-        hasData ? 'Reading your export…' : 'Drawn from your export, in this tab, once it is loaded.'
+        !hasData
+            ? 'Drawn from your export, in this tab, once it is loaded.'
+            : loaded && !ready
+              ? 'Nothing in the period picked above.'
+              : 'Reading your export…'
     );
     const sampleOffer = $derived(hasData ? undefined : loadSample);
 
@@ -194,19 +207,21 @@
     let searchedWord = $state<string | null>(null);
     let wordFor: string | null = null;
     $effect(() => {
+        const range = period.range;
         const current = ready ? word.trim() : null;
+        const wanted = `${period.key}|${current}`;
         if (current === null) {
             wordFor = null;
             searchedWord = null;
             searchDays = [];
             return;
         }
-        if (current === wordFor) return;
+        if (wanted === wordFor) return;
         const timer = setTimeout(
             () => {
-                wordFor = current;
-                getSearchDays(current).then((rows) => {
-                    if (wordFor !== current) return;
+                wordFor = wanted;
+                getSearchDays(current, range).then((rows) => {
+                    if (wordFor !== wanted) return;
                     searchDays = rows;
                     searchedWord = current;
                 });
@@ -257,16 +272,18 @@
     );
     let weekFor: string | null = null;
     $effect(() => {
+        const range = period.range;
         const current = ready ? weekService : null;
+        const wanted = `${period.key}|${current}`;
         if (current === null) {
             weekFor = null;
             weekCells = [];
             return;
         }
-        if (current === weekFor) return;
-        weekFor = current;
-        getWeekHours(current === 'all' ? null : current).then((cells) => {
-            if (weekFor === current) weekCells = cells;
+        if (wanted === weekFor) return;
+        weekFor = wanted;
+        getWeekHours(current === 'all' ? null : current, range).then((cells) => {
+            if (weekFor === wanted) weekCells = cells;
         });
     });
 
@@ -349,23 +366,24 @@
             <p>
                 Google My Activity is a list of almost everything you did on Google's services:
                 searches, YouTube videos, places looked up on Maps, sometimes with your approximate
-                location. One thing is missing: how long anything lasted.
-                {#if blank || (ready && summary)}
-                    {sample ? 'The sample, an invented export, has' : 'Yours has'}
-                    <GuideValue value={blank ? null : summary!.entries.toLocaleString()} />
-                    {noun(blank ? 2 : summary!.entries, 'entry', 'entries')} from
-                    <GuideValue value={blank ? null : summary!.services.length.toLocaleString()} />
-                    {noun(
-                        blank ? 2 : summary!.services.length,
-                        'service',
-                        'services'
-                    )}{#if blank || summary!.firstDate}, since <GuideValue
-                            value={blank ? null : formatDay(summary!.firstDate!)}
-                        />{/if}.
-                {/if}
-                Let's explore what's in it.
+                location. One thing is missing: how long anything lasted. Let's explore what's in
+                it.
             </p>
         {/snippet}
+        <GuidePeriodPicker
+            {period}
+            days={amounts}
+            unit={{ one: 'entry', many: 'entries' }}
+            sample={sample ? 'an invented export' : undefined}
+            trackId="activity-guide"
+        >
+            {#snippet detail()}
+                from <GuideValue
+                    value={blank ? null : (summary?.services.length ?? 0).toLocaleString()}
+                />
+                {noun(blank ? 2 : (summary?.services.length ?? 0), 'service', 'services')}
+            {/snippet}
+        </GuidePeriodPicker>
     </GuideHero>
 
     <GuideStep {...step('activity-entry')}>
@@ -603,7 +621,7 @@
         </div>
 
         <GuideFigure
-            caption="Entries by weekday and hour, over the whole export."
+            caption="Entries by weekday and hour, over {period.label}."
             ready={ready && weekCells.length > 0}
             {placeholder}
             placeholderHeight={300}

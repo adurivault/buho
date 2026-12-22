@@ -193,3 +193,23 @@ describe('getStepWeekHours', () => {
         ]);
     });
 });
+
+describe('a window', () => {
+    it('narrows every figure to its days, and splits the whole without a loss', async () => {
+        const all = await getStepsSummary();
+        const days = await getStepDays();
+        const cut = days[0].date;
+        const range = { startDate: cut, endDate: cut };
+        const one = await getStepsSummary(range);
+        expect(one).toMatchObject({ steps: days[0].steps, days: 1, firstDate: cut, lastDate: cut });
+        expect(one.steps).toBeLessThan(all.steps);
+
+        const points = await getStepPoints(range);
+        expect(points.length).toBeGreaterThan(0);
+        expect(points.every((point) => String(point.metadata.at).startsWith(cut))).toBe(true);
+        const week = await getStepWeekHours(range);
+        expect(week.reduce((sum, cell) => sum + cell.steps, 0)).toBe(days[0].steps);
+        const bands = await getCadenceBands(range);
+        expect(bands.reduce((sum, band) => sum + band.steps, 0)).toBeLessThanOrEqual(days[0].steps);
+    });
+});

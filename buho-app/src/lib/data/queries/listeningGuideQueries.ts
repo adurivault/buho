@@ -1,7 +1,7 @@
 import { query } from '../db';
 import type { PlaySource } from '#lib/types/play.ts';
 import { trackKeySql } from '../sql/trackKey';
-import type { SqlNumber, SqlText } from './common';
+import { tableWithin, type DateRange, type SqlNumber, type SqlText } from './common';
 
 /**
  * The listening guides' questions about single fields of `plays`: how long a
@@ -33,13 +33,16 @@ export interface PlayLengthBin {
  * Only rows that carry a duration: a Last.fm scrobble has none, and counting it
  * as a play of zero seconds would invent a pile of skips.
  */
-export async function getPlayLengthBins(source: PlaySource): Promise<PlayLengthBin[]> {
+export async function getPlayLengthBins(
+    source: PlaySource,
+    dateRange?: DateRange
+): Promise<PlayLengthBin[]> {
     const sql = `
         SELECT
             CAST(LEAST(FLOOR(ms_played / ${PLAY_LENGTH_BIN_MS}), ${PLAY_LENGTH_LAST_BIN}) AS INTEGER) AS bin,
             CAST(COUNT(*) AS INTEGER) AS plays,
             CAST(SUM(ms_played) / 60000.0 AS DOUBLE) AS minutes
-        FROM plays
+        FROM ${tableWithin('plays', dateRange)}
         WHERE source = ? AND ms_played IS NOT NULL AND ms_played >= 0
         GROUP BY 1
         ORDER BY 1
@@ -71,15 +74,18 @@ export interface PlayReasons {
 }
 
 /** How plays began and how they stopped, most common first. Spotify rows only carry these. */
-export async function getPlayReasons(source: PlaySource): Promise<PlayReasons> {
+export async function getPlayReasons(
+    source: PlaySource,
+    dateRange?: DateRange
+): Promise<PlayReasons> {
     const sql = `
         SELECT 'start' AS side, reason_start AS reason, CAST(COUNT(*) AS INTEGER) AS plays
-        FROM plays
+        FROM ${tableWithin('plays', dateRange)}
         WHERE source = ? AND reason_start IS NOT NULL AND reason_start <> ''
         GROUP BY reason_start
         UNION ALL
         SELECT 'end' AS side, reason_end AS reason, CAST(COUNT(*) AS INTEGER) AS plays
-        FROM plays
+        FROM ${tableWithin('plays', dateRange)}
         WHERE source = ? AND reason_end IS NOT NULL AND reason_end <> ''
         GROUP BY reason_end
         ORDER BY plays DESC, reason
@@ -118,18 +124,21 @@ export interface PresenceCell {
  * those rows drop out of their lane rather than forming one. `ZZ` is the code
  * Spotify writes when it could not place the connection.
  */
-export async function getPresenceByMonth(source: PlaySource): Promise<PresenceCell[]> {
+export async function getPresenceByMonth(
+    source: PlaySource,
+    dateRange?: DateRange
+): Promise<PresenceCell[]> {
     const sql = `
         SELECT 'device' AS kind, platform_clean AS lane, strftime(date, '%Y-%m') AS month,
                CAST(COUNT(*) AS INTEGER) AS plays
-        FROM plays
+        FROM ${tableWithin('plays', dateRange)}
         WHERE source = ? AND date IS NOT NULL AND platform_clean IS NOT NULL
           AND platform_clean <> 'Unknown'
         GROUP BY platform_clean, month
         UNION ALL
         SELECT 'country' AS kind, upper(country) AS lane, strftime(date, '%Y-%m') AS month,
                CAST(COUNT(*) AS INTEGER) AS plays
-        FROM plays
+        FROM ${tableWithin('plays', dateRange)}
         WHERE source = ? AND date IS NOT NULL AND country IS NOT NULL
           AND upper(country) NOT IN ('', 'ZZ')
         GROUP BY upper(country), month
@@ -161,7 +170,7 @@ export interface PlayFlags {
     incognito: { known: number; on: number };
 }
 
-export async function getPlayFlags(source: PlaySource): Promise<PlayFlags> {
+export async function getPlayFlags(source: PlaySource, dateRange?: DateRange): Promise<PlayFlags> {
     const sql = `
         SELECT
             CAST(COUNT(shuffle) AS INTEGER) AS shuffle_known,
@@ -170,7 +179,7 @@ export async function getPlayFlags(source: PlaySource): Promise<PlayFlags> {
             CAST(COUNT(*) FILTER (WHERE offline) AS INTEGER) AS offline_on,
             CAST(COUNT(incognito_mode) AS INTEGER) AS incognito_known,
             CAST(COUNT(*) FILTER (WHERE incognito_mode) AS INTEGER) AS incognito_on
-        FROM plays
+        FROM ${tableWithin('plays', dateRange)}
         WHERE source = ?
     `;
     const none = { known: 0, on: 0 };
@@ -305,7 +314,10 @@ export interface ListeningSummary {
 }
 
 /** What one service's export added up to. */
-export async function getListeningSummary(source: PlaySource): Promise<ListeningSummary> {
+export async function getListeningSummary(
+    source: PlaySource,
+    dateRange?: DateRange
+): Promise<ListeningSummary> {
     const sql = `
         SELECT
             CAST(COUNT(*) AS INTEGER) AS plays,
@@ -315,7 +327,7 @@ export async function getListeningSummary(source: PlaySource): Promise<Listening
             CAST(COUNT(*) FILTER (WHERE ms_played IS NULL) AS INTEGER) AS unknown_length,
             CAST(COUNT(DISTINCT isrc) AS INTEGER) AS isrcs,
             CAST(COUNT(DISTINCT ${trackKeySql()}) FILTER (WHERE track_name IS NOT NULL) AS INTEGER) AS tracks
-        FROM plays
+        FROM ${tableWithin('plays', dateRange)}
         WHERE source = ?
     `;
     const empty: ListeningSummary = {
@@ -477,10 +489,14 @@ export interface TrackCount {
 }
 
 /** The tracks played most on one service, a title and its artist together. */
-export async function getTopTracks(source: PlaySource, limit = 1): Promise<TrackCount[]> {
+export async function getTopTracks(
+    source: PlaySource,
+    limit = 1,
+    dateRange?: DateRange
+): Promise<TrackCount[]> {
     const sql = `
         SELECT track_name AS track, artist_name AS artist, CAST(COUNT(*) AS INTEGER) AS plays
-        FROM plays
+        FROM ${tableWithin('plays', dateRange)}
         WHERE source = ? AND track_name IS NOT NULL
         GROUP BY track_name, artist_name
         ORDER BY plays DESC, track_name

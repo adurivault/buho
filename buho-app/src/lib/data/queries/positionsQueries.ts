@@ -1,4 +1,4 @@
-import type { SqlNumber, SqlText } from './common';
+import { tableWithin, type DateRange, type SqlNumber, type SqlText } from './common';
 import { query, queryColumnar } from '../db';
 import { IS_CONTINUOUS_SOURCE_SQL, isContinuousSource } from '../sources/coverage';
 import type { ConnectablePoint, ConstellationTimeDomain } from './behaviorQueries';
@@ -399,10 +399,10 @@ export const SPEED_GLITCH_KMH = 400;
 export const SPEED_MAX_KMH = 300;
 
 // Every moving segment's derived speed, glitches excluded (shared by the queries).
-const SPEED_MOVING_CTE = `
+const speedMovingCte = (dateRange?: DateRange) => `
     moving AS (
         SELECT speed_kmh AS kmh
-        FROM positions
+        FROM ${tableWithin('positions', dateRange)}
         WHERE speed_kmh IS NOT NULL
           AND speed_kmh >= 0
           AND speed_kmh <= ${SPEED_GLITCH_KMH}
@@ -417,9 +417,11 @@ const SPEED_MOVING_CTE = `
  * overflow bin; clearly non-physical ones (> {@link SPEED_GLITCH_KMH}) are
  * dropped as GPS noise.
  */
-export async function getSpeedDistribution(): Promise<SpeedDistribution | null> {
+export async function getSpeedDistribution(
+    dateRange?: DateRange
+): Promise<SpeedDistribution | null> {
     const sql = `
-        WITH ${SPEED_MOVING_CTE}
+        WITH ${speedMovingCte(dateRange)}
         SELECT
             CAST(LEAST(FLOOR(kmh), ${SPEED_MAX_KMH}) AS INTEGER) AS bin,
             CAST(COUNT(*) AS BIGINT) AS count
@@ -428,7 +430,7 @@ export async function getSpeedDistribution(): Promise<SpeedDistribution | null> 
         ORDER BY bin
     `;
     const medianSql = `
-        WITH ${SPEED_MOVING_CTE}
+        WITH ${speedMovingCte(dateRange)}
         SELECT median(kmh) AS medianKmh, CAST(COUNT(*) AS BIGINT) AS total FROM moving
     `;
 

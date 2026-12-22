@@ -1,5 +1,5 @@
 import { query } from '#lib/data/db/index.ts';
-import type { SqlNumber, SqlText } from './common';
+import { tableWithin, type DateRange, type SqlNumber, type SqlText } from './common';
 import { CADENCE_BANDS } from './stepsQueries';
 
 /**
@@ -55,7 +55,7 @@ const EMPTY_SUMMARY: StepsSummary = {
  * least half its length, the way a walk fills its quarter-hour and a desk does
  * not.
  */
-export async function getStepsSummary(): Promise<StepsSummary> {
+export async function getStepsSummary(dateRange?: DateRange): Promise<StepsSummary> {
     const totals = `
         SELECT
             CAST(COUNT(*) AS INTEGER) AS packets,
@@ -71,11 +71,11 @@ export async function getStepsSummary(): Promise<StepsSummary> {
                 AS moving_span_seconds,
             CAST(MEDIAN(span_seconds) FILTER (WHERE active_seconds < span_seconds / 2) AS DOUBLE)
                 AS resting_span_seconds
-        FROM step_packets
+        FROM ${tableWithin('step_packets', dateRange)}
         WHERE ${GARMIN}
     `;
     const others = `
-        SELECT DISTINCT source FROM step_packets WHERE NOT (${GARMIN}) ORDER BY source
+        SELECT DISTINCT source FROM ${tableWithin('step_packets', dateRange)} WHERE NOT (${GARMIN}) ORDER BY source
     `;
     try {
         const [[row], otherRows] = await Promise.all([
@@ -197,7 +197,7 @@ export interface StepPoint {
 }
 
 /** Every packet as a dot, by day and time of day, carrying its steps. */
-export async function getStepPoints(): Promise<StepPoint[]> {
+export async function getStepPoints(dateRange?: DateRange): Promise<StepPoint[]> {
     const sql = `
         SELECT
             CAST(epoch(DATE(timestamp)) * 1000 AS BIGINT) AS x,
@@ -207,7 +207,7 @@ export async function getStepPoints(): Promise<StepPoint[]> {
             CAST(start_timestamp AS VARCHAR) AS started,
             CAST(steps AS INTEGER) AS steps,
             CAST(COALESCE(running_steps, 0) AS INTEGER) AS running_steps
-        FROM step_packets
+        FROM ${tableWithin('step_packets', dateRange)}
         WHERE ${GARMIN} AND timestamp IS NOT NULL AND steps > 0
         ORDER BY timestamp
     `;
@@ -245,7 +245,7 @@ export interface CadenceCount {
 }
 
 /** Steps by how fast they came: steps per minute of movement, in the Explorer's bands. */
-export async function getCadenceBands(): Promise<CadenceCount[]> {
+export async function getCadenceBands(dateRange?: DateRange): Promise<CadenceCount[]> {
     const finite = CADENCE_BANDS.filter((band) => Number.isFinite(band.max));
     const sql = `
         SELECT
@@ -253,7 +253,7 @@ export async function getCadenceBands(): Promise<CadenceCount[]> {
                 ELSE ${CADENCE_BANDS.length - 1} END AS INTEGER) AS band,
             CAST(SUM(steps) AS INTEGER) AS steps,
             CAST(COALESCE(SUM(running_steps), 0) AS INTEGER) AS running_steps
-        FROM step_packets
+        FROM ${tableWithin('step_packets', dateRange)}
         WHERE ${GARMIN} AND cadence_spm IS NOT NULL AND steps > 0
         GROUP BY 1
         ORDER BY 1
@@ -284,7 +284,7 @@ export interface StepWeekHour {
  * The watch's steps by weekday and hour. A window's steps count in the hour of
  * its middle: the file says no more about when inside it they fell.
  */
-export async function getStepWeekHours(): Promise<StepWeekHour[]> {
+export async function getStepWeekHours(dateRange?: DateRange): Promise<StepWeekHour[]> {
     const middle = `(COALESCE(start_timestamp, timestamp)
         + to_seconds(CAST((epoch(timestamp) - epoch(COALESCE(start_timestamp, timestamp))) / 2 AS BIGINT)))`;
     const sql = `
@@ -292,7 +292,7 @@ export async function getStepWeekHours(): Promise<StepWeekHour[]> {
             CAST(dayofweek(${middle}) AS INTEGER) AS dow,
             CAST(hour(${middle}) AS INTEGER) AS hour,
             CAST(SUM(steps) AS BIGINT) AS steps
-        FROM step_packets
+        FROM ${tableWithin('step_packets', dateRange)}
         WHERE ${GARMIN} AND timestamp IS NOT NULL AND steps > 0
         GROUP BY 1, 2
         ORDER BY 1, 2

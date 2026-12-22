@@ -1,5 +1,5 @@
 import { query } from '#lib/data/db/index.ts';
-import { type DateRange, whereClause } from './common';
+import { type DateRange, tableWithin, whereClause } from './common';
 
 /**
  * Reads of `health_readings`, for the exploratory health page.
@@ -29,7 +29,7 @@ export interface HealthMetricSummary {
 }
 
 /** What the table actually holds — the page builds its controls from this. */
-export async function getHealthMetrics(): Promise<HealthMetricSummary[]> {
+export async function getHealthMetrics(dateRange?: DateRange): Promise<HealthMetricSummary[]> {
     const sql = `
         SELECT
             metric,
@@ -40,7 +40,7 @@ export async function getHealthMetrics(): Promise<HealthMetricSummary[]> {
             CAST(quantile_cont(value, 0.5) AS DOUBLE) as median,
             CAST(quantile_cont(value, 0.95) AS DOUBLE) as high,
             CAST(quantile_cont(value, 0.995) AS DOUBLE) as peak
-        FROM health_readings
+        FROM ${tableWithin('health_readings', dateRange)}
         GROUP BY metric
     `;
 

@@ -5,12 +5,14 @@
     import { uiStore, setListeningGuideScrollTop } from '#lib/stores/uiStore.svelte.ts';
     import { listeningMeasure } from '#lib/stores/listeningMeasure.svelte.ts';
     import { themeStore } from '#lib/stores/themeStore.svelte.ts';
+    import { GuidePeriod } from '#lib/stores/guidePeriod.svelte.ts';
     import { SITE_URL } from '#lib/seo.ts';
     import { trackControl } from '#lib/analytics.ts';
 
     import Seo from '#lib/components/Seo.svelte';
     import GuideArticle from '#lib/components/guide/GuideArticle.svelte';
     import GuideHero from '#lib/components/guide/GuideHero.svelte';
+    import GuidePeriodPicker from '#lib/components/guide/GuidePeriodPicker.svelte';
     import GuideStep from '#lib/components/guide/GuideStep.svelte';
     import GuideFigure from '#lib/components/guide/GuideFigure.svelte';
     import GuideValue from '#lib/components/guide/GuideValue.svelte';
@@ -179,8 +181,13 @@
         listeningMeasure.set(key as Measure);
     }
 
+    /** The window the figures are read through, picked at the top. */
+    const period = new GuidePeriod();
+
     let loaded = $state(false);
     let summary = $state<ListeningSummary | null>(null);
+    /** Plays per day of the whole export, whatever the window and the measure. */
+    let history = $state.raw<DailyCalendarPoint[]>([]);
     let points = $state.raw<ConnectablePoint[]>([]);
     let lengths = $state<PlayLengthBin[]>([]);
     let reasons = $state<PlayReasons>({ start: [], end: [] });
@@ -197,64 +204,70 @@
     // One pass over a table the import has already finished building. Dropped
     // when the plays go (a removal, or another import under way) and read again
     // when they are back, since a new export changes every figure.
-    let reading = false;
+    let readFor: string | null = null;
     $effect(() => {
+        const { key, range } = period;
         if (!hasData) {
+            readFor = null;
             loaded = false;
+            period.clear();
             return;
         }
-        if (loaded || reading) return;
-        reading = true;
+        if (readFor === key) return;
+        readFor = key;
         (async () => {
-            try {
-                [
-                    summary,
-                    points,
-                    lengths,
-                    reasons,
-                    presence,
-                    flags,
-                    clock,
-                    macro,
-                    cohorts,
-                    tops,
-                    counts,
-                ] = await Promise.all([
-                    getListeningSummary(source),
-                    getAllConnectablePoints(undefined, source),
-                    getPlayLengthBins(source),
-                    getPlayReasons(source),
-                    getPresenceByMonth(source),
-                    getPlayFlags(source),
-                    getHourWeekdayMinutes(undefined, source),
-                    getMacroStats(undefined, undefined, source),
-                    getMonthlyDiscoveryCohorts(undefined, source),
-                    getTopTracks(source, 8),
-                    getPlaysBySource(),
-                ]);
-                loaded = true;
-            } finally {
-                reading = false;
-            }
+            const read = await Promise.all([
+                getListeningSummary(source, range),
+                getAllConnectablePoints(range, source),
+                getPlayLengthBins(source, range),
+                getPlayReasons(source, range),
+                getPresenceByMonth(source, range),
+                getPlayFlags(source, range),
+                getHourWeekdayMinutes(range, source),
+                getMacroStats(undefined, range, source),
+                getMonthlyDiscoveryCohorts(range, source),
+                getTopTracks(source, 8, range),
+                getPlaysBySource(),
+                getDailyListeningCalendar('plays', undefined, source),
+            ]);
+            // Another window was picked meanwhile: its own figures are on the way.
+            if (readFor !== key) return;
+            [
+                summary,
+                points,
+                lengths,
+                reasons,
+                presence,
+                flags,
+                clock,
+                macro,
+                cohorts,
+                tops,
+                counts,
+                history,
+            ] = read;
+            loaded = true;
         })();
     });
 
     // The calendar and the race are the queries whose numbers are the measure itself.
-    let measureFor: Measure | null = null;
+    let measureFor: string | null = null;
     $effect(() => {
         const active = measure;
+        const range = period.range;
+        const wanted = `${measure}|${period.key}`;
         if (!hasData) {
             measureFor = null;
             return;
         }
-        if (measureFor === active) return;
-        measureFor = active;
+        if (measureFor === wanted) return;
+        measureFor = wanted;
         Promise.all([
-            getDailyListeningCalendar(active, undefined, source),
-            getTopArtistsMonthly(null, active, undefined, source),
+            getDailyListeningCalendar(active, range, source),
+            getTopArtistsMonthly(null, active, range, source),
         ]).then(([days, artists]) => {
-            // A slower earlier measure must not land on top of the current one.
-            if (measureFor !== active) return;
+            // A slower earlier measure or window must not land on top of the current one.
+            if (measureFor !== wanted) return;
             calendar = days;
             raceRows = artists.map((row) => ({
                 month: row.month,
@@ -269,13 +282,15 @@
     /** Nothing read yet: the figures in the sentences are placeholders. */
     const blank = $derived(!hasData || !loaded);
     /** Plays are loaded, but none from this guide's service. */
-    const otherServices = $derived(hasData && loaded && (summary?.plays ?? 0) === 0);
+    const otherServices = $derived(hasData && loaded && history.length === 0);
     const placeholder = $derived(
         !hasData
             ? 'Drawn from your export, in this tab, once it is loaded.'
             : otherServices
               ? `Drawn once ${about.label} plays are loaded: the ones here come from another service.`
-              : 'Reading your export…'
+              : loaded && !ready
+                ? 'Nothing in the period picked above.'
+                : 'Reading your export…'
     );
     /** The sample is Spotify's: offered on that guide alone. */
     const sampleOffer = $derived(hasData || source !== 'spotify' ? undefined : loadSample);
@@ -464,14 +479,17 @@
             : 0
     );
     const emptyDays = $derived(summary ? Math.max(0, spanDays - summary.days) : 0);
+    /** The years the export covers, whatever the window: that is about the file. */
     const years = $derived(
-        summary?.firstDate && summary.lastDate
-            ? Number(summary.lastDate.slice(0, 4)) - Number(summary.firstDate.slice(0, 4)) + 1
+        history.length > 0
+            ? Number(history[history.length - 1].date.slice(0, 4)) -
+                  Number(history[0].date.slice(0, 4)) +
+                  1
             : 0
     );
     /** Years between the first and the last with no play at all: Deezer's history has holes. */
     const silentYears = $derived(
-        Math.max(0, years - new Set(calendar.map((entry) => entry.date.slice(0, 4))).size)
+        Math.max(0, years - new Set(history.map((entry) => entry.date.slice(0, 4))).size)
     );
     const topDevice = $derived(busiestLane(deviceLanes));
 
@@ -545,6 +563,10 @@
     <GuideSourcePicker options={pickerOptions} current={source} label="Guides by service" />
 {/snippet}
 
+{#snippet listened()}
+    <GuideValue value={blank ? null : formatDurationLong(macro?.totalMinutes ?? 0)} /> of listening
+{/snippet}
+
 {#snippet measureToggle()}
     {#if source !== 'lastfm' && listeningMeasure.selectable}
         <MeasureToggle
@@ -572,20 +594,7 @@
                     when, on which device, from which country, how long it lasted and why it
                     stopped.
                 {/if}
-                {#if blank || (ready && summary && summary!.plays > 0)}
-                    {sample ? 'The sample, an invented history, has' : 'Yours has'}
-                    <GuideValue value={blank ? null : summary!.plays.toLocaleString()} />
-                    {noun(
-                        blank ? 2 : summary!.plays,
-                        playWord,
-                        `${playWord}s`
-                    )}{#if (blank && source !== 'lastfm') || (macro && macro!.totalMinutes !== null)},
-                        <GuideValue
-                            value={blank ? null : formatDurationLong(macro!.totalMinutes!)}
-                        />
-                        of listening{/if}{#if blank || summary!.firstDate}, since
-                        <GuideValue value={blank ? null : formatDay(summary!.firstDate!)} />{/if}.
-                {:else if otherServices}
+                {#if otherServices}
                     None of the plays loaded comes from {about.label}, so the figures here stay
                     empty{#if elsewhere.length > 0}: yours are in the guide for {#each elsewhere as other, index (other.id)}{index ===
                             0
@@ -596,6 +605,22 @@
                 Let's explore what's in it.
             </p>
         {/snippet}
+        {#if !otherServices}
+            <GuidePeriodPicker
+                {period}
+                days={history}
+                unit={{ one: playWord, many: `${playWord}s` }}
+                sample={sample ? 'an invented history' : undefined}
+                detail={blank
+                    ? source !== 'lastfm'
+                        ? listened
+                        : undefined
+                    : macro && macro.totalMinutes !== null
+                      ? listened
+                      : undefined}
+                trackId="listening-guide"
+            />
+        {/if}
     </GuideHero>
 
     <GuideStep {...step('listening-row')}>
@@ -940,7 +965,7 @@
         </div>
 
         <GuideFigure
-            caption="One cell per hour of each weekday, across the whole export."
+            caption="One cell per hour of each weekday, over {period.label}."
             ready={ready && clock.length > 0}
             {placeholder}
             placeholderHeight={300}
@@ -981,7 +1006,7 @@
                         <GuideValue value={blank ? null : String(years)} /> here{/if}.
                 {/if}
                 {#if blank || (ready && topArtist)}
-                    Over the whole history,
+                    Over {period.range ? period.label : 'the whole history'},
                     <GuideValue value={blank ? null : topArtist!.name} /> comes first, with
                     <GuideValue value={blank ? null : formatMeasure(measure, topArtist!.value)} />,
                     and the race below shows, month by month, who was ahead when.

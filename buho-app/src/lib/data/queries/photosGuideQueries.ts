@@ -6,7 +6,7 @@ import {
     type PhotoScoreId,
     type PhotoSubtype,
 } from '#lib/types/photos.ts';
-import type { SqlNumber, SqlText } from './common';
+import { tableWithin, type DateRange, type SqlNumber, type SqlText } from './common';
 
 /**
  * The reads behind the photos guide: the library as a whole, one picture's
@@ -41,6 +41,14 @@ async function hasFaces(): Promise<boolean> {
     return Number(rows[0]?.n ?? 0) > 0;
 }
 
+/** `photo_faces`, only the faces in pictures taken in the range when there is one. */
+function facesWithin(dateRange?: DateRange): string {
+    const photos = tableWithin('photos', dateRange);
+    if (photos === 'photos') return 'photo_faces';
+    return `(SELECT f.* FROM photo_faces f SEMI JOIN ${photos}
+        ON photos.source = f.source AND photos.uuid = f.asset) AS photo_faces`;
+}
+
 /**
  * A face the app analysed: it holds at least one guess. The yes-or-no flags
  * are left out of the test, since they are only kept for analysed faces.
@@ -58,14 +66,14 @@ export interface PhotoGuideSummary {
     lastDate: string | null;
 }
 
-export async function getPhotoGuideSummary(): Promise<PhotoGuideSummary> {
+export async function getPhotoGuideSummary(dateRange?: DateRange): Promise<PhotoGuideSummary> {
     const [row] = await query<Record<string, SqlNumber | SqlText>>(`
         SELECT
             CAST(COUNT(*) FILTER (WHERE kind = 'photo') AS DOUBLE) AS photos,
             CAST(COUNT(*) FILTER (WHERE kind = 'video') AS DOUBLE) AS videos,
             CAST(MIN(date) AS VARCHAR) AS first_date,
             CAST(MAX(date) AS VARCHAR) AS last_date
-        FROM photos
+        FROM ${tableWithin('photos', dateRange)}
     `);
     return {
         photos: Number(row?.photos ?? 0),
@@ -73,6 +81,18 @@ export async function getPhotoGuideSummary(): Promise<PhotoGuideSummary> {
         firstDate: (row?.firstDate as SqlText) ?? null,
         lastDate: (row?.lastDate as SqlText) ?? null,
     };
+}
+
+/** Pictures per day, photos and videos together. */
+export async function getPhotoDays(): Promise<Array<{ date: string; pictures: number }>> {
+    const rows = await query<{ date: string; pictures: SqlNumber }>(`
+        SELECT CAST(date AS VARCHAR) AS date, CAST(COUNT(*) AS INTEGER) AS pictures
+        FROM photos
+        WHERE date IS NOT NULL
+        GROUP BY date
+        ORDER BY date
+    `);
+    return rows.map((row) => ({ date: row.date, pictures: Number(row.pictures ?? 0) }));
 }
 
 // --- One picture --------------------------------------------------------------
@@ -129,9 +149,9 @@ export async function getStoredPhotoRow(uuid: string): Promise<StoredPhotoRow | 
 }
 
 /** The picture the app scores highest overall; any picture when none is scored. */
-export async function getTopPhotoUuid(): Promise<string | null> {
+export async function getTopPhotoUuid(dateRange?: DateRange): Promise<string | null> {
     const [row] = await query<{ uuid: string }>(`
-        SELECT uuid FROM photos
+        SELECT uuid FROM ${tableWithin('photos', dateRange)}
         ORDER BY score_overall DESC NULLS LAST, timestamp, uuid
         LIMIT 1
     `);
@@ -139,9 +159,9 @@ export async function getTopPhotoUuid(): Promise<string | null> {
 }
 
 /** Any photo (not a video), picked at random. */
-export async function getRandomPhotoUuid(): Promise<string | null> {
+export async function getRandomPhotoUuid(dateRange?: DateRange): Promise<string | null> {
     const [row] = await query<{ uuid: string }>(`
-        SELECT uuid FROM photos WHERE kind = 'photo' ORDER BY random() LIMIT 1
+        SELECT uuid FROM ${tableWithin('photos', dateRange)} WHERE kind = 'photo' ORDER BY random() LIMIT 1
     `);
     return row?.uuid ?? null;
 }
@@ -164,15 +184,15 @@ export interface OpenedCounts {
     top: OpenedPhoto[];
 }
 
-export async function getOpened(limit = 30): Promise<OpenedCounts> {
+export async function getOpened(limit = 30, dateRange?: DateRange): Promise<OpenedCounts> {
     const [counts] = await query<{ counted: SqlNumber; never: SqlNumber }>(`
         SELECT CAST(COUNT(views) AS DOUBLE) AS counted,
                CAST(COUNT(*) FILTER (WHERE views = 0) AS DOUBLE) AS never
-        FROM photos
+        FROM ${tableWithin('photos', dateRange)}
     `);
     const top = await query<{ uuid: string; date: string; kind: string; views: SqlNumber }>(
         `SELECT uuid, CAST(date AS VARCHAR) AS date, kind, CAST(views AS DOUBLE) AS views
-         FROM photos WHERE views > 0
+         FROM ${tableWithin('photos', dateRange)} WHERE views > 0
          ORDER BY views DESC, timestamp, uuid LIMIT ?`,
         [Math.max(1, Math.floor(limit))]
     );
@@ -200,14 +220,14 @@ export interface FaceSummary {
     named: number;
 }
 
-export async function getFaceSummary(): Promise<FaceSummary | null> {
+export async function getFaceSummary(dateRange?: DateRange): Promise<FaceSummary | null> {
     if (!(await hasFaces())) return null;
     const [row] = await query<Record<string, SqlNumber>>(`
         SELECT CAST(COUNT(*) AS DOUBLE) AS faces,
                CAST(COUNT(DISTINCT asset) AS DOUBLE) AS pictures,
                CAST(COUNT(DISTINCT person_key) AS DOUBLE) AS people,
                CAST(COUNT(DISTINCT person_key) FILTER (WHERE person IS NOT NULL) AS DOUBLE) AS named
-        FROM photo_faces
+        FROM ${facesWithin(dateRange)}
     `);
     const n = (key: string) => Number(row?.[key] ?? 0);
     return {
@@ -242,14 +262,17 @@ export interface FaceCard {
  * A face to show, analysed and placed in its picture: the one the app shows
  * for the person with the most faces, or any one at random.
  */
-export async function getFaceCard(pick: 'top' | 'random' = 'top'): Promise<FaceCard | null> {
+export async function getFaceCard(
+    pick: 'top' | 'random' = 'top',
+    dateRange?: DateRange
+): Promise<FaceCard | null> {
     if (!(await hasFaces())) return null;
     const columns = FACE_ATTRIBUTES.map(({ id }) => attributeColumn(id));
     const where = `(${ANALYSED_SQL}) AND f.center_x IS NOT NULL AND f.size > 0`;
     const choose =
         pick === 'top'
             ? `JOIN (
-                   SELECT person_key FROM photo_faces WHERE person_key IS NOT NULL
+                   SELECT person_key FROM ${facesWithin(dateRange)} WHERE person_key IS NOT NULL
                    GROUP BY person_key ORDER BY COUNT(*) DESC, person_key LIMIT 1
                ) top USING (person_key)
                WHERE ${where}
@@ -259,7 +282,7 @@ export async function getFaceCard(pick: 'top' | 'random' = 'top'): Promise<FaceC
         `SELECT f.uuid, f.asset, CAST(p.date AS VARCHAR) AS date, f.center_x, f.center_y, f.size,
                 f.person_key, f.person,
                 ${columns.map((c, i) => `f.${c} AS a${i}`).join(', ')}
-         FROM photo_faces f JOIN photos p ON p.source = f.source AND p.uuid = f.asset
+         FROM photo_faces f JOIN ${tableWithin('photos', dateRange, 'p')} ON p.source = f.source AND p.uuid = f.asset
          ${choose}
          LIMIT 1`
     );
@@ -277,7 +300,7 @@ export async function getFaceCard(pick: 'top' | 'random' = 'top'): Promise<FaceC
             `SELECT CAST(COUNT(*) AS DOUBLE) AS faces,
                     CAST(COUNT(DISTINCT ${attributeColumn('age')}) AS DOUBLE) AS ages,
                     CAST(COUNT(DISTINCT ${attributeColumn('gender')}) AS DOUBLE) AS genders
-             FROM photo_faces WHERE person_key = ?`,
+             FROM ${facesWithin(dateRange)} WHERE person_key = ?`,
             [personKey]
         );
         spread = {
@@ -313,19 +336,19 @@ export interface ScoreSpread {
 }
 
 /** How the overall score spreads over the library, in equal bins from 0 to 1. */
-export async function getOverallSpread(bins = 40): Promise<ScoreSpread> {
+export async function getOverallSpread(bins = 40, dateRange?: DateRange): Promise<ScoreSpread> {
     const n = Math.max(1, Math.floor(bins));
     const rows = await query<{ bin: SqlNumber; pictures: SqlNumber }>(
         `SELECT CAST(LEAST(GREATEST(FLOOR(score_overall * ?), 0), ? - 1) AS INTEGER) AS bin,
                 CAST(COUNT(*) AS DOUBLE) AS pictures
-         FROM photos WHERE score_overall IS NOT NULL
+         FROM ${tableWithin('photos', dateRange)} WHERE score_overall IS NOT NULL
          GROUP BY ALL`,
         [n, n]
     );
     const counts = Array.from({ length: n }, () => 0);
     for (const row of rows) counts[Number(row.bin)] += Number(row.pictures);
     const [stats] = await query<{ median: SqlNumber }>(
-        `SELECT quantile_cont(score_overall, 0.5) AS median FROM photos WHERE score_overall IS NOT NULL`
+        `SELECT quantile_cont(score_overall, 0.5) AS median FROM ${tableWithin('photos', dateRange)} WHERE score_overall IS NOT NULL`
     );
     return {
         scored: counts.reduce((sum, count) => sum + count, 0),
@@ -346,9 +369,9 @@ export interface LadderPhoto {
  * `count` pictures at even steps of the overall ranking, from the lowest
  * score to the highest, both ends included.
  */
-export async function getOverallLadder(count = 12): Promise<LadderPhoto[]> {
+export async function getOverallLadder(count = 12, dateRange?: DateRange): Promise<LadderPhoto[]> {
     const [total] = await query<{ n: SqlNumber }>(
-        `SELECT CAST(COUNT(score_overall) AS DOUBLE) AS n FROM photos`
+        `SELECT CAST(COUNT(score_overall) AS DOUBLE) AS n FROM ${tableWithin('photos', dateRange)}`
     );
     const scored = Number(total?.n ?? 0);
     if (scored === 0) return [];
@@ -366,7 +389,7 @@ export async function getOverallLadder(count = 12): Promise<LadderPhoto[]> {
          FROM (
              SELECT uuid, date, score_overall,
                     ROW_NUMBER() OVER (ORDER BY score_overall, timestamp, uuid) - 1 AS pos
-             FROM photos WHERE score_overall IS NOT NULL
+             FROM ${tableWithin('photos', dateRange)} WHERE score_overall IS NOT NULL
          )
          WHERE pos IN (${ranks.map((rank) => Math.floor(rank)).join(', ')})
          ORDER BY pos`
@@ -393,7 +416,8 @@ export interface ScoredPhoto {
  */
 export async function getScoreSample(
     ids: readonly PhotoScoreId[],
-    count = 100
+    count = 100,
+    dateRange?: DateRange
 ): Promise<ScoredPhoto[]> {
     const columns = ids.map(scoreColumn);
     if (columns.length === 0) return [];
@@ -403,7 +427,7 @@ export async function getScoreSample(
             SELECT uuid, date, timestamp, ${columns.map((c, i) => `${c} AS s${i}`).join(', ')},
                    ROW_NUMBER() OVER (ORDER BY timestamp, uuid) - 1 AS i,
                    COUNT(*) OVER () AS total
-            FROM photos
+            FROM ${tableWithin('photos', dateRange)}
             WHERE kind = 'photo' AND COALESCE(subtype, '') <> 'screenshot'
               AND score_overall IS NOT NULL
          )
@@ -430,10 +454,13 @@ export async function getScoreSample(
 }
 
 /** Which of the given scores the library carries at all. */
-export async function getScoresPresent(ids: readonly PhotoScoreId[]): Promise<PhotoScoreId[]> {
+export async function getScoresPresent(
+    ids: readonly PhotoScoreId[],
+    dateRange?: DateRange
+): Promise<PhotoScoreId[]> {
     if (ids.length === 0) return [];
     const [row] = await query<Record<string, SqlNumber>>(
-        `SELECT ${ids.map((id, i) => `CAST(COUNT(${scoreColumn(id)}) AS DOUBLE) AS n${i}`).join(', ')} FROM photos`
+        `SELECT ${ids.map((id, i) => `CAST(COUNT(${scoreColumn(id)}) AS DOUBLE) AS n${i}`).join(', ')} FROM ${tableWithin('photos', dateRange)}`
     );
     return ids.filter((_, i) => Number(row?.[`n${i}`] ?? 0) > 0);
 }

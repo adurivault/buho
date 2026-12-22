@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Page from './+page.svelte';
 
@@ -146,8 +146,8 @@ describe('steps guide', () => {
         it('puts the export’s own figures inside the sentences, in colour', async () => {
             render(Page);
             await waitFor(() =>
-                expect(fold(document.querySelector('.lede')?.textContent)).toContain(
-                    fold(`Yours has ${(5650).toLocaleString()} steps over 2 days, since`)
+                expect(fold(document.querySelector('.period .live')?.textContent)).toMatch(
+                    /covers .+ steps over 2 days, between/
                 )
             );
             expect(prose('steps-file')).toContain(
@@ -163,6 +163,50 @@ describe('steps guide', () => {
             expect(prose('steps-days')).toContain(
                 'Of the 3 days from the first to the last, 1 has no step at all.'
             );
+        });
+
+        it('reads every figure again through the window picked at the top', async () => {
+            render(Page);
+            const end = await screen.findByRole('slider', { name: 'End of the period' });
+            const summaries = vi.mocked(queries.getStepsSummary).mock.calls.length;
+            await fireEvent.keyDown(end, { key: 'ArrowLeft' });
+
+            const range = { startDate: '2024-03-01', endDate: '2024-03-01' };
+            await waitFor(() => expect(queries.getStepsSummary).toHaveBeenLastCalledWith(range));
+            expect(queries.getStepPoints).toHaveBeenLastCalledWith(range);
+            expect(queries.getCadenceBands).toHaveBeenLastCalledWith(range);
+            expect(queries.getStepWeekHours).toHaveBeenLastCalledWith(range);
+            expect(fold(document.querySelector('.period .live')?.textContent)).toContain(
+                'over 1 day,'
+            );
+            expect(screen.getByText(/over the period picked above/)).toBeInTheDocument();
+
+            await fireEvent.click(screen.getByRole('button', { name: 'Whole export' }));
+            await waitFor(() =>
+                expect(queries.getStepsSummary).toHaveBeenLastCalledWith(undefined)
+            );
+            expect(queries.getStepsSummary).toHaveBeenCalledTimes(summaries + 2);
+        });
+
+        it('says so when the window holds nothing, not that the export is another one', async () => {
+            vi.mocked(queries.getStepDays).mockResolvedValue([
+                { date: '2024-03-01', steps: 10 },
+                { date: '2024-03-05', steps: 10 },
+            ]);
+            vi.mocked(queries.getStepsSummary).mockImplementation(async (range) =>
+                range ? { ...SUMMARY, steps: 0, packets: 0 } : SUMMARY
+            );
+            render(Page);
+            const start = await screen.findByRole('slider', { name: 'Start of the period' });
+            await fireEvent.keyDown(start, { key: 'ArrowRight' });
+            const end = screen.getByRole('slider', { name: 'End of the period' });
+            await fireEvent.keyDown(end, { key: 'ArrowLeft' });
+
+            expect(
+                (await screen.findAllByText('Nothing in the period picked above.')).length
+            ).toBeGreaterThan(0);
+            expect(screen.queryByText(/None of the steps loaded/)).toBeNull();
+            expect(screen.getByRole('button', { name: 'Whole export' })).toBeInTheDocument();
         });
 
         it('says when the steps come from another export only', async () => {

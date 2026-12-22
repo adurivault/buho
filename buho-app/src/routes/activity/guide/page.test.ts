@@ -101,8 +101,8 @@ describe('Google activity guide', () => {
             render(Page);
             expect(document.querySelectorAll('.guide-value:not(.placeholder)')).toHaveLength(0);
             expect(document.querySelectorAll('.guide-value.placeholder').length).toBeGreaterThan(0);
-            expect(fold(document.querySelector('.lede')?.textContent)).toContain(
-                "One thing is missing: how long anything lasted. Yours has … entries from … services, since …. Let's explore what's in it."
+            expect(fold(document.querySelector('.period .live')?.textContent)).toContain(
+                'This analysis covers … entries (from … services) over … days, between … and ….'
             );
             expect(queries.getActivitySummary).not.toHaveBeenCalled();
         });
@@ -175,8 +175,8 @@ describe('Google activity guide', () => {
         it('puts the export’s own figures inside the sentences, in colour', async () => {
             render(Page);
             await waitFor(() =>
-                expect(fold(document.querySelector('.lede')?.textContent)).toContain(
-                    'Yours has 8 entries from 3 services, since'
+                expect(fold(document.querySelector('.period .live')?.textContent)).toMatch(
+                    /covers \d+ entries \(from 3 services\) over \d+ days, between/
                 )
             );
             expect(prose('activity-entry')).toContain(
@@ -246,12 +246,14 @@ describe('Google activity guide', () => {
 
         it('lays the searches with one word over the years', async () => {
             render(Page);
-            await waitFor(() => expect(queries.getSearchDays).toHaveBeenCalledWith(''));
+            await waitFor(() => expect(queries.getSearchDays).toHaveBeenCalledWith('', undefined));
             const input = await screen.findByRole('searchbox', {
                 name: 'Keep the searches containing a word',
             });
             await fireEvent.input(input, { target: { value: 'tide' } });
-            await waitFor(() => expect(queries.getSearchDays).toHaveBeenCalledWith('tide'));
+            await waitFor(() =>
+                expect(queries.getSearchDays).toHaveBeenCalledWith('tide', undefined)
+            );
             await waitFor(() =>
                 expect(fold(document.body.textContent)).toContain('3 searches with “tide”')
             );
@@ -269,20 +271,21 @@ describe('Google activity guide', () => {
 
         it('draws the week of one service when asked', async () => {
             render(Page);
-            await waitFor(() => expect(queries.getWeekHours).toHaveBeenCalledWith(null));
+            await waitFor(() => expect(queries.getWeekHours).toHaveBeenCalledWith(null, undefined));
             await fireEvent.click(await screen.findByRole('button', { name: 'YouTube' }));
-            await waitFor(() => expect(queries.getWeekHours).toHaveBeenCalledWith('youtube'));
+            await waitFor(() =>
+                expect(queries.getWeekHours).toHaveBeenCalledWith('youtube', undefined)
+            );
         });
 
         it('says when the figures come from the sample', async () => {
             state.sample = true;
             render(Page);
             await waitFor(() =>
-                expect(fold(document.querySelector('.lede')?.textContent)).toContain(
-                    'The sample, an invented export, has 8 entries'
+                expect(fold(document.querySelector('.period .live')?.textContent)).toMatch(
+                    /It reads the sample, an invented export\./
                 )
             );
-            expect(fold(document.querySelector('.lede')?.textContent)).not.toContain('Yours has');
         });
     });
 });

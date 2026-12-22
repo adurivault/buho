@@ -152,12 +152,9 @@ describe('health guide', () => {
         it('fits every sentence and the first half hour to the export', async () => {
             render(Page);
             await waitFor(() =>
-                expect(fold(document.querySelector('.lede')?.textContent)).toContain(
-                    'Yours covers 2 days, since'
+                expect(fold(document.querySelector('.period .live')?.textContent)).toMatch(
+                    /covers \d+ readings over 2 days, between/
                 )
-            );
-            expect(fold(document.querySelector('.lede')?.textContent)).toContain(
-                'with 8 readings.'
             );
             expect(prose('health-rhythms')).toContain(
                 'Each has its own rhythm: here, heart rate every 2 minutes and stress every 3 minutes.'
@@ -174,7 +171,7 @@ describe('health guide', () => {
                 'The highest heart rate of the export is on one of those days: 121 bpm, on'
             );
             expect(queries.getDayReadings).toHaveBeenCalledWith('2024-03-03');
-            expect(healthQueries.getHealthSlots).toHaveBeenCalledWith('heart_rate');
+            expect(healthQueries.getHealthSlots).toHaveBeenCalledWith('heart_rate', undefined);
         });
 
         it('opens the day of the highest heart rate on request', async () => {
@@ -189,8 +186,8 @@ describe('health guide', () => {
             state.sample = true;
             render(Page);
             await waitFor(() =>
-                expect(fold(document.querySelector('.lede')?.textContent)).toContain(
-                    'The sample, an invented watch, covers 2 days'
+                expect(fold(document.querySelector('.period .live')?.textContent)).toMatch(
+                    /It reads the sample, an invented watch\./
                 )
             );
         });

@@ -1,4 +1,4 @@
-import { query } from '../db';
+import { query, validateIdentifier } from '../db';
 import type { PlaySource } from '#lib/types/play.ts';
 
 /** A numeric cell as DuckDB returns it: BIGINT arrives as a BigInt, and any cell can be NULL. */
@@ -34,6 +34,20 @@ export function getDateFilterCondition(
     // compare it directly instead of evaluating DATE() once per row on every query.
     const dateColumn = column.replace(/timestamp$/, 'date');
     return `${dateColumn} BETWEEN DATE '${startDate}' AND DATE '${endDate}'`;
+}
+
+/**
+ * A table, or only its rows in a range of days, to put after FROM or JOIN: the
+ * guides read every one of their queries through it, so a window narrows the
+ * rows before anything else happens to them. The table keeps its name, or
+ * takes `alias`.
+ */
+export function tableWithin(table: string, dateRange?: DateRange, alias = table): string {
+    validateIdentifier(table, 'table');
+    validateIdentifier(alias, 'alias');
+    const condition = getDateFilterCondition(dateRange, 'date');
+    if (!condition) return alias === table ? table : `${table} AS ${alias}`;
+    return `(SELECT * FROM ${table} WHERE ${condition}) AS ${alias}`;
 }
 
 /**

@@ -2,12 +2,14 @@
     import { resolve } from '$app/paths';
     import { dataStore } from '#lib/stores/dataStore.svelte.ts';
     import { themeStore } from '#lib/stores/themeStore.svelte.ts';
+    import { GuidePeriod } from '#lib/stores/guidePeriod.svelte.ts';
     import { SITE_URL } from '#lib/seo.ts';
     import { CATALOG_SOURCES } from '#lib/data/sources/catalog.ts';
 
     import Seo from '#lib/components/Seo.svelte';
     import GuideArticle from '#lib/components/guide/GuideArticle.svelte';
     import GuideHero from '#lib/components/guide/GuideHero.svelte';
+    import GuidePeriodPicker from '#lib/components/guide/GuidePeriodPicker.svelte';
     import GuideStep from '#lib/components/guide/GuideStep.svelte';
     import GuideFigure from '#lib/components/guide/GuideFigure.svelte';
     import GuideValue from '#lib/components/guide/GuideValue.svelte';
@@ -107,34 +109,42 @@
         }
     }
 
+    /** The window the figures are read through, picked at the top. */
+    const period = new GuidePeriod();
+
     let loaded = $state(false);
     let summary = $state<StepsSummary | null>(null);
-    let days = $state.raw<StepDay[]>([]);
+    /** Every day of the export; `days` are the ones in the window. */
+    let history = $state.raw<StepDay[]>([]);
+    const amounts = $derived(history.map((day) => ({ date: day.date, value: day.steps })));
+    const days = $derived(period.within(history));
     let points = $state.raw<StepPoint[]>([]);
     let cadence = $state<CadenceCount[]>([]);
     let week = $state.raw<StepWeekHour[]>([]);
 
-    let reading = false;
+    let readFor: string | null = null;
     $effect(() => {
+        const { key, range } = period;
         if (!hasData) {
+            readFor = null;
             loaded = false;
+            period.clear();
             return;
         }
-        if (loaded || reading) return;
-        reading = true;
+        if (readFor === key) return;
+        readFor = key;
         (async () => {
-            try {
-                [summary, days, points, cadence, week] = await Promise.all([
-                    getStepsSummary(),
-                    getStepDays(),
-                    getStepPoints(),
-                    getCadenceBands(),
-                    getStepWeekHours(),
-                ]);
-                loaded = true;
-            } finally {
-                reading = false;
-            }
+            const read = await Promise.all([
+                getStepsSummary(range),
+                getStepDays(),
+                getStepPoints(range),
+                getCadenceBands(range),
+                getStepWeekHours(range),
+            ]);
+            // Another window was picked meanwhile: its own figures are on the way.
+            if (readFor !== key) return;
+            [summary, history, points, cadence, week] = read;
+            loaded = true;
         })();
     });
 
@@ -143,13 +153,15 @@
     /** Nothing read yet: the figures in the sentences are placeholders. */
     const blank = $derived(!hasData || !loaded);
     /** Steps are loaded, but none from a watch. */
-    const otherSources = $derived(hasData && loaded && (summary?.steps ?? 0) === 0);
+    const otherSources = $derived(hasData && loaded && history.length === 0);
     const placeholder = $derived(
         !hasData
             ? 'Drawn from your export, in this tab, once it is loaded.'
             : otherSources
               ? 'Drawn once a Garmin export is loaded: the steps here come from another one.'
-              : 'Reading your export…'
+              : loaded && !ready
+                ? 'Nothing in the period picked above.'
+                : 'Reading your export…'
     );
     const sampleOffer = $derived(hasData ? undefined : loadSample);
 
@@ -249,20 +261,9 @@
             <p>
                 A Garmin watch counts your steps all day. The export has every count it wrote, years
                 of them, with walking and running apart.
-                {#if blank || (ready && summary)}
-                    {sample ? 'The sample, an invented watch, has' : 'Yours has'}
-                    <GuideValue value={blank ? null : summary!.steps.toLocaleString()} /> steps over
-                    <GuideValue value={blank ? null : summary!.days.toLocaleString()} />
-                    {noun(
-                        blank ? 2 : summary!.days,
-                        'day',
-                        'days'
-                    )}{#if blank || summary!.firstDate}, since
-                        <GuideValue value={blank ? null : formatDay(summary!.firstDate!)} />{/if}.
-                    {#if summary && summary.otherSources.length > 0}
-                        Steps from {summary.otherSources.map(sourceLabel).join(' and ')} are loaded too:
-                        this guide reads the watch's.
-                    {/if}
+                {#if ready && summary && summary.otherSources.length > 0}
+                    Steps from {summary.otherSources.map(sourceLabel).join(' and ')} are loaded too: this
+                    guide reads the watch's.
                 {:else if otherSources}
                     None of the steps loaded come from a Garmin watch, so the figures here stay
                     empty: the Explorer draws them all.
@@ -270,6 +271,15 @@
                 Let's explore what's in it.
             </p>
         {/snippet}
+        {#if !otherSources}
+            <GuidePeriodPicker
+                {period}
+                days={amounts}
+                unit={{ one: 'step', many: 'steps' }}
+                sample={sample ? 'an invented watch' : undefined}
+                trackId="steps-guide"
+            />
+        {/if}
     </GuideHero>
 
     <GuideStep {...step('steps-file')}>
@@ -365,7 +375,7 @@
         </div>
 
         <GuideFigure
-            caption="Steps by weekday and hour, over the whole export. A window counts in the hour of its middle."
+            caption="Steps by weekday and hour, over {period.label}. A window counts in the hour of its middle."
             ready={ready && weekCells.length > 0}
             {placeholder}
             placeholderHeight={300}

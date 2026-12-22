@@ -272,3 +272,33 @@ describe('getOldestEntry', () => {
         expect(oldest?.at.startsWith('2024-03-01')).toBe(true);
     });
 });
+
+describe('a window', () => {
+    const range = { startDate: '2024-03-01', endDate: '2024-03-01' };
+
+    it('narrows every figure to its days', async () => {
+        expect(await getActivitySummary(range)).toMatchObject({
+            entries: 4,
+            days: 1,
+            firstDate: '2024-03-01',
+            lastDate: '2024-03-01',
+        });
+        expect(await getActivityPoints(range)).toHaveLength(4);
+        const hours = await getWeekHours(null, range);
+        expect(hours.reduce((sum, cell) => sum + cell.entries, 0)).toBe(4);
+        expect(await getSearchDays('', range)).toEqual([{ date: '2024-03-01', entries: 1 }]);
+        expect((await getSearchNames(8, range)).made).toBe(1);
+
+        const whole = await getYouTubeNames();
+        const one = await getYouTubeNames(8, range);
+        const other = await getYouTubeNames(8, { startDate: '2024-03-02', endDate: '2024-03-02' });
+        expect(one.watched + other.watched).toBe(whole.watched);
+        expect(one.ads + other.ads).toBe(whole.ads);
+
+        const count = (rows: { entries: number }[]) =>
+            rows.reduce((sum, row) => sum + row.entries, 0);
+        const { located } = await getActivitySummary(range);
+        expect(count(await getLocationSources(range))).toBe(located);
+        expect(count(await getPlacedSpots(undefined, range))).toBe(located);
+    });
+});

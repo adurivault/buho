@@ -2,11 +2,13 @@
     import { resolve } from '$app/paths';
     import { dataStore } from '#lib/stores/dataStore.svelte.ts';
     import { LocalFilterStore } from '#lib/stores/localFilters.svelte.ts';
+    import { GuidePeriod } from '#lib/stores/guidePeriod.svelte.ts';
     import { SITE_URL } from '#lib/seo.ts';
 
     import Seo from '#lib/components/Seo.svelte';
     import GuideArticle from '#lib/components/guide/GuideArticle.svelte';
     import GuideHero from '#lib/components/guide/GuideHero.svelte';
+    import GuidePeriodPicker from '#lib/components/guide/GuidePeriodPicker.svelte';
     import GuideStep from '#lib/components/guide/GuideStep.svelte';
     import GuideFigure from '#lib/components/guide/GuideFigure.svelte';
     import GuideValue from '#lib/components/guide/GuideValue.svelte';
@@ -43,6 +45,7 @@
         type TimelineSummary,
         type ZoneHours,
     } from '#lib/data/queries/positionsGuideQueries.ts';
+    import { daysWithin } from '#lib/visualizations/guidePeriod.ts';
     import { yearStripsChart } from '#lib/visualizations/d3/yearStrips.ts';
     import { hasContinuousRows } from '#lib/visualizations/relativeTraces.ts';
     import { buildDayRaceDataset } from '#lib/visualizations/dayRaceData.ts';
@@ -128,38 +131,48 @@
         }
     }
 
+    /** The window the figures are read through, picked at the top. */
+    const period = new GuidePeriod();
+
     let loaded = $state(false);
     let summary = $state<TimelineSummary | null>(null);
     let speed = $state<SpeedDistribution | null>(null);
     let raceSegments = $state.raw<DayRaceSegmentRows | null>(null);
     let point = $state<RandomPoint | null>(null);
-    let days = $state.raw<DayRecord[]>([]);
+    /** Every day there is; `days` are the ones in the window. */
+    let history = $state.raw<DayRecord[]>([]);
+    const amounts = $derived(
+        history.map((record) => ({ date: record.day, value: record.kmTraveled }))
+    );
+    const days = $derived(daysWithin(history, period.range, (record) => record.day));
     let zones = $state.raw<ZoneHours[]>([]);
     let counts = $state<Array<{ source: string; rows: number }>>([]);
 
     // What reads the segments directly is ready as soon as the import unblocks.
     // Dropped when the segments go, read again when they are back.
-    let reading = false;
+    let readFor: string | null = null;
     $effect(() => {
+        const { key, range } = period;
         if (!hasData) {
+            readFor = null;
             loaded = false;
+            period.clear();
             return;
         }
-        if (loaded || reading) return;
-        reading = true;
+        if (readFor === key) return;
+        readFor = key;
         (async () => {
-            try {
-                [summary, speed, raceSegments, point, counts] = await Promise.all([
-                    getTimelineSummary(),
-                    getSpeedDistribution(),
-                    getDayRaceSegments(),
-                    getRandomPoint(),
-                    getSegmentsBySource(),
-                ]);
-                loaded = true;
-            } finally {
-                reading = false;
-            }
+            const read = await Promise.all([
+                getTimelineSummary(range),
+                getSpeedDistribution(range),
+                getDayRaceSegments(),
+                getRandomPoint(range),
+                getSegmentsBySource(),
+            ]);
+            // Another window was picked meanwhile: its own figures are on the way.
+            if (readFor !== key) return;
+            [summary, speed, raceSegments, point, counts] = read;
+            loaded = true;
         })();
     });
 
@@ -170,29 +183,31 @@
         const version = dataStore.daysVersion;
         if (!hasData) {
             daysFor = 0;
-            days = [];
+            history = [];
             return;
         }
         if (version === 0 || version === daysFor) return;
         daysFor = version;
         getDays().then((rows) => {
-            if (daysFor === version) days = rows;
+            if (daysFor === version) history = rows;
         });
     });
 
     // The zones need the attributed columns, so they wait for the whole enrichment.
-    let zonesFor = 0;
+    let zonesFor: string | null = null;
     $effect(() => {
         const version = dataStore.geoVersion;
+        const { key, range } = period;
         if (!hasData) {
-            zonesFor = 0;
+            zonesFor = null;
             zones = [];
             return;
         }
-        if (version === 0 || version === zonesFor) return;
-        zonesFor = version;
-        getZoneHours().then((rows) => {
-            if (zonesFor === version) zones = rows;
+        const wanted = `${version}|${key}`;
+        if (version === 0 || wanted === zonesFor) return;
+        zonesFor = wanted;
+        getZoneHours(range).then((rows) => {
+            if (zonesFor === wanted) zones = rows;
         });
     });
 
@@ -204,14 +219,21 @@
     /** Nothing read yet: the figures in the sentences are placeholders. */
     const blank = $derived(!hasData);
     /** Positions are loaded, but none from Google Timeline. */
-    const otherSources = $derived(hasData && loaded && timelineRows === 0);
+    const otherSources = $derived(
+        hasData &&
+            loaded &&
+            timelineRows === 0 &&
+            !counts.some((entry) => entry.source === 'google-timeline')
+    );
     const daysReady = $derived(ready && days.length > 0);
     const placeholder = $derived(
         !hasData
             ? 'Drawn from your export, in this tab, once it is loaded.'
             : otherSources
               ? 'Drawn once a Timeline is loaded: the positions here come from another source.'
-              : 'Reading your export…'
+              : loaded && !ready
+                ? 'Nothing in the period picked above.'
+                : 'Reading your export…'
     );
 
     /** One guide per source, each with its rows that are loaded. */
@@ -234,7 +256,7 @@
     async function anotherPoint() {
         drawing = true;
         try {
-            point = await getRandomPoint();
+            point = await getRandomPoint(period.range);
         } finally {
             drawing = false;
         }
@@ -390,13 +412,7 @@
             <p>
                 Your Google Timeline lists where your phone was, point after point, day after day:
                 the places you stayed, the trips between them, the paths they followed.
-                {#if blank || daysReady}
-                    {sample ? 'The sample, an invented Timeline, covers' : 'Yours covers'}
-                    <GuideValue value={blank ? null : days.length.toLocaleString()} />
-                    {noun(blank ? 2 : days.length, 'day', 'days')} since
-                    <GuideValue value={blank ? null : formatDay(dayList[0])} />, and
-                    <GuideValue value={blank ? null : formatKm(kmTotal)} /> along the points.
-                {:else if otherSources}
+                {#if otherSources}
                     None of the positions loaded comes from Google Timeline, so the figures here
                     stay empty{#if elsewhere.length > 0}: yours are in the guide for {#each elsewhere as other, index (other.id)}{index ===
                             0
@@ -406,6 +422,16 @@
                 Let's explore what's in it.
             </p>
         {/snippet}
+        {#if !otherSources}
+            <GuidePeriodPicker
+                {period}
+                days={amounts}
+                unit={{ one: 'along the points', many: 'along the points' }}
+                format={formatKm}
+                sample={sample ? 'an invented Timeline' : undefined}
+                trackId="timeline-guide"
+            />
+        {/if}
     </GuideHero>
 
     <GuideStep {...step('positions-kinds')}>
@@ -506,7 +532,7 @@
         <div class="guide-prose">
             <p>
                 Each line between two points is a stretch, and its length over its time is a speed.
-                Over the whole export, walking, cycling and driving make separate peaks{#if blank || (ready && speed && speed!.totalLegs > 0)}:
+                Over {period.label}, walking, cycling and driving make separate peaks{#if blank || (ready && speed && speed!.totalLegs > 0)}:
                     half of the stretches here are under
                     <GuideValue
                         value={blank

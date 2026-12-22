@@ -200,3 +200,19 @@ describe('getSegmentsBySource', () => {
         ]);
     });
 });
+
+describe('a window', () => {
+    it('narrows every figure to its days', async () => {
+        const range = { startDate: '2024-03-01', endDate: '2024-03-01' };
+        expect(await getTrackSummary('garmin', range)).toMatchObject({
+            points: 5,
+            outings: 2,
+            days: 1,
+            km: 5,
+            lastDate: '2024-03-01',
+        });
+        expect((await getOutings('garmin', range)).map((outing) => outing.km)).toEqual([3, 2]);
+        const whole = (await getTrackSpeeds('garmin'))!.totalLegs;
+        expect((await getTrackSpeeds('garmin', range))!.totalLegs).toBeLessThan(whole);
+    });
+});

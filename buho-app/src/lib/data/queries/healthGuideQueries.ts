@@ -1,5 +1,5 @@
 import { query } from '#lib/data/db/index.ts';
-import type { SqlNumber, SqlText } from './common';
+import { tableWithin, type DateRange, type SqlNumber, type SqlText } from './common';
 
 /**
  * The health guide's questions about `health_readings`: what each signal adds
@@ -40,7 +40,7 @@ const EMPTY_SUMMARY: HealthSummary = {
  * Each signal's count, median and rhythm. The rhythm is the median gap between
  * consecutive readings, so a night off the wrist does not stretch it.
  */
-export async function getHealthSummary(): Promise<HealthSummary> {
+export async function getHealthSummary(dateRange?: DateRange): Promise<HealthSummary> {
     const signals = `
         WITH gaps AS (
             SELECT
@@ -48,7 +48,7 @@ export async function getHealthSummary(): Promise<HealthSummary> {
                 value,
                 epoch(timestamp) - epoch(LAG(timestamp) OVER (PARTITION BY metric ORDER BY timestamp))
                     AS gap
-            FROM health_readings
+            FROM ${tableWithin('health_readings', dateRange)}
         )
         SELECT
             metric,
@@ -64,7 +64,7 @@ export async function getHealthSummary(): Promise<HealthSummary> {
             CAST(COALESCE(date_diff('day', MIN(date), MAX(date)) + 1, 0) AS INTEGER) AS span_days,
             CAST(MIN(date) AS VARCHAR) AS first_date,
             CAST(MAX(date) AS VARCHAR) AS last_date
-        FROM health_readings
+        FROM ${tableWithin('health_readings', dateRange)}
     `;
     try {
         const [signalRows, [row]] = await Promise.all([
@@ -166,14 +166,14 @@ export interface HeartExtremes {
 }
 
 /** The highest and the lowest heart rate in the export, each with when it was read. */
-export async function getHeartExtremes(): Promise<HeartExtremes | null> {
+export async function getHeartExtremes(dateRange?: DateRange): Promise<HeartExtremes | null> {
     const sql = `
         SELECT
             CAST(MAX(value) AS DOUBLE) AS high,
             CAST(ARG_MAX(timestamp, value) AS VARCHAR) AS high_at,
             CAST(MIN(value) AS DOUBLE) AS low,
             CAST(ARG_MIN(timestamp, value) AS VARCHAR) AS low_at
-        FROM health_readings
+        FROM ${tableWithin('health_readings', dateRange)}
         WHERE metric = 'heart_rate' AND value > 0
     `;
     try {

@@ -1,6 +1,6 @@
 import { query } from '../db';
 import { REACTION_SEPARATOR } from '../import/buildRows';
-import type { SqlNumber, SqlText } from './common';
+import { tableWithin, type DateRange, type SqlNumber, type SqlText } from './common';
 
 /**
  * The messages guides' questions about `messages`: what the export held, the
@@ -82,7 +82,10 @@ const EMPTY_SUMMARY: ChatsSummary = {
 };
 
 /** What one service's export added up to. */
-export async function getChatsSummary(network: GuideNetwork): Promise<ChatsSummary> {
+export async function getChatsSummary(
+    network: GuideNetwork,
+    dateRange?: DateRange
+): Promise<ChatsSummary> {
     const totals = `
         SELECT
             CAST(COUNT(DISTINCT thread) AS INTEGER) AS chats,
@@ -99,24 +102,24 @@ export async function getChatsSummary(network: GuideNetwork): Promise<ChatsSumma
             CAST(COALESCE(SUM(reaction_count), 0) AS INTEGER) AS reactions,
             CAST(COUNT(*) FILTER (WHERE reaction_count > 0) AS INTEGER) AS reacted,
             CAST(COUNT(*) FILTER (WHERE is_unsent) AS INTEGER) AS unsent
-        FROM messages
+        FROM ${tableWithin('messages', dateRange)}
         WHERE ${OF_NETWORK}
     `;
     const kinds = `
         SELECT COALESCE(NULLIF(msg_type, ''), 'text') AS kind, CAST(COUNT(*) AS INTEGER) AS messages
-        FROM messages
+        FROM ${tableWithin('messages', dateRange)}
         WHERE ${OF_NETWORK}
         GROUP BY 1
     `;
     const media = `
         SELECT media_kind AS kind, CAST(COUNT(*) AS INTEGER) AS messages
-        FROM messages
+        FROM ${tableWithin('messages', dateRange)}
         WHERE ${OF_NETWORK} AND media_kind IS NOT NULL AND media_kind NOT IN ('', 'none')
         GROUP BY 1
     `;
     const selves = `
         SELECT sender
-        FROM messages
+        FROM ${tableWithin('messages', dateRange)}
         WHERE ${OF_NETWORK} AND direction = 'sent'
         GROUP BY sender
         ORDER BY COUNT(*) DESC, sender
@@ -180,14 +183,18 @@ export interface ChatCount {
 }
 
 /** The chats with the most messages, and how many of those were the reader's. */
-export async function getChatRanking(network: GuideNetwork, limit = 8): Promise<ChatCount[]> {
+export async function getChatRanking(
+    network: GuideNetwork,
+    limit = 8,
+    dateRange?: DateRange
+): Promise<ChatCount[]> {
     const sql = `
         SELECT
             thread AS chat,
             BOOL_OR(COALESCE(is_group, FALSE)) AS is_group,
             CAST(COUNT(*) AS INTEGER) AS messages,
             CAST(COUNT(*) FILTER (WHERE direction = 'sent') AS INTEGER) AS sent
-        FROM messages
+        FROM ${tableWithin('messages', dateRange)}
         WHERE ${OF_NETWORK}
         GROUP BY thread
         ORDER BY messages DESC, chat
@@ -222,14 +229,15 @@ export interface ChatWeekHour {
 /** Messages by weekday and hour: everybody's, the reader's, or the others'. */
 export async function getChatWeekHours(
     network: GuideNetwork,
-    direction: 'sent' | 'received' | null = null
+    direction: 'sent' | 'received' | null = null,
+    dateRange?: DateRange
 ): Promise<ChatWeekHour[]> {
     const sql = `
         SELECT
             CAST(dayofweek(timestamp) AS INTEGER) AS dow,
             CAST(hour(timestamp) AS INTEGER) AS hour,
             CAST(COUNT(*) AS INTEGER) AS messages
-        FROM messages
+        FROM ${tableWithin('messages', dateRange)}
         WHERE ${OF_NETWORK} AND timestamp IS NOT NULL${direction ? ' AND direction = ?' : ''}
         GROUP BY 1, 2
         ORDER BY 1, 2
@@ -345,7 +353,10 @@ export interface ChatPoint {
 }
 
 /** Every message as a dot, by day and time of day. */
-export async function getChatPoints(network: GuideNetwork): Promise<ChatPoint[]> {
+export async function getChatPoints(
+    network: GuideNetwork,
+    dateRange?: DateRange
+): Promise<ChatPoint[]> {
     const sql = `
         SELECT
             CAST(epoch(DATE(timestamp)) * 1000 AS BIGINT) AS x,
@@ -356,7 +367,7 @@ export async function getChatPoints(network: GuideNetwork): Promise<ChatPoint[]>
             sender,
             COALESCE(NULLIF(msg_type, ''), 'text') AS kind,
             LEFT(COALESCE(text, ''), 120) AS text
-        FROM messages
+        FROM ${tableWithin('messages', dateRange)}
         WHERE ${OF_NETWORK} AND timestamp IS NOT NULL
         ORDER BY timestamp
     `;
@@ -398,10 +409,10 @@ export interface GapBin {
  * Messages by the silence before them, in the chat they belong to. The first
  * message of each chat has nothing before it and is left out.
  */
-export async function getGapBins(network: GuideNetwork): Promise<GapBin[]> {
+export async function getGapBins(network: GuideNetwork, dateRange?: DateRange): Promise<GapBin[]> {
     const sql = `
         SELECT CAST(${gapBinSql('gap_seconds')} AS INTEGER) AS bin, CAST(COUNT(*) AS INTEGER) AS messages
-        FROM messages
+        FROM ${tableWithin('messages', dateRange)}
         WHERE ${OF_NETWORK} AND gap_seconds IS NOT NULL
         GROUP BY 1
         ORDER BY 1
@@ -427,13 +438,16 @@ export interface ReplyTimes {
  * How long a reply took, on each side, in one-to-one chats only: in a group a
  * change of sender is rarely an answer to you.
  */
-export async function getReplyTimes(network: GuideNetwork): Promise<ReplyTimes> {
+export async function getReplyTimes(
+    network: GuideNetwork,
+    dateRange?: DateRange
+): Promise<ReplyTimes> {
     const bins = `
         SELECT
             direction,
             CAST(${gapBinSql('reply_delay_seconds')} AS INTEGER) AS bin,
             CAST(COUNT(*) AS INTEGER) AS messages
-        FROM messages
+        FROM ${tableWithin('messages', dateRange)}
         WHERE ${OF_NETWORK} AND NOT COALESCE(is_group, FALSE) AND ${REPLY}
         GROUP BY 1, 2
         ORDER BY 2
@@ -444,7 +458,7 @@ export async function getReplyTimes(network: GuideNetwork): Promise<ReplyTimes> 
                 AS mine,
             CAST(QUANTILE_CONT(reply_delay_seconds, 0.5) FILTER (WHERE direction = 'received') AS DOUBLE)
                 AS theirs
-        FROM messages
+        FROM ${tableWithin('messages', dateRange)}
         WHERE ${OF_NETWORK} AND NOT COALESCE(is_group, FALSE) AND ${REPLY}
     `;
     try {
@@ -483,12 +497,13 @@ export interface ReactionCount {
  */
 export async function getReactionRanking(
     network: GuideNetwork,
-    limit = 6
+    limit = 6,
+    dateRange?: DateRange
 ): Promise<ReactionCount[]> {
     const sql = `
         WITH exploded AS (
             SELECT direction, UNNEST(STRING_SPLIT(reactions, '${REACTION_SEPARATOR}')) AS emoji
-            FROM messages
+            FROM ${tableWithin('messages', dateRange)}
             WHERE ${OF_NETWORK} AND reactions IS NOT NULL AND reactions <> ''
         )
         SELECT

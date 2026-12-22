@@ -18,6 +18,7 @@ import {
     getHealthSummary,
     getHeartExtremes,
 } from './healthGuideQueries';
+import { getHealthMetrics } from './healthQueries';
 
 const runQuery = vi.hoisted(() => vi.fn());
 vi.mock('#lib/data/db/index.ts', async (importOriginal) => ({
@@ -125,5 +126,18 @@ describe('getHeartExtremes', () => {
             low: 58,
             lowAt: '2024-03-02 08:00:00',
         });
+    });
+});
+
+describe('a window', () => {
+    const range = { startDate: '2024-03-02', endDate: '2024-03-02' };
+
+    it('narrows every figure to its days', async () => {
+        const summary = await getHealthSummary(range);
+        expect(summary.firstDate).toBe('2024-03-02');
+        expect(summary.lastDate).toBe('2024-03-02');
+        expect(summary.signals.reduce((sum, signal) => sum + signal.readings, 0)).toBe(1);
+        expect(await getHeartExtremes(range)).toMatchObject({ high: 58, low: 58 });
+        expect((await getHealthMetrics(range)).map((one) => one.readings)).toEqual([1]);
     });
 });

@@ -18,6 +18,7 @@ import {
     getOpened,
     getOverallLadder,
     getOverallSpread,
+    getPhotoDays,
     getPhotoGuideSummary,
     getRandomPhotoUuid,
     getScoreSample,
@@ -302,5 +303,48 @@ describe('the scores', () => {
         // Two out of three: the first photo of each half of the library.
         const two = await getScoreSample(['overall'], 2);
         expect(two.map((photo) => photo.uuid)).toEqual(['A', 'E']);
+    });
+});
+
+describe('a window', () => {
+    const range = { startDate: '2024-03-01', endDate: '2025-12-31' };
+
+    it('counts the pictures of every day', async () => {
+        expect(await getPhotoDays()).toEqual([
+            { date: '2024-01-05', pictures: 3 },
+            { date: '2024-03-02', pictures: 1 },
+            { date: '2025-06-01', pictures: 1 },
+        ]);
+    });
+
+    it('narrows every figure to the pictures taken in it', async () => {
+        expect(await getPhotoGuideSummary(range)).toEqual({
+            photos: 2,
+            videos: 0,
+            firstDate: '2024-03-02',
+            lastDate: '2025-06-01',
+        });
+        expect(await getTopPhotoUuid(range)).toBe('E');
+        expect(['D', 'E']).toContain(await getRandomPhotoUuid(range));
+        expect(await getOpened(30, range)).toEqual({ counted: 0, never: 0, top: [] });
+        expect(await getOverallSpread(10, range)).toMatchObject({ scored: 2, median: 0.4 });
+        expect((await getOverallLadder(12, range)).map((one) => one.uuid)).toEqual(['D', 'E']);
+        expect((await getScoreSample(['overall'], 100, range)).map((one) => one.uuid)).toEqual([
+            'D',
+            'E',
+        ]);
+        expect(await getScoresPresent(['curation', 'overall'], range)).toEqual(['overall']);
+    });
+
+    it('finds the faces by the date of their picture', async () => {
+        await storeFaces([
+            face('F1', 'A', { personKey: 'P1', keyFace: true, attributes: { age: 5 } }),
+            face('F2', 'A', { personKey: 'P1', attributes: { age: 4 } }),
+            face('F3', 'D', { personKey: 'P2', attributes: { age: 3 } }),
+        ]);
+        expect(await getFaceSummary(range)).toMatchObject({ faces: 1, pictures: 1, people: 1 });
+        for (const pick of ['top', 'random'] as const) {
+            expect(await getFaceCard(pick, range)).toMatchObject({ uuid: 'F3', personFaces: 1 });
+        }
     });
 });

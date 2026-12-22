@@ -1,5 +1,5 @@
 import { query } from '#lib/data/db/index.ts';
-import type { SqlNumber, SqlText } from './common';
+import { tableWithin, type DateRange, type SqlNumber, type SqlText } from './common';
 
 /**
  * The Google activity guide's questions about `google_activity`: what the
@@ -45,7 +45,7 @@ const EMPTY_SUMMARY: ActivitySummary = {
 };
 
 /** What the export adds up to. */
-export async function getActivitySummary(): Promise<ActivitySummary> {
+export async function getActivitySummary(dateRange?: DateRange): Promise<ActivitySummary> {
     const totals = `
         SELECT
             CAST(COUNT(*) AS INTEGER) AS entries,
@@ -55,11 +55,11 @@ export async function getActivitySummary(): Promise<ActivitySummary> {
             CAST(MAX(date) AS VARCHAR) AS last_date,
             CAST(COUNT(*) FILTER (WHERE lat IS NOT NULL) AS INTEGER) AS located,
             CAST(COUNT(*) FILTER (WHERE is_ad) AS INTEGER) AS ads
-        FROM google_activity
+        FROM ${tableWithin('google_activity', dateRange)}
     `;
     const services = `
         SELECT service, CAST(COUNT(*) AS INTEGER) AS entries
-        FROM google_activity
+        FROM ${tableWithin('google_activity', dateRange)}
         GROUP BY service
         ORDER BY entries DESC, service
     `;
@@ -184,7 +184,7 @@ export interface ActivityPoint {
 }
 
 /** Every entry as a dot, by day and time of day. */
-export async function getActivityPoints(): Promise<ActivityPoint[]> {
+export async function getActivityPoints(dateRange?: DateRange): Promise<ActivityPoint[]> {
     const sql = `
         SELECT
             CAST(epoch(DATE(timestamp)) * 1000 AS BIGINT) AS x,
@@ -194,7 +194,7 @@ export async function getActivityPoints(): Promise<ActivityPoint[]> {
             service,
             action,
             LEFT(COALESCE(label, ''), 120) AS label
-        FROM google_activity
+        FROM ${tableWithin('google_activity', dateRange)}
         WHERE timestamp IS NOT NULL
         ORDER BY timestamp
     `;
@@ -257,12 +257,12 @@ const EMPTY_YOUTUBE: YouTubeNames = {
  * The channels watched most, and the videos watched again: the same video id
  * coming back in the history. Ads are left out of both, and counted apart.
  */
-export async function getYouTubeNames(limit = 8): Promise<YouTubeNames> {
+export async function getYouTubeNames(limit = 8, dateRange?: DateRange): Promise<YouTubeNames> {
     const top = Math.max(1, Math.floor(limit));
     const watched = `service = 'youtube' AND action = 'watched' AND NOT COALESCE(is_ad, FALSE)`;
     const channels = `
         SELECT secondary AS name, CAST(COUNT(*) AS INTEGER) AS entries
-        FROM google_activity
+        FROM ${tableWithin('google_activity', dateRange)}
         WHERE ${watched} AND secondary IS NOT NULL
         GROUP BY secondary
         ORDER BY entries DESC, name
@@ -270,7 +270,7 @@ export async function getYouTubeNames(limit = 8): Promise<YouTubeNames> {
     `;
     const replays = `
         SELECT ARG_MAX(label, timestamp) AS name, CAST(COUNT(*) AS INTEGER) AS entries
-        FROM google_activity
+        FROM ${tableWithin('google_activity', dateRange)}
         WHERE ${watched} AND target_id IS NOT NULL
         GROUP BY target_id
         HAVING COUNT(*) > 1
@@ -283,16 +283,16 @@ export async function getYouTubeNames(limit = 8): Promise<YouTubeNames> {
             CAST(COUNT(DISTINCT target_id) AS INTEGER) AS videos,
             CAST((
                 SELECT COUNT(*) FROM (
-                    SELECT target_id FROM google_activity
+                    SELECT target_id FROM ${tableWithin('google_activity', dateRange)}
                     WHERE ${watched} AND target_id IS NOT NULL
                     GROUP BY target_id HAVING COUNT(*) > 1
                 )
             ) AS INTEGER) AS replayed,
             CAST((
-                SELECT COUNT(*) FROM google_activity
+                SELECT COUNT(*) FROM ${tableWithin('google_activity', dateRange)}
                 WHERE service = 'youtube' AND COALESCE(is_ad, FALSE)
             ) AS INTEGER) AS ads
-        FROM google_activity
+        FROM ${tableWithin('google_activity', dateRange)}
         WHERE ${watched}
     `;
     try {
@@ -340,13 +340,13 @@ const EMPTY_SEARCH: SearchNames = { searches: [], sites: [], made: 0, distinct: 
  * to. Only Search's own "Visited" entries count as sites: a Chrome history in
  * the same export has addresses too, but nobody reached those from a search.
  */
-export async function getSearchNames(limit = 8): Promise<SearchNames> {
+export async function getSearchNames(limit = 8, dateRange?: DateRange): Promise<SearchNames> {
     const top = Math.max(1, Math.floor(limit));
     const searched = `service = 'search' AND action = 'searched' AND COALESCE(label, '') <> ''`;
     const visited = `service = 'search' AND domain IS NOT NULL`;
     const searches = `
         SELECT ARG_MAX(label, timestamp) AS name, CAST(COUNT(*) AS INTEGER) AS entries
-        FROM google_activity
+        FROM ${tableWithin('google_activity', dateRange)}
         WHERE ${searched}
         GROUP BY LOWER(TRIM(label))
         ORDER BY entries DESC, name
@@ -354,7 +354,7 @@ export async function getSearchNames(limit = 8): Promise<SearchNames> {
     `;
     const sites = `
         SELECT domain AS name, CAST(COUNT(*) AS INTEGER) AS entries
-        FROM google_activity
+        FROM ${tableWithin('google_activity', dateRange)}
         WHERE ${visited}
         GROUP BY domain
         ORDER BY entries DESC, name
@@ -366,7 +366,7 @@ export async function getSearchNames(limit = 8): Promise<SearchNames> {
             CAST(COUNT(DISTINCT LOWER(TRIM(label))) FILTER (WHERE ${searched}) AS INTEGER)
                 AS distinct_searches,
             CAST(COUNT(DISTINCT domain) FILTER (WHERE ${visited}) AS INTEGER) AS site_count
-        FROM google_activity
+        FROM ${tableWithin('google_activity', dateRange)}
     `;
     try {
         const [searchRows, siteRows, [total]] = await Promise.all([
@@ -392,10 +392,10 @@ function named(rows: { name: SqlText; entries: SqlNumber }[]): NamedCount[] {
 }
 
 /** Located entries by the source listed beside the location: device, IP, home… */
-export async function getLocationSources(): Promise<NamedCount[]> {
+export async function getLocationSources(dateRange?: DateRange): Promise<NamedCount[]> {
     const sql = `
         SELECT COALESCE(NULLIF(loc_source, ''), 'Not said') AS name, CAST(COUNT(*) AS INTEGER) AS entries
-        FROM google_activity
+        FROM ${tableWithin('google_activity', dateRange)}
         WHERE lat IS NOT NULL
         GROUP BY 1
         ORDER BY entries DESC, name
@@ -424,13 +424,16 @@ export const SPOT_LIMIT = 3000;
  * decimal, about a hundred metres: the positions are coarse, and the same
  * "general area" is repeated for weeks.
  */
-export async function getPlacedSpots(limit = SPOT_LIMIT): Promise<PlacedSpot[]> {
+export async function getPlacedSpots(
+    limit = SPOT_LIMIT,
+    dateRange?: DateRange
+): Promise<PlacedSpot[]> {
     const sql = `
         SELECT
             CAST(ROUND(lat, 3) AS DOUBLE) AS lat,
             CAST(ROUND(lon, 3) AS DOUBLE) AS lon,
             CAST(COUNT(*) AS INTEGER) AS entries
-        FROM google_activity
+        FROM ${tableWithin('google_activity', dateRange)}
         WHERE lat IS NOT NULL AND lon IS NOT NULL
         GROUP BY 1, 2
         ORDER BY entries DESC
@@ -460,13 +463,16 @@ export interface WeekHourCount {
  * Entries by weekday and hour of their stored local time, for one service or
  * all of them. The service goes in as a value.
  */
-export async function getWeekHours(service: string | null = null): Promise<WeekHourCount[]> {
+export async function getWeekHours(
+    service: string | null = null,
+    dateRange?: DateRange
+): Promise<WeekHourCount[]> {
     const sql = `
         SELECT
             CAST(dayofweek(timestamp) AS INTEGER) AS dow,
             CAST(hour(timestamp) AS INTEGER) AS hour,
             CAST(COUNT(*) AS INTEGER) AS entries
-        FROM google_activity
+        FROM ${tableWithin('google_activity', dateRange)}
         WHERE timestamp IS NOT NULL${service ? ' AND service = ?' : ''}
         GROUP BY 1, 2
         ORDER BY 1, 2
@@ -492,11 +498,11 @@ export async function getWeekHours(service: string | null = null): Promise<WeekH
  * aside. The word goes in as a value, and `contains` reads it as plain text,
  * so a `%` or `_` typed into it only matches itself.
  */
-export async function getSearchDays(word = ''): Promise<ActivityDay[]> {
+export async function getSearchDays(word = '', dateRange?: DateRange): Promise<ActivityDay[]> {
     const needle = word.trim();
     const sql = `
         SELECT CAST(date AS VARCHAR) AS date, CAST(COUNT(*) AS INTEGER) AS entries
-        FROM google_activity
+        FROM ${tableWithin('google_activity', dateRange)}
         WHERE service = 'search' AND action = 'searched' AND COALESCE(label, '') <> ''
             AND date IS NOT NULL${needle ? ' AND contains(lower(label), lower(?))' : ''}
         GROUP BY date

@@ -5,6 +5,7 @@
     import { dataStore } from '#lib/stores/dataStore.svelte.ts';
     import { photoPreviews } from '#lib/stores/photoPreviewsStore.svelte.ts';
     import { moduleGroup } from '#lib/navigation.ts';
+    import { GuidePeriod } from '#lib/stores/guidePeriod.svelte.ts';
     import { SITE_URL } from '#lib/seo.ts';
     import { storedPhotos } from '#lib/photos/scores.ts';
     import type { PhotoScoreId } from '#lib/types/photos.ts';
@@ -12,6 +13,7 @@
     import Seo from '#lib/components/Seo.svelte';
     import GuideArticle from '#lib/components/guide/GuideArticle.svelte';
     import GuideHero from '#lib/components/guide/GuideHero.svelte';
+    import GuidePeriodPicker from '#lib/components/guide/GuidePeriodPicker.svelte';
     import GuideStep from '#lib/components/guide/GuideStep.svelte';
     import GuideFigure from '#lib/components/guide/GuideFigure.svelte';
     import GuideValue from '#lib/components/guide/GuideValue.svelte';
@@ -28,6 +30,7 @@
         getOpened,
         getOverallLadder,
         getOverallSpread,
+        getPhotoDays,
         getPhotoGuideSummary,
         getRandomPhotoUuid,
         getScoreSample,
@@ -43,6 +46,7 @@
         type ScoredPhoto,
         type StoredPhotoRow,
     } from '#lib/data/queries/photosGuideQueries.ts';
+    import type { DayAmount } from '#lib/visualizations/guidePeriod.ts';
     import { EXAMPLE_PHOTO, assetListing, percent } from '#lib/visualizations/photosGuide.ts';
 
     /**
@@ -101,8 +105,13 @@
     const stored = $derived(storedPhotos(dataStore.inventory));
     const previews = $derived(photoPreviews.available);
 
+    /** The window the figures are read through, picked at the top. */
+    const period = new GuidePeriod();
+
     let loaded = $state(false);
     let summary = $state<PhotoGuideSummary | null>(null);
+    /** Pictures per day of the whole library, whatever the window. */
+    let history = $state.raw<DayAmount[]>([]);
     let opened = $state.raw<OpenedCounts | null>(null);
     let faceSummary = $state<FaceSummary | null>(null);
     let face = $state.raw<FaceCard | null>(null);
@@ -114,31 +123,35 @@
 
     // One pass over the tables the import has finished building, read again
     // when the number of stored pictures changes: another library, or one gone.
-    let readFor = -1;
+    let readFor: string | null = null;
     $effect(() => {
-        const rows = stored;
+        const range = period.range;
+        const wanted = `${stored}|${period.key}`;
         if (!hasData) {
-            readFor = -1;
+            readFor = null;
             loaded = false;
+            period.clear();
             return;
         }
-        if (readFor === rows) return;
-        readFor = rows;
+        if (readFor === wanted) return;
+        readFor = wanted;
         void (async () => {
-            const present = await getScoresPresent(WALL_SCORES);
-            const [s, o, fs, f, sp, l, w, t] = await Promise.all([
-                getPhotoGuideSummary(),
-                getOpened(30),
-                getFaceSummary(),
-                getFaceCard('top'),
-                getOverallSpread(40),
-                getOverallLadder(12),
-                getScoreSample(present, 100),
-                getTopPhotoUuid(),
+            const present = await getScoresPresent(WALL_SCORES, range);
+            const [s, o, fs, f, sp, l, w, t, h] = await Promise.all([
+                getPhotoGuideSummary(range),
+                getOpened(30, range),
+                getFaceSummary(range),
+                getFaceCard('top', range),
+                getOverallSpread(40, range),
+                getOverallLadder(12, range),
+                getScoreSample(present, 100, range),
+                getTopPhotoUuid(range),
+                getPhotoDays(),
             ]);
-            if (readFor !== rows) return;
+            if (readFor !== wanted) return;
             [summary, opened, faceSummary, face] = [s, o, fs, f];
             [spread, ladder, sample, topUuid] = [sp, l, w, t];
+            history = h.map((day) => ({ date: day.date, value: day.pictures }));
             wallScores = present;
             rowUuid = t;
             rowIsTop = true;
@@ -156,6 +169,11 @@
             ? 'Reading your library…'
             : 'Drawn from your library, in this tab, once it is loaded.'
     );
+
+    /** The pictures the figures are read from, in a sentence. */
+    const picturesRead = $derived(period.range ? period.label : 'your library');
+    /** Why a figure is empty: the library has none of it, or the window does not. */
+    const missing = (why: string) => (period.range ? 'None in the period picked above.' : why);
 
     /* --- one picture ------------------------------------------------------- */
 
@@ -182,7 +200,7 @@
     const rowLines = $derived(assetListing(ownRow && storedRow ? storedRow : EXAMPLE_PHOTO));
 
     async function anotherPicture() {
-        const uuid = await getRandomPhotoUuid();
+        const uuid = await getRandomPhotoUuid(period.range);
         if (uuid) {
             rowUuid = uuid;
             rowIsTop = uuid === topUuid;
@@ -200,7 +218,7 @@
     async function anotherFace() {
         faceBusy = true;
         try {
-            const next = await getFaceCard('random');
+            const next = await getFaceCard('random', period.range);
             if (next) face = next;
         } finally {
             faceBusy = false;
@@ -208,17 +226,6 @@
     }
 
     /* --- wording ----------------------------------------------------------- */
-
-    function formatDay(date: string): string {
-        const parsed = new Date(`${date}T00:00:00Z`);
-        if (Number.isNaN(parsed.getTime())) return date;
-        return parsed.toLocaleDateString(undefined, {
-            day: 'numeric',
-            month: 'long',
-            year: 'numeric',
-            timeZone: 'UTC',
-        });
-    }
 
     /** A stored time, worded: "14 July 2023, 18:42", on the clock where it was taken. */
     function formatMoment(stamp: string): string {
@@ -248,19 +255,28 @@
                 and where it was taken, and things the app never shows: a score for how good the
                 picture looks, how many times it was viewed, the faces in it and a guess at each
                 person's age.
-                {#if blank || (summary && summary.firstDate && summary.lastDate)}
-                    Yours has <GuideValue value={blank ? null : summary!.photos.toLocaleString()} />
-                    {noun(summary?.photos, 'photo', 'photos')} and
-                    <GuideValue value={blank ? null : summary!.videos.toLocaleString()} />
-                    {noun(summary?.videos, 'video', 'videos')}, taken between
-                    <GuideValue value={blank ? null : formatDay(summary!.firstDate!)} /> and
-                    <GuideValue value={blank ? null : formatDay(summary!.lastDate!)} />.
-                {:else if summary}
+                {#if ready && history.length === 0}
                     Yours has no pictures.
                 {/if}
                 Let's open that database and see what's in it.
             </p>
         {/snippet}
+        {#if blank || history.length > 0}
+            <GuidePeriodPicker
+                {period}
+                days={history}
+                unit={{ one: 'picture', many: 'pictures' }}
+                trackId="photos-guide"
+            >
+                {#snippet detail()}
+                    <GuideValue value={blank ? null : (summary?.photos ?? 0).toLocaleString()} />
+                    {noun(summary?.photos, 'photo', 'photos')} and <GuideValue
+                        value={blank ? null : (summary?.videos ?? 0).toLocaleString()}
+                    />
+                    {noun(summary?.videos, 'video', 'videos')}
+                {/snippet}
+            </GuidePeriodPicker>
+        {/if}
     </GuideHero>
 
     <GuideStep {...step('photos-row')}>
@@ -274,7 +290,7 @@
             </p>
             <p>
                 {#if ownRow && rowIsTop}
-                    Below is the picture in your library with the highest overall score, and the
+                    Below is the picture with the highest overall score in {picturesRead}, and the
                     values the database has for it.
                 {:else if ownRow}
                     Below is a picture from your library, and the values the database has for it.
@@ -308,7 +324,7 @@
                         </time>
                         <span>
                             {rowIsTop
-                                ? 'The highest overall score in your library'
+                                ? `The highest overall score in ${picturesRead}`
                                 : 'A picture picked at random'}
                         </span>
                     {:else}
@@ -368,7 +384,7 @@
         <GuideFigure
             caption="The 30 pictures with the highest view counts. Click one to see it larger."
             ready={ready && (opened?.top.length ?? 0) > 0}
-            placeholder={ready ? 'This library keeps no view counts.' : placeholder}
+            placeholder={ready ? missing('This library keeps no view counts.') : placeholder}
             placeholderHeight={420}
             bare
         >
@@ -399,7 +415,7 @@
         <GuideFigure
             caption="The face is cut out of the picture it was found in. Codes the app gave are on the left of each line; the words, where known, are on the right."
             ready={ready && face !== null}
-            placeholder={ready ? 'The app found no faces in this library.' : placeholder}
+            placeholder={ready ? missing('The app found no faces in this library.') : placeholder}
             placeholderHeight={320}
         >
             {#if face}
@@ -433,7 +449,9 @@
         <GuideFigure
             caption="Top: how many pictures got each score. Bottom: pictures at even steps from the lowest score to the highest. Point at a picture to mark its score on the chart, click it to see it larger."
             ready={ready && spread !== null && spread.scored > 0}
-            placeholder={ready ? 'No picture in this library has this score.' : placeholder}
+            placeholder={ready
+                ? missing('No picture in this library has this score.')
+                : placeholder}
             placeholderHeight={330}
         >
             {#if spread}
@@ -453,7 +471,7 @@
         <GuideFigure
             caption="Up to a hundred of your photos across the years, sorted by the score picked, highest first, left to right, then down. The coloured strip under each photo is its year; photos without that score come last, faded. Click a photo to see all its scores."
             ready={ready && sample.length > 0 && wallScores.length > 0}
-            placeholder={ready ? 'This library has none of these scores.' : placeholder}
+            placeholder={ready ? missing('This library has none of these scores.') : placeholder}
             placeholderHeight={560}
             bare
         >

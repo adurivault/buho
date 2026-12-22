@@ -319,3 +319,32 @@ describe('one service at a time', () => {
         ]);
     });
 });
+
+describe('a window', () => {
+    it('narrows every figure to its days', async () => {
+        const all = await getListeningSummary('spotify');
+        const first = all.firstDate!;
+        const range = { startDate: first, endDate: first };
+        const one = await getListeningSummary('spotify', range);
+        expect(one).toMatchObject({ days: 1, firstDate: first, lastDate: first });
+        expect(one.plays).toBe((await getDayPlays('spotify', first)).length);
+
+        const count = (rows: { plays: number }[]) => rows.reduce((sum, row) => sum + row.plays, 0);
+        expect(count(await getPlayLengthBins('spotify', range))).toBe(
+            one.plays - one.unknownLength
+        );
+        expect(count((await getPlayReasons('spotify', range)).start)).toBeLessThanOrEqual(
+            one.plays
+        );
+        expect(count(await getTopTracks('spotify', 100, range))).toBeLessThanOrEqual(one.plays);
+        expect((await getPlayFlags('spotify', range)).shuffle.known).toBeLessThanOrEqual(one.plays);
+        const presence = await getPresenceByMonth('spotify', range);
+        expect(presence.every((cell) => cell.month === first.slice(0, 7))).toBe(true);
+    });
+
+    it('holds nothing outside the export', async () => {
+        const range = { startDate: '1990-01-01', endDate: '1990-12-31' };
+        expect((await getListeningSummary('spotify', range)).plays).toBe(0);
+        expect(await getPlayReasons('spotify', range)).toEqual({ start: [], end: [] });
+    });
+});

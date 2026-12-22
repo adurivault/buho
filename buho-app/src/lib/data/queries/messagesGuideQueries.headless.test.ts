@@ -306,3 +306,25 @@ describe('one service at a time', () => {
         expect(await getReactionRanking('whatsapp')).toEqual([]);
     });
 });
+
+describe('a window', () => {
+    const range = { startDate: '2024-03-02', endDate: '2024-03-02' };
+    const count = (rows: { messages: number }[]) =>
+        rows.reduce((sum, row) => sum + row.messages, 0);
+
+    it('narrows every figure to its days', async () => {
+        expect(await getChatsSummary('whatsapp', range)).toMatchObject({
+            messages: 2,
+            days: 1,
+            firstDate: '2024-03-02',
+            lastDate: '2024-03-02',
+        });
+        expect(count(await getChatRanking('whatsapp', 8, range))).toBe(2);
+        expect(count(await getChatWeekHours('whatsapp', null, range))).toBe(2);
+        expect(await getChatPoints('whatsapp', range)).toHaveLength(2);
+        expect(count(await getGapBins('whatsapp', range))).toBeLessThanOrEqual(2);
+        const replies = await getReplyTimes('whatsapp', range);
+        expect(count([...replies.mine, ...replies.theirs])).toBeLessThanOrEqual(2);
+        expect(await getReactionRanking('whatsapp', 6, range)).toEqual([]);
+    });
+});

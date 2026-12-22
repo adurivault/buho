@@ -2,11 +2,13 @@
     import { resolve } from '$app/paths';
     import { dataStore } from '#lib/stores/dataStore.svelte.ts';
     import { themeStore } from '#lib/stores/themeStore.svelte.ts';
+    import { GuidePeriod } from '#lib/stores/guidePeriod.svelte.ts';
     import { SITE_URL } from '#lib/seo.ts';
 
     import Seo from '#lib/components/Seo.svelte';
     import GuideArticle from '#lib/components/guide/GuideArticle.svelte';
     import GuideHero from '#lib/components/guide/GuideHero.svelte';
+    import GuidePeriodPicker from '#lib/components/guide/GuidePeriodPicker.svelte';
     import GuideStep from '#lib/components/guide/GuideStep.svelte';
     import GuideFigure from '#lib/components/guide/GuideFigure.svelte';
     import GuideValue from '#lib/components/guide/GuideValue.svelte';
@@ -138,10 +140,16 @@
         }
     }
 
+    /** The window the figures are read through, picked at the top. */
+    const period = new GuidePeriod();
+
     let loaded = $state(false);
     let summary = $state<ChatsSummary | null>(null);
     let chats = $state<ChatCount[]>([]);
-    let days = $state.raw<ChatDay[]>([]);
+    /** Every day of the export; `days` are the ones in the window. */
+    let history = $state.raw<ChatDay[]>([]);
+    const amounts = $derived(history.map((day) => ({ date: day.date, value: day.messages })));
+    const days = $derived(period.within(history));
     let points = $state.raw<ChatPoint[]>([]);
     let gaps = $state<GapBin[]>([]);
     let replies = $state<ReplyTimes | null>(null);
@@ -152,32 +160,33 @@
     // One pass over a table the import has already finished building. Dropped
     // when the messages go and read again when they are back, since a new chat
     // changes every figure.
-    let reading = false;
+    let readFor: string | null = null;
     $effect(() => {
+        const { key, range } = period;
         if (!hasData) {
+            readFor = null;
             loaded = false;
+            period.clear();
             return;
         }
-        if (loaded || reading) return;
-        reading = true;
+        if (readFor === key) return;
+        readFor = key;
         (async () => {
-            try {
-                [summary, chats, days, points, gaps, replies, mine, theirs, reactions] =
-                    await Promise.all([
-                        getChatsSummary(source),
-                        getChatRanking(source),
-                        getChatDays(source),
-                        getChatPoints(source),
-                        getGapBins(source),
-                        getReplyTimes(source),
-                        getChatWeekHours(source, 'sent'),
-                        getChatWeekHours(source, 'received'),
-                        getReactionRanking(source),
-                    ]);
-                loaded = true;
-            } finally {
-                reading = false;
-            }
+            const read = await Promise.all([
+                getChatsSummary(source, range),
+                getChatRanking(source, undefined, range),
+                getChatDays(source),
+                getChatPoints(source, range),
+                getGapBins(source, range),
+                getReplyTimes(source, range),
+                getChatWeekHours(source, 'sent', range),
+                getChatWeekHours(source, 'received', range),
+                getReactionRanking(source, undefined, range),
+            ]);
+            // Another window was picked meanwhile: its own figures are on the way.
+            if (readFor !== key) return;
+            [summary, chats, history, points, gaps, replies, mine, theirs, reactions] = read;
+            loaded = true;
         })();
     });
 
@@ -186,13 +195,15 @@
     /** Nothing read yet: the figures in the sentences are placeholders. */
     const blank = $derived(!hasData || !loaded);
     /** Messages are loaded, but none from this guide's service. */
-    const otherServices = $derived(hasData && loaded && (summary?.messages ?? 0) === 0);
+    const otherServices = $derived(hasData && loaded && history.length === 0);
     const placeholder = $derived(
         !hasData
             ? 'Drawn from your export, in this tab, once it is loaded.'
             : otherServices
               ? `Drawn once ${about.label} messages are loaded: the ones here come from another service.`
-              : 'Reading your export…'
+              : loaded && !ready
+                ? 'Nothing in the period picked above.'
+                : 'Reading your export…'
     );
     const sampleOffer = $derived(hasData ? undefined : loadSample);
 
@@ -369,15 +380,7 @@
                     date, time and sender: enough to see when you write, to whom, and how fast the
                     replies come.
                 {/if}
-                {#if blank || (ready && summary)}
-                    {sample ? 'The sample, invented chats, has' : 'Yours has'}
-                    <GuideValue value={blank ? null : summary!.messages.toLocaleString()} />
-                    {noun(blank ? 2 : summary!.messages, 'message', 'messages')} in
-                    <GuideValue value={blank ? null : summary!.chats.toLocaleString()} />
-                    {noun(blank ? 2 : summary!.chats, 'chat', 'chats')} and
-                    <GuideValue value={blank ? null : summary!.words.toLocaleString()} />
-                    {noun(blank ? 2 : summary!.words, 'word', 'words')}.
-                {:else if otherServices}
+                {#if otherServices}
                     None of the messages loaded comes from {about.label}, so the figures here stay
                     empty{#if elsewhere.length > 0}: yours are in the guide for {#each elsewhere as other, index (other.id)}{index ===
                             0
@@ -388,6 +391,23 @@
                 Let's explore what's in it.
             </p>
         {/snippet}
+        {#if !otherServices}
+            <GuidePeriodPicker
+                {period}
+                days={amounts}
+                unit={{ one: 'message', many: 'messages' }}
+                sample={sample ? 'invented chats' : undefined}
+                trackId="messages-guide"
+            >
+                {#snippet detail()}
+                    in <GuideValue value={blank ? null : (summary?.chats ?? 0).toLocaleString()} />
+                    {noun(blank ? 2 : (summary?.chats ?? 0), 'chat', 'chats')}, <GuideValue
+                        value={blank ? null : (summary?.words ?? 0).toLocaleString()}
+                    />
+                    {noun(blank ? 2 : (summary?.words ?? 0), 'word', 'words')}
+                {/snippet}
+            </GuidePeriodPicker>
+        {/if}
     </GuideHero>
 
     <GuideStep {...step('messages-file')}>
@@ -603,7 +623,7 @@
         </div>
 
         <GuideFigure
-            caption="Messages by weekday and hour, over the whole export."
+            caption="Messages by weekday and hour, over {period.label}."
             ready={ready && weekCells.length > 0}
             {placeholder}
             placeholderHeight={300}
@@ -632,23 +652,22 @@
             {#if meta}
                 <p>
                     Meta keeps your messages on its servers, so the export goes back years, to the
-                    oldest chat you haven’t deleted{#if blank || (ready && summary && summary!.firstDate)},
-                        here to <GuideValue
-                            value={blank ? null : formatDay(summary!.firstDate!)}
+                    oldest chat you haven’t deleted{#if blank || history.length > 0}, here to <GuideValue
+                            value={blank ? null : formatDay(history[0].date)}
                         />{/if}.
                     {#if source === 'messenger'}
                         Since December 2023, Messenger encrypts personal chats end to end, and those
-                        come in a download of their own, from Messenger’s settings.{#if blank || (ready && summary && summary!.lastDate)}&nbsp;The
+                        come in a download of their own, from Messenger’s settings.{#if blank || history.length > 0}&nbsp;The
                             last message here is from <GuideValue
-                                value={blank ? null : formatDay(summary!.lastDate!)}
+                                value={blank ? null : formatDay(history[history.length - 1].date)}
                             />.{/if}
                     {/if}
                 </p>
             {:else}
                 <p>
-                    The file goes back as far as the chat’s history on the phone{#if blank || (ready && summary && summary!.firstDate)},
+                    The file goes back as far as the chat’s history on the phone{#if blank || history.length > 0},
                         here to <GuideValue
-                            value={blank ? null : formatDay(summary!.firstDate!)}
+                            value={blank ? null : formatDay(history[0].date)}
                         />{/if}: a phone set up without restoring a backup starts with none.
                 </p>
             {/if}

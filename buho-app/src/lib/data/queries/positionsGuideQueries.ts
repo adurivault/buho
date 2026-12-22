@@ -1,5 +1,5 @@
 import { query } from '../db';
-import type { SqlNumber, SqlText } from './common';
+import { tableWithin, type DateRange, type SqlNumber, type SqlText } from './common';
 import { SPEED_GLITCH_KMH, SPEED_MAX_KMH, type SpeedDistribution } from './positionsQueries';
 
 /**
@@ -31,7 +31,7 @@ export interface TimelineSummary {
     sources: string[];
 }
 
-export async function getTimelineSummary(): Promise<TimelineSummary> {
+export async function getTimelineSummary(dateRange?: DateRange): Promise<TimelineSummary> {
     const sql = `
         SELECT
             CAST(COUNT(*) FILTER (WHERE ${VISIT}) AS INTEGER) AS visits,
@@ -45,7 +45,7 @@ export async function getTimelineSummary(): Promise<TimelineSummary> {
                 AS activity_hours,
             CAST(COUNT(DISTINCT place_id) FILTER (WHERE ${VISIT}) AS INTEGER) AS places,
             string_agg(DISTINCT source, ',') AS sources
-        FROM location_segments
+        FROM ${tableWithin('location_segments', dateRange)}
     `;
     const empty: TimelineSummary = {
         visits: 0,
@@ -151,7 +151,7 @@ export interface RandomPoint extends DayPoint {
 }
 
 /** One recorded position, drawn at random: a single line of the file. */
-export async function getRandomPoint(): Promise<RandomPoint | null> {
+export async function getRandomPoint(dateRange?: DateRange): Promise<RandomPoint | null> {
     const sql = `
         SELECT
             CAST(timestamp AS VARCHAR) AS at,
@@ -162,7 +162,7 @@ export async function getRandomPoint(): Promise<RandomPoint | null> {
             lon,
             distance_meters AS meters,
             nearest_city AS city
-        FROM positions
+        FROM ${tableWithin('positions', dateRange)}
         WHERE lat IS NOT NULL AND lon IS NOT NULL
           AND NOT (${TIMELINE} AND (segment_type = 'stationary' OR activity_type IS NOT NULL))
         ORDER BY random()
@@ -206,7 +206,7 @@ export interface ZoneHours {
  * Time spent in each zone, down to the town, once attribution has filled the
  * zone columns: the rows the sunburst is built from.
  */
-export async function getZoneHours(): Promise<ZoneHours[]> {
+export async function getZoneHours(dateRange?: DateRange): Promise<ZoneHours[]> {
     const sql = `
         SELECT
             country,
@@ -214,7 +214,7 @@ export async function getZoneHours(): Promise<ZoneHours[]> {
             department,
             nearest_city AS city,
             CAST(SUM(duration_seconds) / 3600.0 AS DOUBLE) AS hours
-        FROM positions
+        FROM ${tableWithin('positions', dateRange)}
         WHERE country IS NOT NULL AND country NOT IN ('', 'Unknown')
         GROUP BY country, region, department, nearest_city
         HAVING SUM(duration_seconds) > 0
@@ -253,14 +253,14 @@ export type TrackSource = 'garmin' | 'strava' | 'arc';
 export const OUTING_GAP_MINUTES = 10;
 
 /** Every fix of one source, numbered by the outing it belongs to. */
-const OUTINGS_CTE = `
+const outingsCte = (dateRange?: DateRange) => `
     fixes AS (
         SELECT
             timestamp, end_timestamp, date, activity_type, distance_meters, duration_seconds,
             heart_rate,
             lag(end_timestamp) OVER (ORDER BY timestamp) AS previous_end,
             lag(activity_type) OVER (ORDER BY timestamp) AS previous_type
-        FROM location_segments
+        FROM ${tableWithin('location_segments', dateRange)}
         WHERE source = ? AND segment_type = 'moving'
     ),
     numbered AS (
@@ -311,7 +311,10 @@ const EMPTY_TRACKS: TrackSummary = {
 };
 
 /** What one source's tracks add up to. */
-export async function getTrackSummary(source: TrackSource): Promise<TrackSummary> {
+export async function getTrackSummary(
+    source: TrackSource,
+    dateRange?: DateRange
+): Promise<TrackSummary> {
     const totals = `
         SELECT
             CAST(COUNT(*) FILTER (WHERE segment_type = 'moving') AS INTEGER) AS points,
@@ -327,11 +330,11 @@ export async function getTrackSummary(source: TrackSource): Promise<TrackSummary
                 AS DOUBLE) AS moving_hours,
             CAST(COUNT(heart_rate) AS INTEGER) AS with_heart,
             CAST(COUNT(altitude_m) AS INTEGER) AS with_altitude
-        FROM location_segments
+        FROM ${tableWithin('location_segments', dateRange)}
         WHERE source = ?
     `;
     const outings = `
-        WITH ${OUTINGS_CTE}
+        WITH ${outingsCte(dateRange)}
         SELECT CAST(COUNT(DISTINCT outing) AS INTEGER) AS outings FROM numbered
     `;
     try {
@@ -384,9 +387,9 @@ export interface Outing {
 }
 
 /** Every outing of one source, in order: a run of fixes with no long gap and one activity. */
-export async function getOutings(source: TrackSource): Promise<Outing[]> {
+export async function getOutings(source: TrackSource, dateRange?: DateRange): Promise<Outing[]> {
     const sql = `
-        WITH ${OUTINGS_CTE}
+        WITH ${outingsCte(dateRange)}
         SELECT
             CAST(MIN(timestamp) AS VARCHAR) AS start,
             CAST(MAX(end_timestamp) AS VARCHAR) AS "end",
@@ -520,11 +523,14 @@ export async function getTrackDays(
  * distribution counts them: the fastest fold into the last step, the
  * impossible ones are left out as GPS noise.
  */
-export async function getTrackSpeeds(source: TrackSource): Promise<SpeedDistribution | null> {
+export async function getTrackSpeeds(
+    source: TrackSource,
+    dateRange?: DateRange
+): Promise<SpeedDistribution | null> {
     const moving = `
         moving AS (
             SELECT speed_kmh AS kmh
-            FROM location_segments
+            FROM ${tableWithin('location_segments', dateRange)}
             WHERE source = ? AND speed_kmh IS NOT NULL
               AND speed_kmh >= 0 AND speed_kmh <= ${SPEED_GLITCH_KMH}
         )

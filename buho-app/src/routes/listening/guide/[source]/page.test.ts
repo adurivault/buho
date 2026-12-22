@@ -197,6 +197,7 @@ function mockExport() {
         { dow: 5, hour: 9, minutes: 120, plays: 40 },
     ]);
     vi.mocked(temporalQueries.getDailyListeningCalendar).mockResolvedValue([
+        { date: '2019-03-14', value: 5 },
         { date: '2023-03-13', value: 40 },
         { date: '2023-03-14', value: 210 },
     ]);
@@ -292,7 +293,7 @@ describe('listening guide', () => {
                 name: 'The play you picked, as the export records it',
             });
             expect(guideQueries.getDayPlays).toHaveBeenCalledWith('spotify', '2023-03-14');
-            expect(guideQueries.getListeningSummary).toHaveBeenCalledWith('spotify');
+            expect(guideQueries.getListeningSummary).toHaveBeenCalledWith('spotify', undefined);
             expect(guideQueries.getStoredSpotifyRow).toHaveBeenCalledWith('2023-03-14 10:00:00');
             expect(record).toHaveTextContent('"ms_played": 204000');
             expect(record).toHaveTextContent('Started: you picked it from a list');
@@ -304,8 +305,8 @@ describe('listening guide', () => {
             renderGuide();
 
             await waitFor(() =>
-                expect(fold(document.querySelector('.lede')?.textContent)).toContain(
-                    fold(`Yours has ${(1_000).toLocaleString()} plays,`)
+                expect(fold(document.querySelector('.period .live')?.textContent)).toMatch(
+                    /covers \d+ plays \(.+ of listening\) over 3 days, between/
                 )
             );
             expect(prose('listening-row')).toContain(
@@ -346,8 +347,8 @@ describe('listening guide', () => {
             renderGuide();
 
             await waitFor(() =>
-                expect(fold(document.querySelector('.lede')?.textContent)).toContain(
-                    'The sample, an invented history, has'
+                expect(fold(document.querySelector('.period .live')?.textContent)).toMatch(
+                    /It reads the sample, an invented history\./
                 )
             );
         });
@@ -455,8 +456,8 @@ describe('the guides by service', () => {
             await waitFor(() =>
                 expect(prose('listening-row')).toContain('850 different recordings here.')
             );
-            expect(guideQueries.getListeningSummary).toHaveBeenCalledWith('deezer');
-            expect(guideQueries.getPlayLengthBins).toHaveBeenCalledWith('deezer');
+            expect(guideQueries.getListeningSummary).toHaveBeenCalledWith('deezer', undefined);
+            expect(guideQueries.getPlayLengthBins).toHaveBeenCalledWith('deezer', undefined);
             expect(prose('listening-row')).toContain(
                 '25% of the plays here last under 30 seconds.'
             );
@@ -520,7 +521,7 @@ describe('the guides by service', () => {
                     'The track scrobbled most is Shoreline, by Paper Coast, 120 times.'
                 )
             );
-            expect(guideQueries.getTopTracks).toHaveBeenCalledWith('lastfm', 8);
+            expect(guideQueries.getTopTracks).toHaveBeenCalledWith('lastfm', 8, undefined);
             expect(temporalQueries.getDailyListeningCalendar).toHaveBeenCalledWith(
                 'plays',
                 undefined,

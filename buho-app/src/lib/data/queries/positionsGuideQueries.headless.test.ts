@@ -21,6 +21,7 @@ import {
     getTimelineSummary,
     getZoneHours,
 } from './positionsGuideQueries';
+import { getSpeedDistribution } from './positionsQueries';
 
 const runQuery = vi.hoisted(() => vi.fn());
 vi.mock('../db', async (importOriginal) => ({
@@ -175,5 +176,25 @@ describe('getZoneHours', () => {
             city: 'Valence',
         });
         expect(zones[0].hours).toBeGreaterThan(13);
+    });
+});
+
+describe('a window', () => {
+    it('narrows every figure to its days', async () => {
+        const all = await getTimelineSummary();
+        const first = all.firstDate!;
+        const range = { startDate: first, endDate: first };
+        expect(await getTimelineSummary(range)).toMatchObject({
+            firstDate: first,
+            lastDate: first,
+        });
+        expect((await getRandomPoint(range))?.date).toBe(first);
+
+        const hours = (rows: { hours: number }[]) => rows.reduce((sum, row) => sum + row.hours, 0);
+        expect(hours(await getZoneHours(range))).toBeLessThanOrEqual(hours(await getZoneHours()));
+        const never = { startDate: '1990-01-01', endDate: '1990-12-31' };
+        expect(await getRandomPoint(never)).toBeNull();
+        expect(await getZoneHours(never)).toEqual([]);
+        expect((await getSpeedDistribution(never))?.totalLegs).toBe(0);
     });
 });

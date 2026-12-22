@@ -217,8 +217,8 @@ describe('Timeline guide', () => {
             render(Page);
 
             await waitFor(() =>
-                expect(fold(document.querySelector('.lede')?.textContent)).toContain(
-                    'Yours covers 3 days since'
+                expect(fold(document.querySelector('.period .live')?.textContent)).toMatch(
+                    /covers .+ km along the points over 3 days, between/
                 )
             );
             await waitFor(() =>
@@ -235,8 +235,8 @@ describe('Timeline guide', () => {
             state.sample = true;
             render(Page);
             await waitFor(() =>
-                expect(fold(document.querySelector('.lede')?.textContent)).toContain(
-                    'The sample, an invented Timeline, covers 3 days'
+                expect(fold(document.querySelector('.period .live')?.textContent)).toMatch(
+                    /It reads the sample, an invented Timeline\./
                 )
             );
         });
