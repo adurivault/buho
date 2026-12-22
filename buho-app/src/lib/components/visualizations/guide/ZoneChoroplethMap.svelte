@@ -35,8 +35,7 @@
      * No basemap, no tiles, no external request: the reference polygons *are* the
      * map. Land is white on a plain surface, and the only labels are the ones drawn
      * from our own zone names. Everything on screen comes out of
-     * `geo_zones.topojson`, so the section is fully self-contained — which also
-     * means the guide no longer talks to a tile server at all.
+     * `geo_zones.topojson`.
      */
     const LAND: [number, number, number] = LAND_RGB;
     const BORDER: [number, number, number, number] = [148, 163, 184, 170];

@@ -69,7 +69,7 @@ describe('LandingWelcome', () => {
     });
 
     it('gives the page over to the guide once the module holds data', () => {
-        dataStore.loadUserData('steps');
+        dataStore.loaded.steps = true;
         render(LandingWelcome, { props: { module: moduleById('steps') } });
 
         expect(screen.queryByRole('heading', { name: 'Step counts' })).toBeNull();

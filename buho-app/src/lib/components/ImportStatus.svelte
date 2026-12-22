@@ -1,5 +1,5 @@
 <script lang="ts" module>
-    import type { ImportReport } from '#lib/stores/dataStore.svelte.ts';
+    import type { ImportReport } from '#lib/data/import/runImport.ts';
 
     /**
      * Shared by every copy of this component — each layout mounts its own — so
@@ -13,6 +13,7 @@
 <script lang="ts">
     import { resolvePage } from '#lib/paths.ts';
     import { dataStore } from '#lib/stores/dataStore.svelte.ts';
+    import { geoEnrichment } from '#lib/stores/geoEnrichment.svelte.ts';
     import { deviceStore } from '#lib/stores/deviceStore.svelte.ts';
     import { moduleById } from '#lib/data/modules.ts';
     import { moduleEntry } from '#lib/navigation.ts';
@@ -35,12 +36,9 @@
     let holding = $state(false);
 
     /**
-     * What the last drop turned out to hold.
-     *
-     * It has to be said out loud now that a drop can fill a module you aren't
-     * looking at: importing a Timeline export from the music page is the point
-     * of the single drop zone, and without this it would look like nothing
-     * happened. The sidebar icon lighting up is far too easy to miss.
+     * What the last drop turned out to hold. Said out loud because a drop can fill a module you
+     * aren't looking at: a Timeline export dropped on the music page would otherwise look like
+     * nothing happened. The sidebar icon lighting up is far too easy to miss.
      */
     const report = $derived(
         dataStore.lastImport && dataStore.lastImport !== dismissedReport
@@ -80,23 +78,23 @@
     </div>
 {/if}
 
-{#if dataStore.geo?.status === 'running'}
+{#if geoEnrichment.state?.status === 'running'}
     <!-- Background enrichment: the app is already usable, so this row stays
          quieter than the blocking import bar above. -->
     <div class="loading-banner subtle">
-        <span class="loading-text">{dataStore.geo.message}</span>
+        <span class="loading-text">{geoEnrichment.state.message}</span>
     </div>
     <div
         class="progress-track"
         role="progressbar"
-        aria-label={dataStore.geo.message}
-        aria-valuenow={Math.round((dataStore.geo.progress ?? 0) * 100)}
+        aria-label={geoEnrichment.state.message}
+        aria-valuenow={Math.round((geoEnrichment.state.progress ?? 0) * 100)}
         aria-valuemin={0}
         aria-valuemax={100}
     >
         <div
             class="progress-fill subtle"
-            style:width={`${(dataStore.geo.progress ?? 0) * 100}%`}
+            style:width={`${(geoEnrichment.state.progress ?? 0) * 100}%`}
         ></div>
     </div>
 {/if}

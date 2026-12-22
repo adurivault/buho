@@ -1,6 +1,6 @@
 <script lang="ts">
     import Icon from '#lib/components/Icon.svelte';
-    import { moduleById, type ModuleId } from '#lib/data/modules.ts';
+    import { moduleById, shortLabel, type ModuleId } from '#lib/data/modules.ts';
     import type { YearDays } from '#lib/calendar/days.ts';
     import { CALENDAR_ORDER } from '#lib/calendar/figures.ts';
 
@@ -221,7 +221,7 @@
         </svg>
 
         {#each anchors as anchor (anchor.id)}
-            {@const label = anchor.id === 'activity' ? 'Activity' : moduleById(anchor.id).label}
+            {@const label = shortLabel(anchor.id)}
             <span
                 class="icon"
                 class:off={focus >= 0 && anchors[focus].id !== anchor.id}

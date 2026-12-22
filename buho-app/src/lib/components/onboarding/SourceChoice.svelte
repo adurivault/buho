@@ -20,10 +20,8 @@
      * are one flat list sorted by how long they take to answer. Nobody is
      * blocked; the slow ones are one click away and say what the wait is.
      *
-     * Deliberately uncoloured. Tinting each entry with the accent of the module
-     * it feeds put a green box next to Deezer and a red one next to Instagram —
-     * colours that are neither the service's nor meaningful here. Accents mean
-     * "this is the Listening dataset", and this page is not about datasets.
+     * Uncoloured, like every other screen whose subject is an export: accents
+     * stand for modules.
      */
     interface Props {
         onPick: (source: CatalogSource) => void;

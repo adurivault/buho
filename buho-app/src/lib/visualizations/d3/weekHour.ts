@@ -1,3 +1,5 @@
+import type { WeekHourCell } from '#lib/data/queries/common.ts';
+import { hourLabel } from '#lib/utils/dates.ts';
 import * as d3 from 'd3';
 import type { ModuleId } from '#lib/data/modules.ts';
 import {
@@ -5,20 +7,10 @@ import {
     MARK,
     bottomAxis,
     createChart,
-    emptyChart,
     leftAxis,
     rampLegend,
     sequentialRamp,
 } from './chart';
-
-/** One weekday and hour, and what was counted in it. */
-export interface WeekHourCell {
-    /** 0 is Sunday, as DuckDB's DAYOFWEEK counts. */
-    dow: number;
-    /** 0–23. */
-    hour: number;
-    value: number;
-}
 
 /** Indexed by DuckDB's DAYOFWEEK, where 0 is Sunday. */
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -40,9 +32,6 @@ export function peakCell<T extends WeekHourCell>(cells: T[]): T | null {
     for (const cell of cells) if (cell.value > 0 && (!best || cell.value > best.value)) best = cell;
     return best;
 }
-
-/** "21:00", the hour a cell starts at. */
-export const hourLabel = (hour: number) => `${String(hour).padStart(2, '0')}:00`;
 
 /** Monday-first, the way a week reads. */
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
@@ -66,13 +55,10 @@ export function weekHourChart(
         /** Over the colour steps: what a cell counts. */
         legend: string;
         format: (value: number) => string;
-        /** Shown in place of the chart when there is no cell. */
-        empty: string;
         width?: number;
     }
 ): HTMLElement {
-    const { module, label, legend, format, empty, width = 900 } = options;
-    if (cells.length === 0) return emptyChart(empty, 260);
+    const { module, label, legend, format, width = 900 } = options;
 
     const ramp = sequentialRamp(module);
     const fill = d3
@@ -122,11 +108,9 @@ export function weekHourChart(
             return value > 0 ? fill(value) : CHART.grid;
         })
         .on('pointermove', (event: PointerEvent, d) => {
-            chart.tooltip.show(
-                event,
-                `${DAY_LABELS[d.dow] ?? ''} ${String(d.hour).padStart(2, '0')}:00`,
-                [format(byCell.get(`${d.dow}:${d.hour}`) ?? 0)]
-            );
+            chart.tooltip.show(event, `${DAY_LABELS[d.dow] ?? ''} ${hourLabel(d.hour)}`, [
+                format(byCell.get(`${d.dow}:${d.hour}`) ?? 0),
+            ]);
         })
         .on('pointerleave', () => chart.tooltip.hide());
 

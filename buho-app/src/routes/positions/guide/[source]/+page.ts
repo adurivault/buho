@@ -1,6 +1,5 @@
 import { error } from '@sveltejs/kit';
-import { isSourceOf } from '#lib/guideSources.ts';
-import { POSITIONS_SOURCES } from '#lib/visualizations/positionsGuide.ts';
+import { guidesOf, hasGuide } from '#lib/guide/guides.ts';
 import type { EntryGenerator, PageLoad } from './$types';
 
 /**
@@ -13,9 +12,10 @@ import type { EntryGenerator, PageLoad } from './$types';
  */
 export const ssr = true;
 
-export const entries: EntryGenerator = () => POSITIONS_SOURCES.map(({ id }) => ({ source: id }));
+export const entries: EntryGenerator = () =>
+    guidesOf('positions').map(({ id }) => ({ source: id }));
 
 export const load: PageLoad = ({ params }) => {
-    if (!isSourceOf(POSITIONS_SOURCES, params.source)) error(404, 'No guide for this source');
+    if (!hasGuide('positions', params.source)) error(404, 'No guide for this source');
     return { source: params.source };
 };

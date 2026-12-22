@@ -1,24 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-    clock,
-    dayInYear,
-    dayOfYear,
-    sameDayIn,
-    shiftDay,
-    stepDay,
-    weekdayFromMonday,
-    yearLabel,
-} from './dates';
-
-describe('shiftDay', () => {
-    it('moves across months, years and changes of clocks one day at a time', () => {
-        expect(shiftDay('2025-03-29', 1)).toBe('2025-03-30');
-        expect(shiftDay('2025-03-30', 1)).toBe('2025-03-31');
-        expect(shiftDay('2025-10-26', -1)).toBe('2025-10-25');
-        expect(shiftDay('2024-12-31', 1)).toBe('2025-01-01');
-        expect(shiftDay('2024-03-01', -1)).toBe('2024-02-29');
-    });
-});
+import { dayInYear, dayOfYear, sameDayIn, stepDay, weekdayFromMonday, yearLabel } from './dates';
 
 describe('sameDayIn', () => {
     it('keeps the month and day, the 29th of February falling back to the 28th', () => {
@@ -58,11 +39,6 @@ describe('stepDay', () => {
     });
 });
 
-describe('clock and yearLabel', () => {
-    it('write a minute of the day and a year the way the page shows them', () => {
-        expect(clock(0)).toBe('00:00');
-        expect(clock(484.5)).toBe('08:04');
-        expect(clock(1440)).toBe('24:00');
-        expect(yearLabel(2025)).toBe('’25');
-    });
+it('shortens a year to its two digits', () => {
+    expect(yearLabel(2025)).toBe('’25');
 });

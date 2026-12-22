@@ -1,6 +1,6 @@
 <script lang="ts">
     import { dataStore } from '#lib/stores/dataStore.svelte.ts';
-    import { openModal, closeModal } from '#lib/stores/uiStore.svelte.ts';
+    import { openModal, closeModal } from '#lib/stores/modals.svelte.ts';
     import { collectDrop } from '#lib/data/import/entries.ts';
     import { warmUpDuckDB } from '#lib/data/db/index.ts';
     import { CATALOG_SOURCES } from '#lib/data/sources/catalog.ts';
@@ -13,18 +13,13 @@
     import { trackEvent } from '#lib/analytics.ts';
 
     /**
-     * The one import dialog.
+     * The one import dialog, whichever page opens it: files are routed one by one, so the page
+     * never changes what it can read. It holds how to *get* each export, and the pickers for people
+     * who'd rather not drag.
      *
-     * There used to be five, one per module, each with its own drop zone and its
-     * own how-to. They were the same dialog: routing has always been per file,
-     * so which page you opened it from never changed what it could read. What is
-     * left here is the part that genuinely differs — how to *get* each export —
-     * plus the pickers, for people who'd rather not drag.
-     *
-     * Files are normally dropped anywhere in the window ({@link DropOverlay}).
-     * While this is open the overlay stands down and the zone below takes the
-     * drop instead, so the dialog is never a dead rectangle sitting over the
-     * page someone just aimed a file at.
+     * Files are normally dropped anywhere in the window ({@link DropOverlay}). While this is open
+     * the overlay stands down and the zone below takes the drop instead, so the dialog is never a
+     * dead rectangle sitting over the page someone just aimed a file at.
      */
     interface Props {
         open: boolean;

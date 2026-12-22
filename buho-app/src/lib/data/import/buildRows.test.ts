@@ -54,7 +54,7 @@ describe('buildMessageRows — identity across exports', () => {
             ]),
         ];
 
-        const { rows } = buildMessageRows([...standard, ...encrypted]);
+        const rows = buildMessageRows([...standard, ...encrypted]);
 
         expect(rows.filter((r) => r.direction === 'sent')).toHaveLength(3);
         // The name from the other export must not be mistaken for a contact.
@@ -62,7 +62,7 @@ describe('buildMessageRows — identity across exports', () => {
     });
 
     it('never treats one of the owner names as a contact', () => {
-        const { rows } = buildMessageRows([
+        const rows = buildMessageRows([
             thread('meta-json', 'Alice', 'Jules Marin', [msg('Jules Marin', 0), msg('Alice', 1)]),
             thread('normalized-json', 'Alice', 'Jules Du Marin', [
                 msg('Jules Du Marin', 5),
@@ -73,25 +73,11 @@ describe('buildMessageRows — identity across exports', () => {
         expect(new Set(rows.map((r) => r.contact))).toEqual(new Set(['Alice']));
     });
 
-    it('reports the owner name from the export that carried the most messages', () => {
-        const { self } = buildMessageRows([
-            thread('meta-json', 'Alice', 'Jules Marin', [
-                msg('Jules Marin', 0),
-                msg('Alice', 1),
-                msg('Jules Marin', 2),
-            ]),
-            thread('normalized-json', 'Bob', 'Jules Du Marin', [msg('Jules Du Marin', 10)]),
-        ]);
-
-        expect(self.messenger).toBe('Jules Marin');
-    });
-
     it('still works with a single export', () => {
-        const { rows, self } = buildMessageRows([
+        const rows = buildMessageRows([
             thread('meta-json', 'Alice', 'Me', [msg('Me', 0), msg('Alice', 1)]),
         ]);
 
-        expect(self.messenger).toBe('Me');
         expect(rows.map((r) => r.direction)).toEqual(['sent', 'received']);
     });
 });

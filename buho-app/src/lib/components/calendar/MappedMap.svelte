@@ -14,11 +14,8 @@
      * with more, each mark is its module's pictogram — a note, a chat bubble, a
      * search, a YouTube play sign, a Maps pin, a spark — so they tell apart.
      */
-    import { onMount, onDestroy, untrack } from 'svelte';
-    import type { Map as MaplibreMap, IControl } from 'maplibre-gl';
-    import type { MapboxOverlay } from '@deck.gl/mapbox';
-    import { loadMaplibre } from '#lib/visualizations/maplibre.ts';
-    import { basemapStyle } from '#lib/visualizations/basemap.ts';
+    import { untrack } from 'svelte';
+    import { DeckMap, type LayerClasses } from '#lib/visualizations/deckMap.svelte.ts';
     import {
         assignSlots,
         combineMapped,
@@ -44,8 +41,8 @@
     } from '#lib/visualizations/replayIcons.ts';
     import { moduleById } from '#lib/data/modules.ts';
     import { serviceLabel } from '#lib/data/queries/activityQueries.ts';
-    import { NETWORK_LABELS, type Network } from '#lib/types/messages.ts';
-    import { themeStore, type Theme } from '#lib/stores/themeStore.svelte.ts';
+    import { networkLabel } from '#lib/data/sources/catalog.ts';
+    import { themeStore } from '#lib/stores/themeStore.svelte.ts';
     import { hexToRgb } from '#lib/visualizations/themeColors.ts';
     import {
         otherColor,
@@ -354,7 +351,7 @@
         if (layer === 'messages' && sources.messages) {
             const rows = sources.messages;
             const sender = rows.sender[row];
-            const network = NETWORK_LABELS[rows.network[row] as Network];
+            const network = networkLabel(rows.network[row] ?? 'unknown');
             const media = rows.mediaKind[row];
             return {
                 kicker:
@@ -366,7 +363,7 @@
                 title:
                     rows.text[row]?.trim() ||
                     (media ? (MEDIA_LABEL[media] ?? 'Attachment') : 'Message'),
-                group: network ? `${group} · ${network}` : group,
+                group: `${group} · ${network}`,
                 color,
                 when: when(rows.ms[row]),
             };
@@ -479,23 +476,15 @@
 
     let container = $state<HTMLDivElement | null>(null);
     let plate = $state<HTMLDivElement | null>(null);
-    let map: MaplibreMap | null = null;
-    let overlay: MapboxOverlay | null = null;
-    let appliedTheme: Theme | null = null;
-    let destroyed = false;
-    let ready = $state(false);
-    let ScatterplotLayerCtor: (new (props: unknown) => unknown) | null = null;
-    let IconLayerCtor: (new (props: unknown) => unknown) | null = null;
     let iconAtlas: HTMLCanvasElement | null = null;
 
-    function makeLayers(): unknown[] {
-        if (!ScatterplotLayerCtor || !IconLayerCtor || !iconAtlas) return [];
+    function makeLayers({ IconLayer, ScatterplotLayer }: LayerClasses): unknown[] {
         const withIcons = styles.icons;
         const pass = (name: 'under' | 'over', pickable: boolean) => {
             const style = styles[name];
             const position = positions[name];
             return withIcons
-                ? new IconLayerCtor!({
+                ? new IconLayer({
                       id: `mapped-icons-${name}`,
                       data: {
                           length: style.indices.length,
@@ -515,7 +504,7 @@
                       pickable,
                       onHover: pickable ? onHover : undefined,
                   })
-                : new ScatterplotLayerCtor!({
+                : new ScatterplotLayer({
                       id: `mapped-dots-${name}`,
                       // Non-iterable data: binary attributes live under `data.attributes`.
                       data: {
@@ -538,12 +527,12 @@
     $effect(() => {
         void styles;
         void positions;
-        if (ready) untrack(() => overlay?.setProps({ layers: makeLayers() as never }));
+        if (deck.ready) untrack(() => deck.draw());
     });
 
     function readView() {
-        if (!map) return;
-        const box = map.getBounds();
+        const box = deck.map?.getBounds();
+        if (!box) return;
         view = {
             west: box.getWest(),
             south: box.getSouth(),
@@ -552,16 +541,8 @@
         };
     }
 
-    /**
-     * Whether the reader has moved the map. The marks are rebuilt more than
-     * once while an export settles: each rebuild frames them anew only until
-     * the reader has taken the view over.
-     */
-    let moved = false;
-
     function frame() {
-        if (!map || !bounds || moved) return;
-        map.fitBounds(bounds, { padding: 24, animate: false });
+        deck.frame(bounds);
         readView();
     }
 
@@ -581,75 +562,26 @@
         tooltip = null;
     });
 
-    onMount(() => {
-        void (async () => {
-            const [maplibre, deckMapbox, deckLayers] = await Promise.all([
-                loadMaplibre(),
-                import('@deck.gl/mapbox'),
-                import('@deck.gl/layers'),
-            ]);
-            if (destroyed || !container) return;
-            ScatterplotLayerCtor = deckLayers.ScatterplotLayer as unknown as new (
-                props: unknown
-            ) => unknown;
-            IconLayerCtor = deckLayers.IconLayer as unknown as new (props: unknown) => unknown;
+    const deck = new DeckMap({
+        container: () => container,
+        options: {
+            maxZoom: MAPPED_MAX_ZOOM,
+            // Kept for the share button, as in the replay: without it the
+            // basemap's pixels are gone by the time an export reads them.
+            // deck.gl's own canvas keeps its pixels by default.
+            canvasContextAttributes: { antialias: true, preserveDrawingBuffer: true },
+        },
+        zoomButtons: true,
+        layers: makeLayers,
+        onReady: (map) => {
             iconAtlas = drawReplayIconAtlas();
-
-            const theme = themeStore.theme;
-            appliedTheme = theme;
-            map = new maplibre.Map({
-                container,
-                style: basemapStyle(),
-                maxZoom: MAPPED_MAX_ZOOM,
-                // Kept for the share button, as in the replay: without it the
-                // basemap's pixels are gone by the time an export reads them.
-                // deck.gl's own canvas keeps its pixels by default.
-                canvasContextAttributes: {
-                    antialias: true,
-                    preserveDrawingBuffer: true,
-                },
-            });
-            map.dragRotate.disable();
-            map.touchZoomRotate.disableRotation();
-            const nav = new maplibre.NavigationControl({ showCompass: false });
-            map.addControl(nav, 'top-right');
-            (nav as unknown as { _container?: HTMLElement })._container?.setAttribute(
-                'data-export-hide',
-                ''
-            );
-            // Over the map, not interleaved into it: deck.gl's interleaved mode
-            // reads MapLibre internals that MapLibre 6 no longer has.
-            overlay = new deckMapbox.MapboxOverlay({
-                interleaved: false,
-                layers: makeLayers() as never,
-            });
-            map.addControl(overlay as unknown as IControl);
-            for (const type of ['wheel', 'pointerdown', 'keydown'] as const) {
-                container.addEventListener(type, () => (moved = true), { passive: true });
-            }
-            container.addEventListener('pointerleave', () => (tooltip = null));
+            container?.addEventListener('pointerleave', () => (tooltip = null));
             map.on('movestart', () => (tooltip = null));
             // Once the map has settled: recolouring while it moves would make
             // the marks flicker as the ranking shifts.
             map.on('moveend', readView);
             map.on('load', frame);
-            ready = true;
-        })();
-    });
-
-    onDestroy(() => {
-        destroyed = true;
-        map?.remove();
-        map = null;
-        overlay = null;
-    });
-
-    // Follow the app theme: reload the basemap, keeping camera and marks.
-    $effect(() => {
-        const theme = themeStore.theme;
-        if (!ready || !map || theme === appliedTheme) return;
-        appliedTheme = theme;
-        map.setStyle(basemapStyle());
+        },
     });
 
     const shareSource = $derived<ShareSource>({

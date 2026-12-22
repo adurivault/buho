@@ -11,14 +11,15 @@
     import MappedMap from '#lib/components/calendar/MappedMap.svelte';
     import { DATA_MODULES, type ModuleId } from '#lib/data/modules.ts';
     import { dataStore } from '#lib/stores/dataStore.svelte.ts';
+    import { geoEnrichment } from '#lib/stores/geoEnrichment.svelte.ts';
     import { trackEvent } from '#lib/analytics.ts';
     import type { LoadedModules } from '#lib/data/queries/calendarQueries.ts';
     import {
         getDayRaceSegments,
         getDays,
         type DayRaceSegmentRows,
-        type DayRecord,
     } from '#lib/data/queries/positionsQueries.ts';
+    import type { DayRow } from '#lib/data/geo/daysDataset.ts';
     import { getMappedSources } from '#lib/data/queries/mappedQueries.ts';
     import { buildDayRaceDataset } from '#lib/visualizations/dayRaceData.ts';
     import {
@@ -29,7 +30,7 @@
     } from '#lib/calendar/mapped.ts';
 
     let segments = $state.raw<DayRaceSegmentRows | null>(null);
-    let days = $state.raw<DayRecord[] | null>(null);
+    let days = $state.raw<DayRow[] | null>(null);
     let sources = $state.raw<MappedSources | null>(null);
     /**
      * What the map draws, and the rows it was built from. It stays on the
@@ -62,7 +63,7 @@
     // The days' tracks, read again whenever the days are rebuilt.
     let positionsCount = 0;
     $effect(() => {
-        const version = dataStore.daysVersion;
+        const version = geoEnrichment.daysVersion;
         if (!ready || !loaded.positions || version === 0) return;
         const run = ++positionsCount;
         void (async () => {
@@ -102,10 +103,8 @@
     async function loadDemoData() {
         building = true;
         try {
-            const { loadDemo } = await import('#lib/demo/load.ts');
-            for (const module of DATA_MODULES) {
-                if (module.hasDemo) await loadDemo(module.id);
-            }
+            const { loadEveryDemo } = await import('#lib/demo/load.ts');
+            await loadEveryDemo();
         } finally {
             building = false;
         }

@@ -1,34 +1,19 @@
-// @vitest-environment node
-//
 // The positions guides' questions about recorded tracks — a watch's, Strava's,
 // Arc's — against the real DuckDB engine. The table keeps fixes, not
 // activities, so the outings are found again from the gaps between them.
-import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
-import {
-    headlessQuery,
-    openHeadlessDuckDB,
-    type HeadlessConnection,
-    type HeadlessDuckDB,
-} from '../db/headless.testutil';
-import { LOCATION_SEGMENTS_TABLE } from '../db';
+import { describe, it, expect, beforeAll } from 'vitest';
+import { useHeadlessEngine } from '../db/headless.testutil';
+import { LOCATION_SEGMENTS_TABLE, insertRows } from '../db';
 import type { LocationSegment } from '#lib/types/positions.ts';
 import {
     getOutings,
-    getSegmentsBySource,
     getTrackDayPoints,
     getTrackDays,
-    getTrackSpeeds,
     getTrackSummary,
 } from './positionsGuideQueries';
+import { getSpeedDistribution } from './positionsQueries';
 
-const runQuery = vi.hoisted(() => vi.fn());
-vi.mock('../db', async (importOriginal) => ({
-    ...(await importOriginal<typeof import('../db')>()),
-    query: runQuery,
-}));
-
-let db: HeadlessDuckDB;
-let conn: HeadlessConnection;
+useHeadlessEngine();
 
 /** One fix, lasting until the next: a kilometre in five minutes unless told otherwise. */
 function fix(
@@ -87,35 +72,7 @@ const SEGMENTS: LocationSegment[] = [
     fix('arc', '2024-03-01 10:05:00', 'walking', { speedKmh: 5, heartRate: null }),
 ];
 
-const literal = (value: unknown) =>
-    value === null || value === undefined
-        ? 'NULL'
-        : typeof value === 'string'
-          ? `'${value.replace(/'/g, "''")}'`
-          : typeof value === 'boolean'
-            ? String(value).toUpperCase()
-            : String(value);
-
-beforeAll(async () => {
-    ({ db, conn } = await openHeadlessDuckDB());
-    runQuery.mockImplementation(headlessQuery(conn));
-
-    conn.query(`CREATE TABLE location_segments (${LOCATION_SEGMENTS_TABLE.schema})`);
-    const rows = SEGMENTS.map(
-        (segment) => LOCATION_SEGMENTS_TABLE.toRecord(segment) as Record<string, unknown>
-    );
-    const columns = Object.keys(rows[0]);
-    conn.query(
-        `INSERT INTO location_segments (${columns.join(', ')}) VALUES ${rows
-            .map((row) => `(${columns.map((column) => literal(row[column])).join(', ')})`)
-            .join(', ')}`
-    );
-});
-
-afterAll(() => {
-    conn?.close();
-    db?.terminate?.();
-});
+beforeAll(() => insertRows(LOCATION_SEGMENTS_TABLE, SEGMENTS));
 
 describe('getTrackSummary', () => {
     it('adds up one source’s fixes, and finds its outings again', async () => {
@@ -174,30 +131,20 @@ describe('getTrackDayPoints', () => {
     });
 });
 
-describe('getTrackDays and getTrackSpeeds', () => {
+describe('getTrackDays and getSpeedDistribution', () => {
     it('adds up the kilometres of each day', async () => {
         expect(await getTrackDays('garmin')).toEqual([
-            { date: '2024-03-01', km: 5, points: 5 },
-            { date: '2024-03-02', km: 1, points: 1 },
+            { date: '2024-03-01', value: 5 },
+            { date: '2024-03-02', value: 1 },
         ]);
     });
 
     it('bins one source’s fixes by speed', async () => {
-        const speeds = await getTrackSpeeds('garmin');
+        const speeds = await getSpeedDistribution(undefined, 'garmin');
         expect(speeds?.totalLegs).toBe(6);
         expect(speeds?.bins[12]).toBe(3);
         expect(speeds?.bins[25]).toBe(2);
         expect(speeds?.medianKmh).toBe(12);
-    });
-});
-
-describe('getSegmentsBySource', () => {
-    it('counts the rows of each source', async () => {
-        const counts = await getSegmentsBySource();
-        expect(counts.sort((a, b) => a.source.localeCompare(b.source))).toEqual([
-            { source: 'arc', rows: 3 },
-            { source: 'garmin', rows: 6 },
-        ]);
     });
 });
 
@@ -212,7 +159,7 @@ describe('a window', () => {
             lastDate: '2024-03-01',
         });
         expect((await getOutings('garmin', range)).map((outing) => outing.km)).toEqual([3, 2]);
-        const whole = (await getTrackSpeeds('garmin'))!.totalLegs;
-        expect((await getTrackSpeeds('garmin', range))!.totalLegs).toBeLessThan(whole);
+        const whole = (await getSpeedDistribution(undefined, 'garmin'))!.totalLegs;
+        expect((await getSpeedDistribution(range, 'garmin'))!.totalLegs).toBeLessThan(whole);
     });
 });

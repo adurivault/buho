@@ -1,6 +1,7 @@
+import { localDate, localTimestamp, pad } from '#lib/utils/dates.ts';
 import type { RawTimelineEntry } from '#lib/data/sources/googleTimeline/types.ts';
 import { buildAgenda, instant, meters, type Agenda, type LatLon, type Mode } from './agenda';
-import { localDate, type LifeOptions } from './life';
+import type { LifeOptions } from './life';
 import { Random } from './random';
 
 /**
@@ -44,15 +45,12 @@ const SAMPLE_SECONDS: Record<Exclude<Mode, 'metro'>, number> = {
     plane: 240,
 };
 
-const pad = (n: number) => String(n).padStart(2, '0');
-
 /** "2024-03-01T08:30:00.000+01:00", as the phone writes it. */
 function iso(date: Date): string {
     const offset = -date.getTimezoneOffset();
     const sign = offset < 0 ? '-' : '+';
     const abs = Math.abs(offset);
-    const time = `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
-    return `${localDate(date)}T${time}.000${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`;
+    return `${localTimestamp(date).replace(' ', 'T')}.000${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`;
 }
 
 const geo = ([lat, lon]: LatLon) => `geo:${lat.toFixed(6)},${lon.toFixed(6)}`;

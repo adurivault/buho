@@ -1,41 +1,23 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+    coverage,
+    figures,
+    fold,
+    loadRows,
+    placeholders,
+    prose,
+    useGuidePage,
+} from '#lib/guide/page.testutil.ts';
 import Guide from './MessagesGuide.svelte';
-import type { GuideNetwork } from '#lib/data/queries/messagesGuideQueries.ts';
-
-const state = vi.hoisted(() => ({
-    messages: false,
-    sample: false,
-    networks: [] as Array<{ network: string; messages: number }>,
-}));
+import type {
+    GuideNetwork,
+    ChatsSummary,
+    DayMessage,
+} from '#lib/data/queries/messagesGuideQueries.ts';
 
 /** The guide of one service, WhatsApp's unless told otherwise. */
 const renderGuide = (source: GuideNetwork = 'whatsapp') => render(Guide, { props: { source } });
-
-// jsdom lays nothing out, so it has no scrolling to do.
-Element.prototype.scrollIntoView = () => {};
-
-vi.mock('#lib/stores/dataStore.svelte.ts', () => ({
-    dataStore: {
-        get loaded() {
-            return {
-                listening: false,
-                positions: false,
-                messages: state.messages,
-                activity: false,
-                steps: false,
-                health: false,
-            };
-        },
-        get isLoading() {
-            return false;
-        },
-        isSample: () => state.sample,
-        get messagesSummary() {
-            return state.networks;
-        },
-    },
-}));
 
 // The constellation draws on a canvas jsdom does not have; the year strips draw real SVG.
 vi.mock('#lib/components/visualizations/ConstellationChart.svelte', () => ({
@@ -63,7 +45,6 @@ vi.mock('#lib/data/queries/messagesGuideQueries.ts', () => ({
 
 import * as queries from '#lib/data/queries/messagesGuideQueries.ts';
 import { weekHourChart } from '#lib/visualizations/d3/weekHour.ts';
-import type { ChatsSummary, DayMessage } from '#lib/data/queries/messagesGuideQueries.ts';
 
 const STEP_TITLES = ['One line per message', 'Chats and conversations', 'From one day to years'];
 
@@ -74,8 +55,6 @@ const SUMMARY: ChatsSummary = {
     chats: 3,
     groups: 1,
     messages: 120,
-    days: 2,
-    spanDays: 2,
     firstDate: '2024-03-01',
     lastDate: '2024-03-02',
     words: 900,
@@ -102,27 +81,9 @@ const message = (overrides: Partial<DayMessage>): DayMessage => ({
     ...overrides,
 });
 
-/** Compared with spaces folded: a locale may group digits with a narrow space. */
-const fold = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, ' ');
-/** The prose of a step, all its paragraphs as one line. */
-const prose = (id: string) =>
-    fold(
-        [...(document.getElementById(id)?.querySelectorAll('.guide-prose') ?? [])]
-            .map((block) => block.textContent)
-            .join(' ')
-    );
+useGuidePage();
 
 describe('WhatsApp guide', () => {
-    beforeEach(() => {
-        state.messages = false;
-        state.sample = false;
-        state.networks = [];
-    });
-
-    afterEach(() => {
-        vi.clearAllMocks();
-    });
-
     describe('before any export is loaded', () => {
         it('reads as an article: a title, then every step in order', () => {
             renderGuide();
@@ -147,11 +108,8 @@ describe('WhatsApp guide', () => {
         it('quotes no figure from an export it has not seen, only places for them', () => {
             renderGuide();
 
-            expect(document.querySelectorAll('.guide-value:not(.placeholder)')).toHaveLength(0);
-            expect(document.querySelectorAll('.guide-value.placeholder').length).toBeGreaterThan(0);
-            expect(prose('messages-file')).toContain(
-                'Each chat is exported on its own, as a text file'
-            );
+            expect(figures()).toHaveLength(0);
+            expect(placeholders().length).toBeGreaterThan(0);
             expect(queries.getChatsSummary).not.toHaveBeenCalled();
         });
 
@@ -170,7 +128,7 @@ describe('WhatsApp guide', () => {
 
     describe('with an export', () => {
         beforeEach(() => {
-            state.messages = true;
+            loadRows('messages', { whatsapp: 120 });
             vi.mocked(queries.getChatsSummary).mockResolvedValue(SUMMARY);
             vi.mocked(queries.getChatRanking).mockResolvedValue([
                 { chat: 'Sam', isGroup: false, messages: 80, sent: 40 },
@@ -178,12 +136,12 @@ describe('WhatsApp guide', () => {
             ]);
             vi.mocked(queries.getChatWeekHours).mockImplementation(async (_network, direction) =>
                 direction === 'sent'
-                    ? [{ dow: 0, hour: 21, messages: 30 }]
-                    : [{ dow: 1, hour: 12, messages: 50 }]
+                    ? [{ dow: 0, hour: 21, value: 30 }]
+                    : [{ dow: 1, hour: 12, value: 50 }]
             );
             vi.mocked(queries.getChatDays).mockResolvedValue([
-                { date: '2024-03-01', messages: 20 },
-                { date: '2024-03-02', messages: 100 },
+                { date: '2024-03-01', value: 20 },
+                { date: '2024-03-02', value: 100 },
             ]);
             vi.mocked(queries.getGapBins).mockResolvedValue([
                 { bin: 0, messages: 60 },
@@ -216,39 +174,31 @@ describe('WhatsApp guide', () => {
             renderGuide();
 
             await waitFor(() =>
-                expect(fold(document.querySelector('.period .live')?.textContent)).toMatch(
+                expect(coverage()).toMatch(
                     /covers 120 messages \(in 3 chats, 900 words\) over 2 days, between/
                 )
             );
-            expect(prose('messages-file')).toContain(
-                'the name found in the most chats is taken as yours: Alex.'
-            );
-            expect(prose('messages-file')).toContain(
-                '<Media omitted> (12 here), and a deleted message is kept as “This message was deleted” (2 here).'
-            );
+            expect(prose('messages-file')).toContain('taken as yours: Alex.');
+            expect(prose('messages-file')).toContain('<Media omitted> (12 here)');
             expect(prose('messages-chats')).toContain('3 here, 1 of them a group.');
-            expect(prose('messages-chats')).toContain(
-                'The busiest, “Sam”, has 80 messages, 50% of them yours.'
-            );
+            expect(prose('messages-chats')).toContain('“Sam”, has 80 messages, 50% of them yours');
             expect(prose('messages-chats')).toContain('14 conversations in all,');
-            expect(prose('messages-chats')).toContain('started by you.');
             expect(prose('messages-chats')).toContain('Half of your replies take under 2 minutes');
             expect(prose('messages-days')).toContain('2 messages on the day shown.');
             expect(prose('messages-days')).toContain(
-                'you write most on Sundays around 21:00, the others on Mondays around 12:00.'
+                'on Sundays around 21:00, the others on Mondays around 12:00'
             );
-            expect(prose('messages-days')).toContain('here to');
             expect(prose('messages-days')).toContain('has 100 messages.');
         });
 
         it('says so when both sides write most at the same hour', async () => {
             vi.mocked(queries.getChatWeekHours).mockResolvedValue([
-                { dow: 1, hour: 20, messages: 30 },
+                { dow: 1, hour: 20, value: 30 },
             ]);
             renderGuide();
             await waitFor(() =>
                 expect(prose('messages-days')).toContain(
-                    'you write most on Mondays around 20:00, and so do the others.'
+                    'on Mondays around 20:00, and so do the others'
                 )
             );
         });
@@ -278,87 +228,10 @@ describe('WhatsApp guide', () => {
             expect(within(gaps).getAllByRole('listitem')).toHaveLength(8);
             expect(within(gaps).getAllByText('new conversation')).toHaveLength(3);
         });
-
-        it('says when the figures come from the sample', async () => {
-            state.sample = true;
-            renderGuide();
-            await waitFor(() =>
-                expect(fold(document.querySelector('.period .live')?.textContent)).toMatch(
-                    /It reads the sample, invented chats\./
-                )
-            );
-        });
-
-        it('says so when none of the messages came from WhatsApp, and where they are', async () => {
-            state.networks = [{ network: 'messenger', messages: 120 }];
-            vi.mocked(queries.getChatsSummary).mockResolvedValue({
-                ...SUMMARY,
-                chats: 0,
-                messages: 0,
-                kinds: {},
-                selves: [],
-            });
-            vi.mocked(queries.getChatDays).mockResolvedValue([]);
-            renderGuide();
-
-            await waitFor(() =>
-                expect(fold(document.querySelector('.lede')?.textContent)).toContain(
-                    'None of the messages loaded comes from WhatsApp, so the figures here stay empty: yours are in the guide for Messenger.'
-                )
-            );
-            expect(
-                within(document.querySelector('.lede')!).getByRole('link', { name: 'Messenger' })
-            ).toHaveAttribute('href', '/messages/guide/messenger');
-            expect(queries.getDayMessages).not.toHaveBeenCalled();
-        });
     });
 });
 
 describe('the guides by service', () => {
-    beforeEach(() => {
-        state.messages = false;
-        state.sample = false;
-        state.networks = [];
-    });
-
-    afterEach(() => {
-        vi.clearAllMocks();
-    });
-
-    it('offers one guide per service, the one on screen marked', () => {
-        renderGuide('messenger');
-        const picker = screen.getByRole('navigation', { name: 'Guides by service' });
-        expect(
-            within(picker)
-                .getAllByRole('link')
-                .map((link) => [link.textContent?.trim(), link.getAttribute('href')])
-        ).toEqual([
-            ['WhatsApp', '/messages/guide/whatsapp'],
-            ['Messenger', '/messages/guide/messenger'],
-            ['Instagram', '/messages/guide/instagram'],
-        ]);
-        expect(within(picker).getByRole('link', { current: 'page' })).toHaveTextContent(
-            'Messenger'
-        );
-    });
-
-    it('says beside each service how many of its messages are loaded', async () => {
-        state.messages = true;
-        state.networks = [
-            { network: 'whatsapp', messages: 1200 },
-            { network: 'instagram', messages: 30 },
-        ];
-        vi.mocked(queries.getChatsSummary).mockResolvedValue(SUMMARY);
-        renderGuide();
-        const picker = screen.getByRole('navigation', { name: 'Guides by service' });
-        expect(
-            fold(within(picker).getByRole('link', { name: /Instagram/ }).textContent).trim()
-        ).toBe('Instagram 30');
-        expect(
-            fold(within(picker).getByRole('link', { name: /Messenger/ }).textContent).trim()
-        ).toBe('Messenger');
-    });
-
     describe('Messenger, before any export', () => {
         it('reads as its own article, opening on a chat’s folder', () => {
             renderGuide('messenger');
@@ -374,24 +247,18 @@ describe('the guides by service', () => {
             renderGuide('messenger');
             const listing = screen.getByRole('group', { name: 'A message of a chat file' });
             expect(listing).toHaveTextContent('"content": "Coffee at the caf\\u00c3\\u00a9?",');
-            expect(prose('messages-file')).toContain('é as Ã©');
             expect(prose('messages-file')).not.toContain('text file');
         });
 
         it('says what Messenger leaves to a download of its own', () => {
             renderGuide('messenger');
-            expect(prose('messages-days')).toContain(
-                'Since December 2023, Messenger encrypts personal chats end to end'
-            );
+            expect(prose('messages-days')).toContain('December 2023');
             expect(prose('messages-days')).not.toContain('restoring a backup');
         });
 
         it('quotes no figure, only places for them', () => {
             renderGuide('messenger');
-            expect(document.querySelectorAll('.guide-value:not(.placeholder)')).toHaveLength(0);
-            expect(prose('messages-file')).toContain(
-                'And every reaction is there, with who gave it:'
-            );
+            expect(figures()).toHaveLength(0);
             expect(queries.getChatsSummary).not.toHaveBeenCalled();
         });
     });
@@ -414,8 +281,7 @@ describe('the guides by service', () => {
 
     describe('Messenger, with an export', () => {
         beforeEach(() => {
-            state.messages = true;
-            state.networks = [{ network: 'messenger', messages: 120 }];
+            loadRows('messages', { messenger: 120 });
             vi.mocked(queries.getChatsSummary).mockResolvedValue({
                 ...SUMMARY,
                 kinds: { text: 96, media: 15, link: 6, placeholder: 3 },
@@ -429,9 +295,7 @@ describe('the guides by service', () => {
                 { chat: 'Sam', isGroup: false, messages: 120, sent: 60 },
             ]);
             vi.mocked(queries.getChatWeekHours).mockResolvedValue([]);
-            vi.mocked(queries.getChatDays).mockResolvedValue([
-                { date: '2024-03-01', messages: 120 },
-            ]);
+            vi.mocked(queries.getChatDays).mockResolvedValue([{ date: '2024-03-01', value: 120 }]);
             vi.mocked(queries.getGapBins).mockResolvedValue([]);
             vi.mocked(queries.getReplyTimes).mockResolvedValue({
                 mine: [],

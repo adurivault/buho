@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import * as d3 from 'd3';
-import type { ConnectablePoint } from '#lib/data/queries/behaviorQueries.ts';
 import {
     barPop,
     buildQuadtree,
@@ -16,29 +15,25 @@ import {
     timeAxisTicks,
     type BarWeighting,
     type ScaledPoint,
+    type TimePoint,
 } from './constellation';
 
 const DAY = 86_400_000;
 const at = (y: number, m: number, d: number) => new Date(y, m, d).getTime();
 
-const point = (x: number, y: number, matched = true, kind = 'a'): ConnectablePoint =>
-    ({ x, y, matched, metadata: {}, kind }) as unknown as ConnectablePoint;
+const point = (x: number, y: number, matched = true, kind = 'a'): TimePoint =>
+    ({ x, y, matched, at: '', kind }) as unknown as TimePoint;
 
 const COUNT: BarWeighting = { weight: () => 1, segments: null };
 
 describe('resolveTimeDomain', () => {
-    it('keeps a usable requested domain', () => {
-        expect(resolveTimeDomain([1, 2], [])).toEqual([1, 2]);
-    });
-
-    it('falls back to the extent of the points', () => {
-        expect(resolveTimeDomain(null, [point(5, 0), point(2, 0), point(9, 0)])).toEqual([2, 9]);
-        expect(resolveTimeDomain([3, 3], [point(5, 0), point(9, 0)])).toEqual([5, 9]);
+    it('spans the points', () => {
+        expect(resolveTimeDomain([point(5, 0), point(2, 0), point(9, 0)])).toEqual([2, 9]);
     });
 
     it('gives the last day when there is nothing to span', () => {
-        expect(resolveTimeDomain(null, [], 10 * DAY)).toEqual([9 * DAY, 10 * DAY]);
-        expect(resolveTimeDomain(null, [point(4, 0)], 10 * DAY)).toEqual([9 * DAY, 10 * DAY]);
+        expect(resolveTimeDomain([], 10 * DAY)).toEqual([9 * DAY, 10 * DAY]);
+        expect(resolveTimeDomain([point(4, 0)], 10 * DAY)).toEqual([9 * DAY, 10 * DAY]);
     });
 });
 

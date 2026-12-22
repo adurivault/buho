@@ -1,6 +1,5 @@
 <script lang="ts">
-    import { onMount } from 'svelte';
-    import type { Component } from 'svelte';
+    import { onMount, type Component } from 'svelte';
 
     let {
         component: SectionComponent,

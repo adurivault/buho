@@ -1,17 +1,9 @@
-// @vitest-environment node
-//
 // The photos guide's reads, against the real engine, over an invented library:
 // no real picture, place or person.
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PhotoFace, PhotoRow } from '#lib/types/photos.ts';
-import {
-    headlessQuery,
-    openHeadlessDuckDB,
-    type HeadlessConnection,
-    type HeadlessDuckDB,
-} from '../db/headless.testutil';
-import { PHOTO_FACES_TABLE, PHOTOS_TABLE } from '../db/photos';
-import { stageAndMerge } from '../db/staging';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { useHeadlessEngine } from '../db/headless.testutil';
+import { PHOTO_FACES_TABLE, PHOTOS_TABLE, dropTable, insertRows } from '../db';
+import { face, photo } from '../db/photos.testutil';
 import {
     getFaceCard,
     getFaceSummary,
@@ -27,84 +19,12 @@ import {
     getTopPhotoUuid,
 } from './photosGuideQueries';
 
-const runQuery = vi.hoisted(() => vi.fn());
-vi.mock('#lib/data/db/index.ts', async (importOriginal) => ({
-    ...(await importOriginal<typeof import('#lib/data/db/index.ts')>()),
-    query: runQuery,
-}));
-vi.mock('../db', async (importOriginal) => ({
-    ...(await importOriginal<typeof import('../db')>()),
-    query: runQuery,
-}));
-
-let db: HeadlessDuckDB;
-let conn: HeadlessConnection;
-
-beforeAll(async () => {
-    ({ db, conn } = await openHeadlessDuckDB());
-    runQuery.mockImplementation(headlessQuery(conn));
-});
-
-afterAll(() => {
-    conn?.close();
-    db?.terminate?.();
-});
-
-const sink = () => ({
-    query: (sql: string) => conn.query(sql),
-    registerFileText: (name: string, text: string) => db.registerFileText(name, text),
-});
-
-const store = (rows: PhotoRow[]) => stageAndMerge(sink(), PHOTOS_TABLE, rows);
-
-const storeFaces = (faces: PhotoFace[]) => {
-    conn.query(`CREATE TABLE IF NOT EXISTS photo_faces (${PHOTO_FACES_TABLE.schema})`);
-    return stageAndMerge(sink(), PHOTO_FACES_TABLE, faces);
-};
-
-function photo(uuid: string, timestamp: string, extra: Partial<PhotoRow> = {}): PhotoRow {
-    return {
-        source: 'apple-photos',
-        uuid,
-        timestamp,
-        date: timestamp.slice(0, 10),
-        utcOffsetMinutes: 60,
-        kind: 'photo',
-        subtype: null,
-        filename: `${uuid}.HEIC`,
-        width: 4032,
-        height: 3024,
-        lat: null,
-        lon: null,
-        favorite: false,
-        selfie: false,
-        portrait: false,
-        burst: false,
-        burstFrames: null,
-        orientation: 1,
-        edited: false,
-        durationSeconds: null,
-        cameraMake: null,
-        cameraModel: null,
-        lens: null,
-        importedByApp: null,
-        importedByName: null,
-        importedBy: null,
-        views: null,
-        plays: null,
-        shares: null,
-        faces: 0,
-        people: [],
-        scores: {},
-        ...extra,
-    };
-}
+useHeadlessEngine();
 
 beforeEach(async () => {
-    conn.query('DROP TABLE IF EXISTS photos');
-    conn.query(`CREATE TABLE photos (${PHOTOS_TABLE.schema})`);
-    conn.query('DROP TABLE IF EXISTS photo_faces');
-    await store([
+    await dropTable('photos');
+    await dropTable('photo_faces');
+    await insertRows(PHOTOS_TABLE, [
         photo('A', '2024-01-05 08:15:30', {
             views: 12,
             shares: 2,
@@ -126,25 +46,6 @@ beforeEach(async () => {
             scores: { overall: 0.5, pleasant_composition: 0.1 },
         }),
     ]);
-});
-
-const face = (uuid: string, asset: string, extra: Partial<PhotoFace> = {}): PhotoFace => ({
-    source: 'apple-photos',
-    uuid,
-    asset,
-    personKey: null,
-    person: null,
-    keyFace: false,
-    centerX: 0.5,
-    centerY: 0.5,
-    size: 0.1,
-    roll: null,
-    yaw: null,
-    quality: null,
-    blur: null,
-    print: null,
-    attributes: {},
-    ...extra,
 });
 
 describe('the library as a whole', () => {
@@ -205,7 +106,7 @@ describe('faces', () => {
 
     describe('with faces', () => {
         beforeEach(async () => {
-            await storeFaces([
+            await insertRows(PHOTO_FACES_TABLE, [
                 // One person, three faces, guessed two ages and one gender.
                 face('F1', 'A', {
                     personKey: 'P1',
@@ -311,9 +212,9 @@ describe('a window', () => {
 
     it('counts the pictures of every day', async () => {
         expect(await getPhotoDays()).toEqual([
-            { date: '2024-01-05', pictures: 3 },
-            { date: '2024-03-02', pictures: 1 },
-            { date: '2025-06-01', pictures: 1 },
+            { date: '2024-01-05', value: 3 },
+            { date: '2024-03-02', value: 1 },
+            { date: '2025-06-01', value: 1 },
         ]);
     });
 
@@ -337,7 +238,7 @@ describe('a window', () => {
     });
 
     it('finds the faces by the date of their picture', async () => {
-        await storeFaces([
+        await insertRows(PHOTO_FACES_TABLE, [
             face('F1', 'A', { personKey: 'P1', keyFace: true, attributes: { age: 5 } }),
             face('F2', 'A', { personKey: 'P1', attributes: { age: 4 } }),
             face('F3', 'D', { personKey: 'P2', attributes: { age: 3 } }),

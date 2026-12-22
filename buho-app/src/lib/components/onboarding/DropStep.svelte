@@ -32,10 +32,9 @@
 <div class="wrap">
     <DropZone surface="onboarding" {expected} />
 
-    <!-- Steps one and two are done on the phone, because that is where a
-         WhatsApp export is made — and so is this one, now that the buttons
-         above survive a narrow screen. What wants a wider one is the reading,
-         not the import, and that is a recommendation rather than a wall. -->
+    <!-- Steps one and two are done on the phone, where a WhatsApp export is made, and so is this one.
+         What wants a wider screen is the reading, not the import, and that is a recommendation rather
+         than a wall. -->
     <p class="handoff">
         This works on a phone. The file is right there, and Buho reads it here. The charts are drawn
         for a wider screen, though: opening this page on a computer is what gets you the full

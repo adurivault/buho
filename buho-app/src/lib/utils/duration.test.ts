@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatDuration, formatDurationLong } from './duration';
+import { formatDelay, formatDuration, formatDurationLong, formatHoursMinutes } from './duration';
 
 describe('formatDuration', () => {
     it('keeps short durations in minutes', () => {
@@ -64,5 +64,21 @@ describe('formatDurationLong', () => {
     it('handles invalid input', () => {
         expect(formatDurationLong(Number.NaN)).toBe('—');
         expect(formatDurationLong(Number.POSITIVE_INFINITY)).toBe('—');
+    });
+});
+
+describe('durations given in seconds', () => {
+    it('read an outing in hours and minutes', () => {
+        expect(formatHoursMinutes(42 * 60)).toBe('42 min');
+        expect(formatHoursMinutes(3_900)).toBe('1 h 05');
+    });
+
+    it('read a delay from the second to the day', () => {
+        expect(formatDelay(30)).toBe('30 s');
+        expect(formatDelay(120)).toBe('2 min');
+        expect(formatDelay(3600)).toBe('1 h');
+        expect(formatDelay(4500)).toBe('1 h 15');
+        expect(formatDelay(7_190)).toBe('2 h');
+        expect(formatDelay(2 * 86400)).toBe('2.0 d');
     });
 });

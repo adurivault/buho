@@ -3,43 +3,36 @@
     import type { DimensionSlice } from '#lib/explorer/crossfilter.ts';
     import { stickyColor } from '#lib/utils/dimensionColors.ts';
     import { trackControl } from '#lib/analytics.ts';
+    import { placeTooltip } from '#lib/visualizations/tooltip.ts';
 
     interface Props {
         title: string;
-        /** Dimension key (used for sticky coloring), e.g. "ip_addr". */
+        /** Its filter key, which gives each value its colour. */
         filterKey: string;
         slices: DimensionSlice[];
-        size?: number;
-        /** Value formatting for display (tooltip), e.g. day of week. */
+        size: number;
+        /** How a value reads, where the stored one isn't presentable. */
         format?: (value: string) => string;
-        /** Magnitude that drives a slice's angle (default: its minutes). */
-        sliceValue?: (slice: DimensionSlice) => number;
-        /** Tooltip formatting for the magnitude (default: "N min"). */
-        formatValue?: (value: number) => string;
+        formatValue: (amount: number) => string;
         /** Currently selected value (null = none). */
-        selectedValue?: string | null;
-        /** Select/deselect a slice (null = deselect). */
-        onSelect?: (value: string | null) => void;
-        /** Shows the "color by" toggle (colors the constellation by this dimension). */
-        colorByEnabled?: boolean;
-        /** Is this dimension the active color source? */
-        colorByActive?: boolean;
-        /** Toggles the color source. */
-        onToggleColorBy?: () => void;
+        selectedValue: string | null;
+        /** Select a value, or drop the selection with null. */
+        onSelect: (value: string | null) => void;
+        /** Whether the constellation is painted by this dimension. */
+        colorByActive: boolean;
+        onToggleColorBy: () => void;
     }
 
     let {
         title,
         filterKey,
         slices,
-        size = 132,
-        format = (v: string) => v,
-        sliceValue = (s: DimensionSlice) => s.minutes,
-        formatValue = (m: number) => `${Math.round(m).toLocaleString()} min`,
-        selectedValue = null,
+        size,
+        format = (value) => value,
+        formatValue,
+        selectedValue,
         onSelect,
-        colorByEnabled = false,
-        colorByActive = false,
+        colorByActive,
         onToggleColorBy,
     }: Props = $props();
 
@@ -49,17 +42,11 @@
 
     function toggle(value: string) {
         if (value === 'Other') return; // not filterable
-        onSelect?.(selectedValue === value ? null : value);
+        onSelect(selectedValue === value ? null : value);
     }
 
     function positionTooltip(event: PointerEvent) {
-        if (!hostEl) return;
-        const rect = hostEl.getBoundingClientRect();
-        let x = event.clientX - rect.left + 12;
-        let y = event.clientY - rect.top + 12;
-        if (x + 200 > rect.width) x = event.clientX - rect.left - 200 - 12;
-        tooltip.x = Math.max(0, x);
-        tooltip.y = Math.max(0, y);
+        Object.assign(tooltip, placeTooltip(event, hostEl));
     }
 
     function render() {
@@ -76,7 +63,7 @@
         const pie = d3
             .pie<DimensionSlice>()
             .sort(null)
-            .value((d) => sliceValue(d));
+            .value((d) => d.amount);
         const arc = d3
             .arc<d3.PieArcDatum<DimensionSlice>>()
             .innerRadius(radius * 0.55)
@@ -98,7 +85,7 @@
             .on('click', (_event, d) => toggle(d.data.value))
             .on('pointerenter', (event, d) => {
                 tooltip.label = format(d.data.value);
-                tooltip.value = formatValue(sliceValue(d.data));
+                tooltip.value = formatValue(d.data.amount);
                 tooltip.visible = true;
                 positionTooltip(event as PointerEvent);
             })
@@ -110,35 +97,28 @@
         const _slices = slices;
         const _selected = selectedValue;
         const _size = size;
-        const _sliceValue = sliceValue;
         render();
     });
 </script>
 
 <div class="pie" bind:this={hostEl}>
     <svg bind:this={svgEl}></svg>
-    {#if colorByEnabled}
-        <button
-            class="pie-label pie-label-btn"
-            class:active={colorByActive}
-            type="button"
-            role="radio"
-            aria-checked={colorByActive}
-            aria-label="Color the constellation by {title}"
-            title="Color the constellation by this dimension"
-            onclick={() => {
-                trackControl('dimension-pie', 'color-by', filterKey);
-                onToggleColorBy?.();
-            }}
-        >
-            <span class="color-by-btn"></span>
-            <span class="pie-title">{title}</span>
-        </button>
-    {:else}
-        <div class="pie-label">
-            <span class="pie-title">{title}</span>
-        </div>
-    {/if}
+    <button
+        class="pie-label"
+        class:active={colorByActive}
+        type="button"
+        role="radio"
+        aria-checked={colorByActive}
+        aria-label="Color the constellation by {title}"
+        title="Color the constellation by this dimension"
+        onclick={() => {
+            trackControl('dimension-pie', 'color-by', filterKey);
+            onToggleColorBy();
+        }}
+    >
+        <span class="color-by-btn"></span>
+        <span class="pie-title">{title}</span>
+    </button>
     {#if tooltip.visible}
         <div class="chart-tooltip" style={`left:${tooltip.x}px; top:${tooltip.y}px;`}>
             <strong>{tooltip.label}</strong>
@@ -168,9 +148,6 @@
         display: flex;
         align-items: center;
         gap: 0.4rem;
-    }
-
-    .pie-label-btn {
         border: none;
         background: transparent;
         padding: 0;
@@ -179,12 +156,12 @@
         cursor: pointer;
     }
 
-    .pie-label-btn .pie-title {
+    .pie-label .pie-title {
         transition: color 0.16s ease;
     }
 
-    .pie-label-btn:hover .pie-title,
-    .pie-label-btn.active .pie-title {
+    .pie-label:hover .pie-title,
+    .pie-label.active .pie-title {
         color: var(--module-accent);
     }
 
@@ -216,19 +193,19 @@
             transform 0.16s ease;
     }
 
-    .pie-label-btn:hover .color-by-btn {
+    .pie-label:hover .color-by-btn {
         border-color: var(--module-accent);
     }
 
-    .pie-label-btn:hover .color-by-btn::after {
+    .pie-label:hover .color-by-btn::after {
         background: color-mix(in srgb, var(--module-accent) 70%, transparent);
     }
 
-    .pie-label-btn.active .color-by-btn {
+    .pie-label.active .color-by-btn {
         border-color: var(--module-accent);
     }
 
-    .pie-label-btn.active .color-by-btn::after {
+    .pie-label.active .color-by-btn::after {
         background: var(--module-accent);
         transform: scale(1.05);
     }

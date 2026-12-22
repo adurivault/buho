@@ -58,7 +58,7 @@
     }
 
     /* The rail leaves the flex row and becomes a fixed bottom bar at this width
-	   (see AppSidebar), so it no longer takes space of its own: the scroller has
+	   (see AppSidebar), so it takes no space of its own: the scroller has
 	   to reserve it, or the last 56px of every page sit underneath it. */
     @media (max-width: 767px) {
         .main-content {

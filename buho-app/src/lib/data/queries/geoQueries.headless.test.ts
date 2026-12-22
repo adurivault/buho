@@ -1,15 +1,10 @@
-// @vitest-environment node
-//
 // Headless test of the zone ROLLUP SQL. DuckDB-WASM's worker bundle can't run in
 // JSDOM, but `duckdb-node-blocking` runs the same wasm core synchronously in Node,
 // so the exact SQL from geoQueries.ts is exercised against the real engine — the
 // only way to prove that ROLLUP + GROUPING() + COUNT(DISTINCT) behave as assumed.
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import {
-    openHeadlessDuckDB,
-    type HeadlessConnection,
-    type HeadlessDuckDB,
-} from '../db/headless.testutil';
+import { describe, it, expect, beforeAll } from 'vitest';
+import { useHeadlessEngine } from '../db/headless.testutil';
+import { query } from '../db';
 import { ZONE_ROLLUP_SQL } from './geoQueries';
 import {
     buildZoneRollup,
@@ -20,33 +15,27 @@ import {
     type ZoneRollupRow,
 } from '#lib/visualizations/zoneChoropleth.ts';
 
-let db: HeadlessDuckDB;
-let conn: HeadlessConnection;
+useHeadlessEngine();
 let rows: ZoneRollupRow[];
 
-/** Mirrors db/client.ts's camelCase mapping of result columns. */
-const camel = (s: string) => s.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
-
 beforeAll(async () => {
-    ({ db, conn } = await openHeadlessDuckDB());
-
     // The rollup excludes seas by name against the ocean layer of geo_zones, which
     // loadGeoAssets always populates before this query can run.
-    conn.query(`CREATE TABLE geo_zones (level VARCHAR, country VARCHAR)`);
-    conn.query(`INSERT INTO geo_zones VALUES
+    await query(`CREATE TABLE geo_zones (level VARCHAR, country VARCHAR)`);
+    await query(`INSERT INTO geo_zones VALUES
         ('ocean', 'North Atlantic Ocean'), ('ocean', 'Arctic Ocean'),
         ('region', 'France')`);
 
     // `positions`, not the physical table: the rollup reads what the provider
     // precedence already resolved (see POSITIONS_VIEW).
-    conn.query(`CREATE TABLE positions (
+    await query(`CREATE TABLE positions (
         duration_seconds DOUBLE, distance_meters DOUBLE, country VARCHAR,
         region VARCHAR, department VARCHAR, arrondissement VARCHAR)`);
 
     // Two French arrondissements under one department, a French department with no
     // arrondissement, a non-FR region with no department, a sea, an unattributed
     // row, an unparented territory (Gibraltar), and a country repeating its region.
-    conn.query(`INSERT INTO positions VALUES
+    await query(`INSERT INTO positions VALUES
         (3600, 1000, 'France', 'Île-de-France', 'Paris', 'Paris 4e'),
         (1800, 500, 'France', 'Île-de-France', 'Paris', 'Paris 5e'),
         (7200, 2000, 'France', 'Île-de-France', 'Paris', 'Paris 4e'),
@@ -57,20 +46,7 @@ beforeAll(async () => {
         (3600, 300, NULL, 'Gibraltar', NULL, NULL),
         (1800, 200, 'Singapore', 'Singapore', NULL, NULL)`);
 
-    rows = conn
-        .query(ZONE_ROLLUP_SQL)
-        .toArray()
-        .map((r) => {
-            const o = r.toJSON();
-            return Object.fromEntries(
-                Object.entries(o).map(([k, v]) => [camel(k), typeof v === 'bigint' ? Number(v) : v])
-            );
-        }) as unknown as ZoneRollupRow[];
-});
-
-afterAll(() => {
-    conn?.close();
-    db?.terminate?.();
+    rows = await query<ZoneRollupRow>(ZONE_ROLLUP_SQL);
 });
 
 const at = (mask: number, p: Partial<Record<string, string | null>>) =>
@@ -84,17 +60,6 @@ const at = (mask: number, p: Partial<Record<string, string | null>>) =>
     );
 
 describe('ZONE_ROLLUP_SQL', () => {
-    it('returns numbers, not BigInt, for the CAST aggregates', () => {
-        // db/client.ts does no BigInt coercion, so the CASTs in the SQL are what make the
-        // rows usable; a regression here would surface as 0s in the UI.
-        for (const r of rows) {
-            expect(typeof r.depthMask).toBe('number');
-            expect(typeof r.hours).toBe('number');
-            expect(typeof r.km).toBe('number');
-            expect(typeof r.points).toBe('number');
-        }
-    });
-
     it('emits one row per depth via the GROUPING bitmask', () => {
         expect(at(MASK_FOR_DEPTH[1], { country: 'France' })).toBeDefined();
         expect(at(MASK_FOR_DEPTH[2], { country: 'France', region: 'Île-de-France' })).toBeDefined();

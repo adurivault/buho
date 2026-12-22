@@ -190,7 +190,7 @@ describe('googleActivityParser', () => {
     });
 
     it('reads several service files into one flat list', async () => {
-        const rows = await googleActivityParser.parse(
+        const { activity: rows = [] } = await googleActivityParser.parse(
             [
                 entry('My Activity/YouTube/My Activity.json', file([YOUTUBE, SEARCH_AD])),
                 entry('My Activity/Maps/My Activity.json', file([MAPS_SEARCH])),
@@ -203,7 +203,7 @@ describe('googleActivityParser', () => {
     });
 
     it('skips a damaged service file instead of losing the export', async () => {
-        const rows = await googleActivityParser.parse(
+        const { activity: rows = [] } = await googleActivityParser.parse(
             [
                 entry('My Activity/Search/My Activity.json', '[{"header":"Search",'),
                 entry('My Activity/YouTube/My Activity.json', file([YOUTUBE])),

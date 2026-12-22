@@ -68,8 +68,8 @@ vi.mock('#lib/data/queries/calendarQueries.ts', () => ({
 }));
 
 function loadMusicAndMessages() {
-    dataStore.loadUserData('listening');
-    dataStore.loadUserData('messages');
+    dataStore.loaded.listening = true;
+    dataStore.loaded.messages = true;
 }
 
 describe('calendar page', () => {

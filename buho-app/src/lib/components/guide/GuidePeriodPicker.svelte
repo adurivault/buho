@@ -1,6 +1,6 @@
 <script lang="ts">
     import { tick, untrack, type Snippet } from 'svelte';
-    import type { DateRange } from '#lib/data/queries/common.ts';
+    import type { DateRange, DayAmount } from '#lib/data/queries/common.ts';
     import type { GuidePeriod } from '#lib/stores/guidePeriod.svelte.ts';
     import { trackControl } from '#lib/analytics.ts';
     import {
@@ -9,7 +9,6 @@
         periodBins,
         periodTicks,
         rangeToBins,
-        type DayAmount,
     } from '#lib/visualizations/guidePeriod.ts';
     import GuideValue from './GuideValue.svelte';
 

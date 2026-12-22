@@ -15,11 +15,8 @@ import {
     sampleHeads,
     type RelativeTrack,
 } from './relativeTraces';
-import {
-    ACTIVITY_OTHER,
-    type DayRaceSegmentRows,
-    type DayRecord,
-} from '#lib/data/queries/positionsQueries.ts';
+import { ACTIVITY_OTHER, type DayRaceSegmentRows } from '#lib/data/queries/positionsQueries.ts';
+import type { DayRow } from '#lib/data/geo/daysDataset.ts';
 
 const DAY = '2024-01-02';
 const ANCHOR = Date.UTC(2024, 0, 2, 4); // the 04:00 anchor of the logical day
@@ -37,7 +34,7 @@ interface Seg {
     lat: number;
     lon: number;
     stationary?: boolean;
-    garmin?: boolean;
+    watch?: boolean;
     activity?: number;
 }
 
@@ -49,13 +46,13 @@ function mkRows(segs: Seg[]): DayRaceSegmentRows {
         lat: segs.map((s) => s.lat),
         lon: segs.map((s) => s.lon),
         isStationary: segs.map((s) => (s.stationary ? 1 : 0)),
-        isGarmin: segs.map((s) => (s.garmin ? 1 : 0)),
-        isContinuous: segs.map((s) => (s.garmin ? 0 : 1)),
+        recorder: segs.map((s) => (s.watch ? 1 : 0)),
+        isContinuous: segs.map((s) => (s.watch ? 0 : 1)),
         activity: segs.map((s) => s.activity ?? ACTIVITY_OTHER),
     };
 }
 
-function mkDay(day: string, lat: number, lon: number, city = 'Paris'): DayRecord {
+function mkDay(day: string, lat: number, lon: number, city = 'Paris'): DayRow {
     return {
         day,
         startPlaceId: '',
@@ -153,8 +150,8 @@ describe('buildDayTraces', () => {
     it('leaves the watch’s rows to the other builder', () => {
         const ds = buildDayTraces(
             mkRows([
-                { tStart: 300, lat: HOME_LAT, lon: HOME_LON, garmin: true },
-                { tStart: 320, lat: HOME_LAT + 0.01, lon: HOME_LON, garmin: true },
+                { tStart: 300, lat: HOME_LAT, lon: HOME_LON, watch: true },
+                { tStart: 320, lat: HOME_LAT + 0.01, lon: HOME_LON, watch: true },
             ]),
             [paris]
         );
@@ -205,12 +202,12 @@ describe('buildActivityTraces', () => {
     it('cuts one trace per activity on the terminal fix', () => {
         const ds = buildActivityTraces(
             mkRows([
-                { tStart: 420, tEnd: 421, lat: HOME_LAT, lon: HOME_LON, garmin: true },
-                { tStart: 421, tEnd: 422, lat: HOME_LAT + 0.01, lon: HOME_LON, garmin: true },
+                { tStart: 420, tEnd: 421, lat: HOME_LAT, lon: HOME_LON, watch: true },
+                { tStart: 421, tEnd: 422, lat: HOME_LAT + 0.01, lon: HOME_LON, watch: true },
                 // end == start: the morning run is over.
-                { tStart: 422, lat: HOME_LAT + 0.02, lon: HOME_LON, garmin: true },
-                { tStart: 430, tEnd: 431, lat: HOME_LAT + 1, lon: HOME_LON, garmin: true },
-                { tStart: 431, lat: HOME_LAT + 1.01, lon: HOME_LON, garmin: true },
+                { tStart: 422, lat: HOME_LAT + 0.02, lon: HOME_LON, watch: true },
+                { tStart: 430, tEnd: 431, lat: HOME_LAT + 1, lon: HOME_LON, watch: true },
+                { tStart: 431, lat: HOME_LAT + 1.01, lon: HOME_LON, watch: true },
             ])
         );
 
@@ -220,10 +217,10 @@ describe('buildActivityTraces', () => {
     it('starts every activity at zero, at the centre', () => {
         const ds = buildActivityTraces(
             mkRows([
-                { tStart: 420, tEnd: 421, lat: HOME_LAT, lon: HOME_LON, garmin: true },
-                { tStart: 450, lat: HOME_LAT + 0.01, lon: HOME_LON, garmin: true },
-                { tStart: 1100, tEnd: 1101, lat: HOME_LAT + 1, lon: HOME_LON, garmin: true },
-                { tStart: 1120, lat: HOME_LAT + 1.01, lon: HOME_LON, garmin: true },
+                { tStart: 420, tEnd: 421, lat: HOME_LAT, lon: HOME_LON, watch: true },
+                { tStart: 450, lat: HOME_LAT + 0.01, lon: HOME_LON, watch: true },
+                { tStart: 1100, tEnd: 1101, lat: HOME_LAT + 1, lon: HOME_LON, watch: true },
+                { tStart: 1120, lat: HOME_LAT + 1.01, lon: HOME_LON, watch: true },
             ])
         );
 
@@ -242,11 +239,11 @@ describe('buildActivityTraces', () => {
     it('also breaks on a long silence, for exports without the marker', () => {
         const ds = buildActivityTraces(
             mkRows([
-                { tStart: 420, tEnd: 421, lat: HOME_LAT, lon: HOME_LON, garmin: true },
-                { tStart: 450, tEnd: 451, lat: HOME_LAT + 0.01, lon: HOME_LON, garmin: true },
+                { tStart: 420, tEnd: 421, lat: HOME_LAT, lon: HOME_LON, watch: true },
+                { tStart: 450, tEnd: 451, lat: HOME_LAT + 0.01, lon: HOME_LON, watch: true },
                 // 10 hours later, with no terminal marker in sight.
-                { tStart: 1050, tEnd: 1051, lat: HOME_LAT + 1, lon: HOME_LON, garmin: true },
-                { tStart: 1080, tEnd: 1081, lat: HOME_LAT + 1.01, lon: HOME_LON, garmin: true },
+                { tStart: 1050, tEnd: 1051, lat: HOME_LAT + 1, lon: HOME_LON, watch: true },
+                { tStart: 1080, tEnd: 1081, lat: HOME_LAT + 1.01, lon: HOME_LON, watch: true },
             ])
         );
 
@@ -270,8 +267,8 @@ describe('buildActivityTraces', () => {
      */
     it('puts a knee at the 98th percentile when the tail is long', () => {
         const short = Array.from({ length: 20 }, (_, i) => [
-            { tStart: i * 60, tEnd: i * 60 + 1, lat: HOME_LAT, lon: HOME_LON, garmin: true },
-            { tStart: i * 60 + 20, lat: HOME_LAT + 0.01, lon: HOME_LON, garmin: true },
+            { tStart: i * 60, tEnd: i * 60 + 1, lat: HOME_LAT, lon: HOME_LON, watch: true },
+            { tStart: i * 60 + 20, lat: HOME_LAT + 0.01, lon: HOME_LON, watch: true },
         ]).flat();
         // One eight-hour hike, sampled every half hour — a watch records far
         // more often than that, and anything sparser would read as it being off.
@@ -280,7 +277,7 @@ describe('buildActivityTraces', () => {
             tEnd: i === 16 ? undefined : 1301 + i * 30,
             lat: HOME_LAT + i * 0.01,
             lon: HOME_LON,
-            garmin: true,
+            watch: true,
         }));
         const ds = buildActivityTraces(mkRows([...short, ...hike]));
 
@@ -292,10 +289,10 @@ describe('buildActivityTraces', () => {
     it('runs one speed when nothing is unusually long', () => {
         const ds = buildActivityTraces(
             mkRows([
-                { tStart: 420, tEnd: 421, lat: HOME_LAT, lon: HOME_LON, garmin: true },
-                { tStart: 450, lat: HOME_LAT + 0.01, lon: HOME_LON, garmin: true },
-                { tStart: 1100, tEnd: 1101, lat: HOME_LAT + 1, lon: HOME_LON, garmin: true },
-                { tStart: 1128, lat: HOME_LAT + 1.01, lon: HOME_LON, garmin: true },
+                { tStart: 420, tEnd: 421, lat: HOME_LAT, lon: HOME_LON, watch: true },
+                { tStart: 450, lat: HOME_LAT + 0.01, lon: HOME_LON, watch: true },
+                { tStart: 1100, tEnd: 1101, lat: HOME_LAT + 1, lon: HOME_LON, watch: true },
+                { tStart: 1128, lat: HOME_LAT + 1.01, lon: HOME_LON, watch: true },
             ])
         );
 
@@ -312,7 +309,7 @@ describe('splitActivities', () => {
         tEnd: last ? undefined : t + 1,
         lat,
         lon: HOME_LON + (t - 600) * 0.0001,
-        garmin: true,
+        watch: true,
     });
 
     /**
@@ -704,7 +701,7 @@ describe('computeReach', () => {
 describe('which plots have anything to show', () => {
     it('tells the two kinds of row apart', () => {
         const phone = mkRows([{ tStart: 1, lat: HOME_LAT, lon: HOME_LON }]);
-        const watch = mkRows([{ tStart: 1, lat: HOME_LAT, lon: HOME_LON, garmin: true }]);
+        const watch = mkRows([{ tStart: 1, lat: HOME_LAT, lon: HOME_LON, watch: true }]);
 
         expect(hasContinuousRows(phone)).toBe(true);
         expect(hasEpisodicRows(phone)).toBe(false);

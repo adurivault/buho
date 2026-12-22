@@ -174,7 +174,7 @@ export interface ListeningSession {
  * How long the music may stop inside one sitting: long enough for a change of
  * album or a phone call, short enough that the commute and the evening stay two.
  */
-export const SESSION_GAP_MINUTES = 10;
+const SESSION_GAP_MINUTES = 10;
 
 /**
  * Group the day's plays into sittings.

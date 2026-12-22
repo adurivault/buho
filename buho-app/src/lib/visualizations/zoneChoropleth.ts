@@ -112,7 +112,7 @@ export function keyName(key: string): string {
 
 // --- Aggregates ------------------------------------------------------------
 
-/** The Explorer's measures, so both Google Maps views speak the same language. */
+/** The Explorer's measures, so both speak the same language. */
 export type ZoneMetric = 'hours' | 'km' | 'points';
 
 export const ZONE_METRICS: { key: ZoneMetric; label: string }[] = [
@@ -279,7 +279,7 @@ export const LAND_RGB: [number, number, number] = [255, 255, 255];
  * the tint against the white land instead of reading as a full category.
  */
 export const MIN_MIX = 0.16;
-export const MAX_MIX = 1;
+const MAX_MIX = 1;
 
 export interface ZoneColorScale {
     /** Domain, in metric units. */
@@ -375,7 +375,7 @@ export function pathOfFeature(f: ZoneFeature): ZonePath {
  * handed to an accessor indexes the *sub-layer's* data rather than ours — reading
  * the key off the feature keeps the lookup correct regardless of that split.
  */
-export const ZONE_KEYS_PROP = 'zoneKeys';
+const ZONE_KEYS_PROP = 'zoneKeys';
 
 /** The stashed key of `f` at `depth`, or '' when it has none. */
 export function keyOfFeature(f: ZoneFeature, depth: Depth): string {

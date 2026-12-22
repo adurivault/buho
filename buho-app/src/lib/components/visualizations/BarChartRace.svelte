@@ -13,6 +13,8 @@
     import { onMount } from 'svelte';
     import { trackControl, trackOnce } from '#lib/analytics.ts';
     import InfoHint from '#lib/components/InfoHint.svelte';
+    import ChipGroup from '#lib/components/visualizations/ChipGroup.svelte';
+    import Scrubber from '#lib/components/visualizations/Scrubber.svelte';
     import ShareMenu from '#lib/components/ShareMenu.svelte';
     import { clipDurationMs, type ShareSource } from '#lib/export/index.ts';
 
@@ -265,10 +267,6 @@
         return frames;
     }
 
-    const progressPct = $derived(
-        keyframes.length > 1 ? (currentFrameIndex / (keyframes.length - 1)) * 100 : 0
-    );
-
     const currentDateLabel = $derived.by(() => {
         const frame = keyframes[Math.max(0, Math.min(currentFrameIndex, keyframes.length - 1))];
         return frame ? d3.utcFormat('%b %Y')(frame.date) : '';
@@ -303,9 +301,12 @@
         });
     });
 
+    /** Both sides of the card's `p-6`. */
+    const PADDING = 48;
+
     function updateChartWidth() {
         if (!chartContainer) return;
-        chartWidth = Math.max(minWidth, Math.floor(chartContainer.clientWidth - 32));
+        chartWidth = Math.max(minWidth, Math.floor(chartContainer.clientWidth - PADDING));
         if (!isPlaying) renderStaticFrame();
     }
 
@@ -435,15 +436,9 @@
     }
 
     /**
-     * The names, as a fixed column in the left margin.
-     *
-     * They used to ride the end of their own bar, the way Observable's original
-     * does. That reads well only while every bar is long: the tail of the field
-     * pulls its label off the bar and out over the background, and since the
-     * name is set in the ink that has to stay legible *on* a pastel bar, the
-     * bottom of the ranking went dark-on-dark. Anchored to the margin they are
-     * always on the surface, always the surface's own ink, and only ever move
-     * vertically — which is the movement the race is about anyway.
+     * The names, as a fixed column in the left margin rather than at the end of each bar: a short
+     * bar would push its label off itself and onto the background, in an ink picked to be read on
+     * the bar.
      */
     function labels(
         frame: RaceKeyframe,
@@ -734,7 +729,7 @@
                 -->
                 <button
                     type="button"
-                    class="race-btn primary"
+                    class="chip-btn primary"
                     onclick={() => {
                         trackControl(vizId, 'playback', isPlaying ? 'stop' : 'play');
                         if (isPlaying) stopRace();
@@ -744,10 +739,10 @@
                     {isPlaying ? 'Pause' : 'Play'}
                 </button>
 
-                <div class="group" role="group" aria-label="Step">
+                <div class="chips" role="group" aria-label="Step">
                     <button
                         type="button"
-                        class="race-btn step"
+                        class="chip-btn"
                         aria-label="Previous frame"
                         onclick={() => {
                             trackControl(vizId, 'step', 'back');
@@ -759,7 +754,7 @@
                     </button>
                     <button
                         type="button"
-                        class="race-btn step"
+                        class="chip-btn"
                         aria-label="Next frame"
                         onclick={() => {
                             trackControl(vizId, 'step', 'forward');
@@ -771,45 +766,37 @@
                     </button>
                 </div>
 
-                <div class="group" role="group" aria-label="Playback speed">
-                    {#each SPEEDS as s (s)}
-                        <button
-                            type="button"
-                            class="race-btn speed"
-                            class:active={speed === s}
-                            aria-pressed={speed === s}
-                            onclick={() => {
-                                trackControl(vizId, 'speed', String(s));
-                                speed = s;
-                            }}
-                        >
-                            {s}×
-                        </button>
-                    {/each}
-                </div>
+                <ChipGroup
+                    label="Playback speed"
+                    options={SPEEDS.map((s) => ({ key: s, label: `${s}×` }))}
+                    value={speed}
+                    onPick={(s) => {
+                        trackControl(vizId, 'speed', String(s));
+                        speed = s;
+                    }}
+                />
 
                 <div class="ticker">{currentDateLabel}</div>
                 <ShareMenu source={shareSource} {vizId} floating={false} />
             </div>
 
             <div class="mb-6">
-                <input
-                    type="range"
-                    class="race-scrubber"
-                    min="0"
-                    max={keyframes.length - 1}
-                    step="1"
+                <Scrubber
                     value={currentFrameIndex}
-                    oninput={(e) => {
+                    max={keyframes.length - 1}
+                    step={1}
+                    label="Position in the timeline"
+                    valueText={currentDateLabel}
+                    onScrub={(index) => {
                         trackControl(vizId, 'scrub', 'drag');
-                        scrubToFrame(+e.currentTarget.value);
+                        scrubToFrame(index);
                     }}
-                    aria-label="Position in the timeline"
-                    style={`--progress:${progressPct}%`}
                 />
             </div>
 
-            <div bind:this={chartHost} class="w-full"></div>
+            <div class="overflow-x-auto">
+                <div bind:this={chartHost} class="w-full"></div>
+            </div>
         {:else if isVisible}
             <div class="placeholder">{loadingLabel}</div>
         {:else}
@@ -819,83 +806,12 @@
 </section>
 
 <style>
-    /*
-       Chrome in the app's own tokens.
-
-       Every colour here used to be a hard-coded slate — a cold blue-grey set
-       against a warm paper/ink theme, and fixed to the dark one, so the light
-       theme rendered near-black pills on off-white. Tokens make both themes
-       correct for free, and they were already there.
-
     .controls {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
         gap: 0.5rem;
         margin-bottom: 1rem;
-    }
-
-    .race-btn {
-        border: 1px solid hsl(var(--border));
-        background: hsl(var(--secondary) / 0.45);
-        color: hsl(var(--foreground));
-        border-radius: var(--radius-pill);
-        padding: 0.35rem 0.85rem;
-        font-size: var(--text-body);
-        line-height: 1.2;
-        cursor: pointer;
-        transition:
-            border-color 0.15s,
-            background-color 0.15s,
-            opacity 0.15s;
-    }
-
-    .race-btn:hover:not(:disabled) {
-        border-color: hsl(var(--foreground) / 0.4);
-    }
-
-    .race-btn:disabled {
-        opacity: 0.4;
-        cursor: not-allowed;
-    }
-
-    /* The one control anyone reaches for first. */
-    .race-btn.primary {
-        min-width: 5.25rem;
-        border-color: transparent;
-        background: hsl(var(--primary));
-        color: hsl(var(--primary-foreground));
-        font-weight: 600;
-    }
-
-    .race-btn.primary:hover {
-        border-color: transparent;
-        opacity: 0.9;
-    }
-
-    /* Stepping and speed each read as one control, not as loose pills. */
-    .group {
-        display: inline-flex;
-        gap: 0.25rem;
-        margin-left: 0.25rem;
-    }
-
-    .race-btn.step {
-        padding: 0.35rem 0.7rem;
-        font-variant-numeric: tabular-nums;
-    }
-
-    .race-btn.speed {
-        padding: 0.35rem 0.65rem;
-        color: hsl(var(--muted-foreground));
-        font-variant-numeric: tabular-nums;
-    }
-
-    .race-btn.speed.active {
-        border-color: hsl(var(--foreground) / 0.45);
-        background: hsl(var(--secondary));
-        color: hsl(var(--foreground));
-        font-weight: 600;
     }
 
     /* The month in plain text, since the one in the chart is a watermark. */
@@ -916,49 +832,5 @@
         height: 420px;
         font-size: var(--text-body);
         color: hsl(var(--muted-foreground));
-    }
-
-    .race-scrubber {
-        -webkit-appearance: none;
-        appearance: none;
-        width: 100%;
-        height: 4px;
-        border-radius: var(--radius-pill);
-        background: linear-gradient(
-            to right,
-            hsl(var(--foreground) / 0.7) var(--progress, 0%),
-            hsl(var(--border)) var(--progress, 0%)
-        );
-        cursor: pointer;
-        outline: none;
-    }
-
-    .race-scrubber::-webkit-slider-thumb {
-        -webkit-appearance: none;
-        appearance: none;
-        width: 13px;
-        height: 13px;
-        border-radius: 50%;
-        background: hsl(var(--foreground));
-        box-shadow: 0 0 0 3px hsl(var(--card));
-        transition: transform 0.12s ease;
-    }
-
-    .race-scrubber::-moz-range-thumb {
-        width: 13px;
-        height: 13px;
-        border: none;
-        border-radius: 50%;
-        background: hsl(var(--foreground));
-        box-shadow: 0 0 0 3px hsl(var(--card));
-    }
-
-    .race-scrubber:hover::-webkit-slider-thumb,
-    .race-scrubber:active::-webkit-slider-thumb {
-        transform: scale(1.18);
-    }
-
-    .race-scrubber:focus-visible::-webkit-slider-thumb {
-        box-shadow: 0 0 0 3px hsl(var(--ring) / 0.7);
     }
 </style>

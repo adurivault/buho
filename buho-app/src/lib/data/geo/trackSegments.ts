@@ -1,5 +1,5 @@
 import type { LocationSegment, LocationSource } from '#lib/types/positions.ts';
-import { wallClock } from '#lib/utils/wallClock.ts';
+import { wallClock } from '#lib/utils/dates.ts';
 import { bearingDegrees, haversineMeters } from './haversine';
 
 /**

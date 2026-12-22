@@ -4,6 +4,7 @@
      * stacked per layer, over every day — and the scrubber. What has
      * already played is drawn solid, what is still to come faded.
      */
+    import { hourLabel } from '#lib/utils/dates.ts';
     import { DAY_MINUTES } from '#lib/visualizations/dayRaceData.ts';
     import {
         QUARTER_MINUTES,
@@ -27,7 +28,7 @@
 
     const HEIGHT = 40;
     const HOURS = [0, 4, 8, 12, 16, 20, 24];
-    const hourLabel = (h: number) => `${String((4 + h) % 24).padStart(2, '0')}:00`;
+    const wallHour = (h: number) => hourLabel((4 + h) % 24);
 
     const drawn = $derived(REPLAY_LAYERS.filter((layer) => layers.includes(layer)));
 
@@ -88,7 +89,7 @@
     <div class="hours" aria-hidden="true">
         {#each HOURS as h (h)}
             <span class:first={h === 0} class:last={h === 24} style:left="{(h / 24) * 100}%">
-                {hourLabel(h)}
+                {wallHour(h)}
             </span>
         {/each}
     </div>

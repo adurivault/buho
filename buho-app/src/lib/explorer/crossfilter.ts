@@ -1,26 +1,22 @@
 /**
- * The cross-filtering every Explorer runs over its in-memory points.
+ * The cross-filtering every Explorer runs over its in-memory points, as plain
+ * functions over plain data. `Explorer` (`explorer.svelte.ts`) keeps the state
+ * and decides when to call them.
  *
- * The points are loaded once; filters never go back to DuckDB. On each change a
- * page marks which points match (the constellation dims the rest) and rebuilds
- * its breakdowns in one pass, so a brush stays immediate.
- *
- * These are plain functions over plain data. A page keeps its own state, its
- * effects and its layout, and calls what it needs — including nothing, if one
- * day it needs different rules.
+ * The points are loaded once; filters never go back to DuckDB. On each change
+ * the points that match are marked (the constellation dims the rest) and the
+ * breakdowns are rebuilt in one pass, so a brush stays immediate.
  */
-import type { FilterScalar, FilterState } from '#lib/types/filters.ts';
+import type { FilterState } from '#lib/types/filters.ts';
+import { filterValue } from '#lib/utils/filters.ts';
 
-/** One slice of a breakdown pie: a dimension value and what it weighs. */
+/** One slice of a breakdown pie: a dimension's value and what it weighs. */
 export interface DimensionSlice {
     value: string;
-    minutes: number;
-    plays: number;
-    /** Optional measure magnitude that drives the slice (e.g. km, points). */
-    amount?: number;
+    amount: number;
 }
 
-/** What every Explorer point carries: a day on x, an hour on y, and whether it matches. */
+/** What the cross-filter reads of a point: a day on x, an hour on y, and whether it matches. */
 export interface CrossfilterPoint {
     x: number;
     y: number;
@@ -29,17 +25,19 @@ export interface CrossfilterPoint {
 
 /**
  * One criterion a point has to pass. `key` names the dimension it filters, so a
- * breakdown of that dimension can ignore it (see `breakdowns`).
+ * breakdown of that dimension can ignore it (see `breakdowns`); `value` is what
+ * it holds, to tell a changed criterion from the same one built again.
  */
 export interface CrossfilterTest<P> {
     key: string;
+    value: unknown;
     pass: (point: P) => boolean;
 }
 
-/** A dimension filtered by value: the store key, and the point field holding the value. */
+/** A dimension filtered by value: its filter key, and the point field holding the value. */
 export interface ValueDimension<P> {
     key: string;
-    field: keyof P;
+    field: keyof P & string;
 }
 
 /** The visible time/hour window (the brush), or null on an axis left whole. */
@@ -48,27 +46,15 @@ export interface ViewWindow {
     hour: [number, number] | null;
 }
 
-/** A filter's values as strings, or null when it is unset or not a value filter (a range). */
-export function filterValueSet(filters: FilterState, key: string): Set<string> | null {
-    const v = filters[key];
-    if (v === undefined || v === null) return null;
-    if (v instanceof Set) return new Set([...v].map(String));
-    if (Array.isArray(v)) return new Set(v.map((x) => String(x)));
-    if (typeof v === 'object') return null;
-    return new Set([String(v as FilterScalar)]);
-}
-
 /** One test per dimension that currently has a value filter. */
 export function valueTests<P>(
     filters: FilterState,
     dimensions: ValueDimension<P>[]
 ): CrossfilterTest<P>[] {
-    const tests: CrossfilterTest<P>[] = [];
-    for (const { key, field } of dimensions) {
-        const values = filterValueSet(filters, key);
-        if (values) tests.push({ key, pass: (p) => values.has(p[field] as string) });
-    }
-    return tests;
+    return dimensions.flatMap(({ key, field }) => {
+        const value = filterValue(filters, key);
+        return value === null ? [] : [{ key, value, pass: (point: P) => point[field] === value }];
+    });
 }
 
 export function passesAll<P>(point: P, tests: CrossfilterTest<P>[]): boolean {
@@ -81,9 +67,6 @@ export function passesAll<P>(point: P, tests: CrossfilterTest<P>[]): boolean {
  * `null` if it passes every test, the key of the one test it fails, or `false`
  * if it fails more than one. A point then counts toward a dimension when the
  * result is `null` or that dimension's key.
- *
- * Exposed on its own for pages whose breakdowns aggregate differently from
- * `breakdowns` — several measures at once, say.
  */
 export function soleFailure<P>(point: P, tests: CrossfilterTest<P>[]): string | null | false {
     let failed: string | null = null;
@@ -119,10 +102,8 @@ export interface BreakdownOptions<P> {
     /** The dimensions to break down. Their `key` is matched against the tests'. */
     dimensions: ValueDimension<P>[];
     window: ViewWindow;
-    /** What a point weighs in a breakdown — 1 to count it, or its minutes, km… */
-    weight?: (point: P) => number;
-    /** Called for each point passing every test, to total what the tiles show. */
-    onMatch?: (point: P) => void;
+    /** What a point weighs: 1 to count it, or its minutes, km… */
+    weight: (point: P) => number;
 }
 
 /**
@@ -132,49 +113,39 @@ export interface BreakdownOptions<P> {
  * other bars: a point counts toward a dimension if it passes every test, or
  * fails only that dimension's. So selecting "Monday" leaves the day-of-week pie
  * whole — Monday highlighted — while every other pie narrows to Mondays.
- *
- * Empty values are skipped: a point with no channel is not a channel.
  */
 export function breakdowns<P extends CrossfilterPoint>(
     points: P[],
-    { tests, dimensions, window, weight = () => 1, onMatch }: BreakdownOptions<P>
+    { tests, dimensions, window, weight }: BreakdownOptions<P>
 ): Record<string, Map<string, number>> {
-    const totals: Record<string, Map<string, number>> = {};
-    for (const d of dimensions) totals[d.key] = new Map();
-
+    const totals = Object.fromEntries(
+        dimensions.map(({ key }) => [key, new Map<string, number>()])
+    );
     for (const point of points) {
         if (!inWindow(point, window)) continue;
-
         const failed = soleFailure(point, tests);
         if (failed === false) continue;
-
-        const w = weight(point);
-        for (const d of dimensions) {
-            if (failed !== null && failed !== d.key) continue;
-            const value = point[d.field] as string;
-            if (value === '') continue;
-            const map = totals[d.key];
-            map.set(value, (map.get(value) ?? 0) + w);
+        const amount = weight(point);
+        for (const { key, field } of dimensions) {
+            if (failed !== null && failed !== key) continue;
+            const value = point[field] as string;
+            totals[key].set(value, (totals[key].get(value) ?? 0) + amount);
         }
-        if (failed === null) onMatch?.(point);
     }
     return totals;
 }
 
 /** The `limit` largest values as pie slices, the rest folded into "Other". */
 export function topNSlices(totals: Map<string, number>, limit: number): DimensionSlice[] {
-    const sorted = [...totals.entries()]
-        .map(([value, total]) => ({ value, minutes: total, plays: total }))
-        .sort((a, b) => b.plays - a.plays);
+    const sorted = [...totals]
+        .map(([value, amount]) => ({ value, amount }))
+        .sort((a, b) => b.amount - a.amount);
     const slices = sorted.slice(0, limit);
-    const other = sorted.slice(limit).reduce((sum, s) => sum + s.plays, 0);
-    if (other > 0) slices.push({ value: 'Other', minutes: other, plays: other });
+    const other = sorted.slice(limit).reduce((sum, slice) => sum + slice.amount, 0);
+    if (other > 0) slices.push({ value: 'Other', amount: other });
     return slices;
 }
 
 /** DuckDB's DAYOFWEEK (0 = Sunday … 6 = Saturday) as a short name. */
-export function dowLabel(value: string): string {
-    const names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-    const n = Number(value);
-    return Number.isInteger(n) && n >= 0 && n < 7 ? names[n] : value;
-}
+export const dowLabel = (value: string): string =>
+    ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][Number(value)] ?? value;

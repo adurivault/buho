@@ -3,6 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/svelte';
 import '@testing-library/jest-dom/vitest';
 import ImportStatus from './ImportStatus.svelte';
 import { dataStore } from '#lib/stores/dataStore.svelte.ts';
+import { geoEnrichment } from '#lib/stores/geoEnrichment.svelte.ts';
 
 describe('ImportStatus', () => {
     beforeEach(() => {
@@ -16,11 +17,7 @@ describe('ImportStatus', () => {
         expect(screen.getByRole('progressbar')).toBeTruthy();
     });
 
-    /**
-     * A failed drop is a dead end carrying the longest message in the app, and
-     * it used to be a thin strip above a page the reader was still aiming files
-     * at. It interrupts now.
-     */
+    /** A failed drop is a dead end carrying the longest message in the app. */
     it('raises a failed import as a dialog, with a way to report it', async () => {
         dataStore.setError({ message: 'Test error', link: '/test-link' });
         render(ImportStatus);
@@ -51,7 +48,7 @@ describe('ImportStatus', () => {
     });
 
     it('shows the background geo enrichment on its own row', () => {
-        dataStore.geo = {
+        geoEnrichment.state = {
             status: 'running',
             message: 'Locating points... 20,000 / 90,000',
             progress: 0.22,
@@ -62,7 +59,7 @@ describe('ImportStatus', () => {
     });
 
     it('drops the enrichment row once it is done', () => {
-        dataStore.geo = { status: 'done', message: 'Location details ready', progress: 1 };
+        geoEnrichment.state = { status: 'done', message: 'Location details ready', progress: 1 };
         const { container } = render(ImportStatus);
         expect(container.textContent?.trim()).toBe('');
     });

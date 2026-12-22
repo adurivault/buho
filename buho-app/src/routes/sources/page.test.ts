@@ -4,8 +4,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { resolvePage } from '#lib/paths.ts';
 import SourcesPage from './+page.svelte';
 import { CATALOG_SOURCES, modulesFilledBy, sourcesFilling } from '#lib/data/sources/catalog.ts';
-import { DATA_MODULES } from '#lib/data/modules.ts';
-import type { ModuleId } from '#lib/data/modules.ts';
+import { DATA_MODULES, type ModuleId } from '#lib/data/modules.ts';
 import { dataStore } from '#lib/stores/dataStore.svelte.ts';
 
 /** The panel of one dataset, found by its heading. */
@@ -119,8 +118,8 @@ describe('sources page', () => {
     test('importing flips the matching panels, and only them', () => {
         // A Garmin archive fills Steps and Health — and still leaves Positions
         // dark when it holds no recorded activity.
-        dataStore.loadUserData('steps');
-        dataStore.loadUserData('health');
+        dataStore.loaded.steps = true;
+        dataStore.loaded.health = true;
         render(SourcesPage);
         expect(within(panel('Steps')).getByText('holds data')).toBeInTheDocument();
         expect(within(panel('Health')).getByText('holds data')).toBeInTheDocument();

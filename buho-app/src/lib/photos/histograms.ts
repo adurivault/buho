@@ -11,7 +11,7 @@
  *
  * Pure: no DOM.
  */
-import type { NumericRangeFilterValue } from '#lib/types/filters.ts';
+import type { NumericRange } from '#lib/types/filters.ts';
 
 export interface ScoreDomain {
     lo: number;
@@ -65,11 +65,7 @@ export function position(value: number, edges: readonly number[]): number {
 }
 
 /** The values a run of bins stands for; open on a side that reaches an end. */
-export function binsToRange(
-    first: number,
-    last: number,
-    edges: readonly number[]
-): NumericRangeFilterValue {
+export function binsToRange(first: number, last: number, edges: readonly number[]): NumericRange {
     const [a, b] = first <= last ? [first, last] : [last, first];
     const bins = edges.length - 1;
     return {
@@ -79,10 +75,7 @@ export function binsToRange(
 }
 
 /** The bins a range covers, for drawing it back. */
-export function rangeToBins(
-    range: NumericRangeFilterValue,
-    edges: readonly number[]
-): [number, number] {
+export function rangeToBins(range: NumericRange, edges: readonly number[]): [number, number] {
     const bins = edges.length - 1;
     const first = range.min == null ? 0 : binIndex(range.min, edges);
     const last = range.max == null ? bins - 1 : binIndex(range.max, edges) - 1;
@@ -90,7 +83,7 @@ export function rangeToBins(
 }
 
 /** Whether a value is inside a range picked on the histogram. */
-export function inRange(value: number, range: NumericRangeFilterValue): boolean {
+export function inRange(value: number, range: NumericRange): boolean {
     if (Number.isNaN(value)) return false;
     if (range.min != null && value < range.min) return false;
     if (range.max != null && value >= range.max) return false;

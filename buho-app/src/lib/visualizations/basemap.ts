@@ -51,7 +51,7 @@ export interface BasemapColors {
 }
 
 /** OpenFreeMap's vector tiles (the OpenMapTiles schema). */
-export const BASEMAP_SOURCE: SourceSpecification = {
+const BASEMAP_SOURCE: SourceSpecification = {
     type: 'vector',
     url: 'https://tiles.openfreemap.org/planet',
 };

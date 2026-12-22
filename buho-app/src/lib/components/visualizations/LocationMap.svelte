@@ -1,9 +1,7 @@
 <script lang="ts">
-    import { onMount, onDestroy, untrack } from 'svelte';
-    import type { Map as MaplibreMap, IControl } from 'maplibre-gl';
-    import type { MapboxOverlay } from '@deck.gl/mapbox';
-    import { loadMaplibre } from '#lib/visualizations/maplibre.ts';
-    import type { LocationBasePoint } from '#lib/data/queries/positionsQueries.ts';
+    import { onDestroy, untrack } from 'svelte';
+    import { DeckMap, type LayerClasses } from '#lib/visualizations/deckMap.svelte.ts';
+    import type { PositionBasePoint } from '#lib/data/queries/positionsQueries.ts';
     import {
         LOD_LEVELS,
         LOD_MIN_POINTS,
@@ -16,55 +14,32 @@
         type MapBounds,
         type Representatives,
     } from '#lib/visualizations/locationMapData.ts';
-    import { basemapStyle } from '#lib/visualizations/basemap.ts';
+    import type { ColorCategory, TooltipInfo } from '#lib/visualizations/constellation.ts';
     import { otherColor } from '#lib/utils/dimensionColors.ts';
-    import { themeStore, type Theme } from '#lib/stores/themeStore.svelte.ts';
+    import { themeStore } from '#lib/stores/themeStore.svelte.ts';
     import { hexToRgb, peakColor } from '#lib/visualizations/themeColors.ts';
     import { trackControl } from '#lib/analytics.ts';
 
-    /** Tooltip content for a hovered point, built by the caller from metadata. */
-    interface TooltipInfo {
-        title?: string;
-        lines?: string[];
-        hint?: string;
-    }
-
-    interface ColorCategory {
-        value: string;
-        color: string;
-    }
-
     interface Props {
-        // Same reactive array + counter as the constellation (shared highlight):
-        // `data` reference changes only on a new upload; `matchVersion` is bumped
-        // in place when the caller mutates `matched` (cf. explore/+page.svelte).
-        data: LocationBasePoint[];
-        matchVersion?: number;
+        data: PositionBasePoint[];
+        /** Whether a point is selected: the others are dimmed. A new function redraws. */
+        active: (point: PositionBasePoint) => boolean;
         width: number;
         height: number;
-        // Brush windows from the constellation (point.x = day epoch, y = hour).
-        // Points outside them are dimmed, so the map reflects the time/hour brush.
-        timeWindow?: [number, number] | null;
-        hourWindow?: [number, number] | null;
         // Emits the committed viewport box on pan/zoom end (map → constellation),
         // and whether somebody moved to it or the map only fitted the data.
         onViewportChange?: (bounds: MapBounds, moved: boolean) => void;
-        formatTooltip?: (metadata: Record<string, unknown>) => TooltipInfo;
-        // Coloring by dimension, aligned with the constellation: `colorField` is a
-        // raw field carried by each point (e.g. "fSegmentType"), `colorCategories`
-        // maps its values to colors. When both are set, active points are painted
-        // by their dimension value instead of the uniform matched red.
+        formatTooltip?: (point: PositionBasePoint) => TooltipInfo;
+        /** What the active points are painted by, as in the constellation. */
         colorField?: string | null;
         colorCategories?: ColorCategory[];
     }
 
     let {
-        data = [],
-        matchVersion = 0,
-        width = 0,
-        height = 0,
-        timeWindow = null,
-        hourWindow = null,
+        data,
+        active,
+        width,
+        height,
         onViewportChange,
         formatTooltip,
         colorField = null,
@@ -80,14 +55,11 @@
     ];
     const DIMMED_RGBA: [number, number, number, number] = [107, 100, 92, 70];
 
-    // Trail, drawn in the accent at lower alpha: segments between consecutive active points in chronological
-    // order. It follows the dimension filters + time/hour brush; a segment is drawn
-    // only when at least one of its endpoints is inside the current viewport, so an
-    // out-and-back excursion is shown truthfully while segments that would merely
-    // cut straight across the view (both ends off-screen) are dropped.
-
-    // Chronological instant (ms) of a point: midnight epoch + fractional hour.
-    const instant = (p: LocationBasePoint) => p.x + p.y * 3_600_000;
+    // Trail, drawn in the accent at lower alpha: segments between consecutive active
+    // points in chronological order. A segment is drawn only when at least one of its
+    // endpoints is inside the current viewport, so an out-and-back excursion is shown
+    // truthfully while segments that would merely cut straight across the view (both
+    // ends off-screen) are dropped.
 
     // --- Coloring by dimension -------------------------------------------
     const colorActive = $derived(!!colorField && colorCategories.length > 0);
@@ -109,29 +81,18 @@
         ];
     }
 
-    /** Fill for an active point: its dimension color when coloring, else red. */
-    function activeColor(p: LocationBasePoint): [number, number, number, number] {
+    /** Fill for an active point: its dimension color when coloring, else the module's. */
+    function activeColor(p: PositionBasePoint): [number, number, number, number] {
         if (!colorActive || !colorField) return accentRgba(200);
         const v = (p as unknown as Record<string, unknown>)[colorField] as string | undefined;
         return colorRgbaMap.get(v ?? '') ?? hexToRgba(otherColor());
     }
 
     let container: HTMLDivElement | null = null;
-    let map: MaplibreMap | null = null;
-    let overlay: MapboxOverlay | null = null;
-    // Theme currently applied to the basemap.
-    let appliedTheme: Theme | null = null;
-    // Constructors captured from the lazy import; typed loosely to avoid pulling
-    // deck.gl generics into the component.
-    let ScatterplotLayerCtor: (new (props: unknown) => unknown) | null = null;
-    let LineLayerCtor: (new (props: unknown) => unknown) | null = null;
-
     // Derived buffers, rebuilt once per upload (never on highlight change).
     let positions: Float32Array = new Float32Array(0);
-    let mapPoints: LocationBasePoint[] = [];
-    // Indices into mapPoints sorted by chronological instant (for the trail).
-    let orderByTime: number[] = [];
-    let prevData: LocationBasePoint[] | null = null;
+    let mapPoints: PositionBasePoint[] = [];
+    let prevData: PositionBasePoint[] | null = null;
     // Level of detail: cell ids per level (built on first use, per upload), the
     // level currently drawn (null = every point), and the points standing in
     // for the rest at that level.
@@ -140,7 +101,6 @@
     let drawn: Representatives = { dimmed: new Uint32Array(0), active: new Uint32Array(0) };
 
     let destroyed = false;
-    let ready = $state(false);
     // Connect the active points into a chronological trail (toggle on the map).
     let showPaths = $state(false);
 
@@ -148,20 +108,16 @@
         visible: false,
         x: 0,
         y: 0,
-        meta: null as Record<string, unknown> | null,
+        point: null as PositionBasePoint | null,
     });
     const tooltipInfo = $derived(
-        tooltip.visible && tooltip.meta && formatTooltip ? formatTooltip(tooltip.meta) : null
+        tooltip.visible && tooltip.point && formatTooltip ? formatTooltip(tooltip.point) : null
     );
 
     function rebuild() {
         const built = buildPositions(data);
         positions = built.positions;
         mapPoints = built.mapPoints;
-        // mapPoints keeps the source (day-ASC) order; sort an index by full
-        // instant so the trail connects points chronologically without a per-frame sort.
-        orderByTime = mapPoints.map((_, i) => i);
-        orderByTime.sort((a, b) => instant(mapPoints[a]) - instant(mapPoints[b]));
         lodCells = new Map();
         warmLevels();
     }
@@ -199,8 +155,8 @@
 
     /** The detail level for the current zoom, or null to draw every point. */
     function currentLevel(): number | null {
-        if (!map || mapPoints.length < LOD_MIN_POINTS) return null;
-        return lodLevel(map.getZoom());
+        if (!deck.map || mapPoints.length < LOD_MIN_POINTS) return null;
+        return lodLevel(deck.map.getZoom());
     }
 
     // Pick the points to draw at the current level, and pack them into the two
@@ -213,7 +169,7 @@
             cells = lodCells.get(drawnLevel) ?? cellIndex(positions, drawnLevel);
             lodCells.set(drawnLevel, cells);
         }
-        drawn = representatives(mapPoints.length, (i) => isActive(mapPoints[i]), cells);
+        drawn = representatives(mapPoints.length, (i) => active(mapPoints[i]), cells);
     }
 
     /** [lon, lat] of the given points, from the shared position buffer. */
@@ -226,39 +182,20 @@
         return out;
     }
 
-    /** RGBA of the given active points, by dimension value or the uniform red. */
+    /** RGBA of the given active points, by dimension value or the module's own. */
     function gatherActiveColors(indices: Uint32Array): Uint8Array {
         const out = new Uint8Array(indices.length * 4);
         for (let k = 0; k < indices.length; k++) out.set(activeColor(mapPoints[indices[k]]), k * 4);
         return out;
     }
 
-    /** True when `p` is inside the brush windows (time + hour). */
-    function inBrush(p: LocationBasePoint): boolean {
-        if (timeWindow && (p.x < timeWindow[0] || p.x > timeWindow[1])) return false;
-        if (hourWindow && (p.y < hourWindow[0] || p.y > hourWindow[1])) return false;
-        return true;
-    }
-
-    /** A point is "active" (red) when matched and inside the brush windows. */
-    function isActive(p: LocationBasePoint | undefined): boolean {
-        return !!p && p.matched && inBrush(p);
-    }
-
-    // Trail membership: dimension filters + brush, but NOT the map's own geographic
-    // viewport (`matched` folds the viewport box in; `matchedDims` does not), so the
-    // trail spans excursions out of the current view and deck.gl clips them.
-    function isTrailActive(p: LocationBasePoint | undefined): boolean {
-        return !!p && p.matchedDims !== false && inBrush(p);
-    }
-
-    // Segments between consecutive trail-active points (time order), keeping only
+    // Segments between consecutive active points (time order), keeping only
     // those with at least one endpoint inside the current viewport.
     function buildTrailSegments(): {
         s: [number, number];
         t: [number, number];
     }[] {
-        const b = map?.getBounds();
+        const b = deck.map?.getBounds();
         if (!b) return [];
         const west = b.getWest();
         const south = b.getSouth();
@@ -269,10 +206,9 @@
 
         const segs: { s: [number, number]; t: [number, number] }[] = [];
         let prev: [number, number] | null = null;
-        for (const idx of orderByTime) {
-            const p = mapPoints[idx];
-            if (!isTrailActive(p)) continue;
-            const cur: [number, number] = [p.metadata.lon as number, p.metadata.lat as number];
+        for (const p of mapPoints) {
+            if (!active(p)) continue;
+            const cur: [number, number] = [p.lon, p.lat];
             if (prev && (inView(prev[0], prev[1]) || inView(cur[0], cur[1]))) {
                 segs.push({ s: prev, t: cur });
             }
@@ -281,9 +217,8 @@
         return segs;
     }
 
-    function makePathLayer(): unknown {
-        if (!LineLayerCtor) return null;
-        return new LineLayerCtor({
+    function makePathLayer({ LineLayer }: LayerClasses): unknown {
+        return new LineLayer({
             id: 'location-paths',
             data: buildTrailSegments(),
             getSourcePosition: (d: { s: [number, number] }) => d.s,
@@ -302,53 +237,47 @@
             if (tooltip.visible) tooltip = { ...tooltip, visible: false };
             return;
         }
-        tooltip = { visible: true, x: info.x, y: info.y, meta: p.metadata };
+        tooltip = { visible: true, x: info.x, y: info.y, point: p };
     }
 
     // Two stacked layers so active points always paint over the grey ones
     // (deck.gl draws later layers on top). Each layer carries only its own
     // subset, packed into binary buffers by `selectDrawn`: a transparent
     // instance still costs the GPU as much as a visible one.
-    function makeLayer(pass: 'dimmed' | 'active'): unknown {
-        if (!ScatterplotLayerCtor) return null;
-        const active = pass === 'active';
-        const indices = active ? drawn.active : drawn.dimmed;
+    function makeLayer({ ScatterplotLayer }: LayerClasses, pass: 'dimmed' | 'active'): unknown {
+        const isActive = pass === 'active';
+        const indices = isActive ? drawn.active : drawn.dimmed;
         const attributes: Record<string, { value: ArrayBufferView; size: number }> = {
             getPosition: { value: gatherPositions(indices), size: 2 },
         };
-        if (active && colorActive) {
+        if (isActive && colorActive) {
             attributes.getFillColor = { value: gatherActiveColors(indices), size: 4 };
         }
-        return new ScatterplotLayerCtor({
+        return new ScatterplotLayer({
             id: `location-points-${pass}`,
             // Non-iterable data: binary attributes must live under `data.attributes`.
             data: { length: indices.length, attributes },
-            getFillColor: active ? accentRgba(200) : DIMMED_RGBA,
+            getFillColor: isActive ? accentRgba(200) : DIMMED_RGBA,
             radiusUnits: 'pixels',
             getRadius: 2,
             radiusMinPixels: 1,
             // Low alpha: dense areas emerge through accumulation (points only).
             opacity: 0.35,
             // Only the active points carry a tooltip.
-            pickable: active,
-            onHover: active ? onHover : undefined,
+            pickable: isActive,
+            onHover: isActive ? onHover : undefined,
         });
     }
 
-    function layers(): unknown[] {
-        const arr: unknown[] = [];
-        // Trail first so the points paint over it (deck draws later layers on top).
-        if (showPaths) {
-            const pl = makePathLayer();
-            if (pl) arr.push(pl);
-        }
-        arr.push(makeLayer('dimmed'), makeLayer('active'));
-        return arr;
+    function layers(classes: LayerClasses): unknown[] {
+        const points = [makeLayer(classes, 'dimmed'), makeLayer(classes, 'active')];
+        // Trail first, so the points paint over it.
+        return showPaths ? [makePathLayer(classes), ...points] : points;
     }
 
     function refreshLayer() {
         selectDrawn();
-        overlay?.setProps({ layers: layers() as never });
+        deck.draw();
     }
 
     // Coalesce color-buffer refreshes to one per frame: brushing pushes new
@@ -375,14 +304,14 @@
 
     function fit() {
         const b = computeBounds(data);
-        if (!b || !map) return;
+        if (!b || !deck.map) return;
         fitted = true;
-        place(() => map?.fitBounds(b, { padding: 24, animate: false }));
+        place(() => deck.map?.fitBounds(b, { padding: 24, animate: false }));
     }
 
     function emitViewport() {
-        if (!map || !onViewportChange) return;
-        const b = map.getBounds();
+        if (!deck.map || !onViewportChange) return;
+        const b = deck.map.getBounds();
         onViewportChange(
             [
                 [b.getWest(), b.getSouth()],
@@ -392,38 +321,15 @@
         );
     }
 
-    onMount(() => {
-        void (async () => {
-            const [maplibre, deckMapbox, deckLayers] = await Promise.all([
-                loadMaplibre(),
-                import('@deck.gl/mapbox'),
-                import('@deck.gl/layers'),
-            ]);
-            if (destroyed || !container) return;
-
-            ScatterplotLayerCtor = deckLayers.ScatterplotLayer as unknown as new (
-                props: unknown
-            ) => unknown;
-            LineLayerCtor = deckLayers.LineLayer as unknown as new (props: unknown) => unknown;
+    const deck = new DeckMap({
+        container: () => container,
+        // The slot's size comes in as props (cf. the resize effect below); a
+        // resize of the map's own would pass for somebody moving it.
+        options: { trackResize: false },
+        layers,
+        onReady: (map) => {
             rebuild();
             prevData = data;
-
-            const theme = themeStore.theme;
-            appliedTheme = theme;
-            // The app's one basemap (`basemap.ts`).
-            map = new maplibre.Map({
-                container,
-                style: basemapStyle(),
-                // The slot's size comes in as props (cf. the resize effect below);
-                // a resize of the map's own would pass for somebody moving it.
-                trackResize: false,
-            });
-            overlay = new deckMapbox.MapboxOverlay({
-                interleaved: false,
-                layers: layers() as never,
-            });
-            // deck's overlay implements maplibre's control interface.
-            map.addControl(overlay as unknown as IControl);
             map.on('load', fit);
             map.on('movestart', () => {
                 if (!placing) fitted = false;
@@ -440,23 +346,19 @@
             map.on('zoom', () => {
                 if (currentLevel() !== drawnLevel) scheduleRefresh();
             });
-            ready = true;
-        })();
+        },
     });
 
     onDestroy(() => {
         destroyed = true;
         if (refreshRaf) cancelAnimationFrame(refreshRaf);
         cancelWarm();
-        map?.remove();
-        map = null;
-        overlay = null;
     });
 
     // New upload → rebuild the buffers, re-render, refit the view.
     $effect(() => {
         const d = data;
-        if (!ready || !map) return;
+        if (!deck.ready) return;
         if (d === prevData) return;
         prevData = d;
         rebuild();
@@ -468,13 +370,11 @@
     // rebuild the layers (color buffer + optional trail).
     $effect(() => {
         void themeStore.theme;
-        void matchVersion;
-        void timeWindow;
-        void hourWindow;
+        void active;
         void showPaths;
         void colorField;
         void colorCategories;
-        if (ready) scheduleRefresh();
+        if (deck.ready) scheduleRefresh();
     });
 
     // Slot resize → let maplibre re-read the container size. A view nobody has
@@ -484,18 +384,9 @@
         void width;
         void height;
         untrack(() => {
-            place(() => map?.resize());
+            place(() => deck.map?.resize());
             if (fitted) fit();
         });
-    });
-
-    // Follow the app's light/dark theme: reload the base style, keeping the
-    // current camera and the deck overlay (a persistent control).
-    $effect(() => {
-        const theme = themeStore.theme;
-        if (!ready || theme === appliedTheme) return;
-        appliedTheme = theme;
-        map?.setStyle(basemapStyle());
     });
 </script>
 

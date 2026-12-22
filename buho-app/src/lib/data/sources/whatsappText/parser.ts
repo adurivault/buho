@@ -1,5 +1,5 @@
 import type { MediaKind, ParsedMessage, ParsedThreadDraft } from '#lib/types/messages.ts';
-import type { ImportEntry, MessagesSourceParser } from '../types';
+import type { ImportEntry, SourceParser, ParsedRows } from '../types';
 
 /**
  * WhatsApp chat exports — the only source that isn't JSON.
@@ -192,10 +192,8 @@ export function parseWhatsappChat(content: string, entry: ImportEntry): ParsedTh
     };
 }
 
-export const whatsappTextParser: MessagesSourceParser = {
+export const whatsappTextParser: SourceParser = {
     id: 'whatsapp-text',
-    label: 'WhatsApp (chat export)',
-    dataset: 'messages',
 
     match(entry: ImportEntry, peek: string): number {
         if (!/\.txt$/i.test(entry.name)) return 0;
@@ -212,9 +210,7 @@ export const whatsappTextParser: MessagesSourceParser = {
         return Math.min(1, score);
     },
 
-    network: () => 'whatsapp',
-
-    async parse(entries: ImportEntry[]): Promise<ParsedThreadDraft[]> {
+    async parse(entries: ImportEntry[]): Promise<ParsedRows> {
         const threads: ParsedThreadDraft[] = [];
         for (const entry of entries) {
             try {
@@ -224,6 +220,6 @@ export const whatsappTextParser: MessagesSourceParser = {
                 // A single unreadable transcript shouldn't sink the import.
             }
         }
-        return threads;
+        return { threads };
     },
 };

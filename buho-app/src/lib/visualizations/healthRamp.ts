@@ -19,7 +19,7 @@ export const RAMP = ['#3b82f6', '#38bdf8', '#4cc38a', '#e0c95a', '#e08a3c', '#e0
  * Where the ramp goes past its red end.
  *
  * A heart rate spends most of its life resting, so the 95th percentile lands
- * not far above the median and everything from a brisk walk to a sprint used to
+ * not far above the median and everything from a brisk walk to a sprint would
  * clamp onto the same red. Magenta is the one hue the ramp has not spent, so an
  * effort cannot be mistaken for an ordinary high.
  */
@@ -31,15 +31,14 @@ export const TAIL_COLOR = '#e0409a';
  * stress is close — would otherwise get a magenta end standing for a couple of
  * points.
  */
-export const TAIL_THRESHOLD = 0.1;
+const TAIL_THRESHOLD = 0.1;
 
 /**
  * The stops for one signal: the ramp from its 5th to its 95th percentile, then
  * one stop more out at the 99.5th.
  *
  * Min to max would hand the scale to a handful of outliers and paint three
- * years one colour; stopping at p95 clamps instead, which put a brisk walk and a
- * sprint on the same red.
+ * years one colour; stopping at p95 would clamp every effort onto one.
  */
 export function rampFor(summary: Pick<HealthMetricSummary, 'low' | 'high' | 'peak'>): ColorStop[] {
     const base = RAMP.map((color, i) => ({

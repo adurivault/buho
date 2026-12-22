@@ -5,6 +5,7 @@
  * Pure (no DB, no DOM): it reads the per-year totals the calendar queries
  * return.
  */
+import { DAY_MS, dayMs } from '#lib/utils/dates.ts';
 import type { ModuleId } from '#lib/data/modules.ts';
 import type { Coverage } from './days';
 
@@ -54,23 +55,16 @@ export interface YearRow {
  * start that year; one whose watch first synced in March did. Two weeks keeps
  * the holidays from flagging every year.
  */
-export const PARTIAL_SLACK_DAYS = 14;
-
-const DAY_MS = 86_400_000;
-
-function epochOf(day: string): number {
-    const [y, m, d] = day.split('-').map(Number);
-    return Date.UTC(y, m - 1, d);
-}
+const PARTIAL_SLACK_DAYS = 14;
 
 /** Whether `day` falls later than the slack after the 1st of January. */
 function startsLate(day: string, year: number, slack: number): boolean {
-    return epochOf(day) - Date.UTC(year, 0, 1) > slack * DAY_MS;
+    return dayMs(day) - Date.UTC(year, 0, 1) > slack * DAY_MS;
 }
 
 /** Whether `day` falls earlier than the slack before the 31st of December. */
 function endsEarly(day: string, year: number, slack: number): boolean {
-    return Date.UTC(year, 11, 31) - epochOf(day) > slack * DAY_MS;
+    return Date.UTC(year, 11, 31) - dayMs(day) > slack * DAY_MS;
 }
 
 /**

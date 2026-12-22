@@ -1,6 +1,6 @@
 import type { ParsedMessage, ParsedThreadDraft, RawMessageThread } from '#lib/types/messages.ts';
 import { fixMojibake, mediaKindFromUri } from '../../import/text';
-import type { ImportEntry, MessagesSourceParser } from '../types';
+import type { ImportEntry, SourceParser, ParsedRows } from '../types';
 
 /**
  * A converted Messenger export: one JSON object per conversation, camelCase
@@ -59,10 +59,8 @@ export function parseNormalizedThread(data: unknown): ParsedThreadDraft | null {
     };
 }
 
-export const normalizedJsonParser: MessagesSourceParser = {
+export const normalizedJsonParser: SourceParser = {
     id: 'normalized-json',
-    label: 'Messenger (converted export)',
-    dataset: 'messages',
 
     match(entry: ImportEntry, peek: string): number {
         if (!/\.json$/i.test(entry.name)) return 0;
@@ -75,9 +73,7 @@ export const normalizedJsonParser: MessagesSourceParser = {
         return score;
     },
 
-    network: () => 'messenger',
-
-    async parse(entries: ImportEntry[]): Promise<ParsedThreadDraft[]> {
+    async parse(entries: ImportEntry[]): Promise<ParsedRows> {
         const threads: ParsedThreadDraft[] = [];
         for (const entry of entries) {
             try {
@@ -88,6 +84,6 @@ export const normalizedJsonParser: MessagesSourceParser = {
                 // shape from a 2 KB peek, a truncated file isn't worth an error.
             }
         }
-        return threads;
+        return { threads };
     },
 };

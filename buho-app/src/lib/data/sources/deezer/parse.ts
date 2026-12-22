@@ -127,7 +127,7 @@ export function parseDeezerHistory(rows: SheetRow[]): Play[] {
             trackName: at(row, 'song title'),
             artistName: at(row, 'artist'),
             albumName: at(row, 'album title'),
-            // Spotify URIs only; the sunburst's "open on Spotify" checks this.
+            // Spotify URIs only; the treemap's "open on Spotify" checks this.
             trackUri: null,
             isrc: at(row, 'isrc'),
             platform,

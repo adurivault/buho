@@ -1,7 +1,7 @@
 import type { Play } from '#lib/types/play.ts';
 import { DEEZER_HISTORY_SHEET, parseDeezerHistory } from './parse';
 import { readXlsxSheet } from '../../formats/xlsx/readSheet';
-import type { ImportEntry, SourceParser } from '../types';
+import type { ImportEntry, SourceParser, ParsedRows } from '../types';
 
 /**
  * Deezer's personal-data export — the one spreadsheet Buho reads.
@@ -15,10 +15,8 @@ import type { ImportEntry, SourceParser } from '../types';
  * Buho reads ships one. The sheet lookup in `parse` is where the file either
  * proves it is a Deezer export or yields nothing.
  */
-export const deezerXlsxParser: SourceParser<'listening'> = {
+export const deezerXlsxParser: SourceParser = {
     id: 'deezer-xlsx',
-    label: 'Deezer (personal data)',
-    dataset: 'listening',
 
     match(entry: ImportEntry): number {
         if (!/\.xlsx$/i.test(entry.name)) return 0;
@@ -27,7 +25,7 @@ export const deezerXlsxParser: SourceParser<'listening'> = {
         return /deezer/i.test(entry.path) ? 1 : 0.6;
     },
 
-    async parse(entries: ImportEntry[]): Promise<Play[]> {
+    async parse(entries: ImportEntry[]): Promise<ParsedRows> {
         const plays: Play[] = [];
         for (const entry of entries) {
             try {
@@ -41,6 +39,6 @@ export const deezerXlsxParser: SourceParser<'listening'> = {
                 // perfectly good Spotify export.
             }
         }
-        return plays;
+        return { plays };
     },
 };

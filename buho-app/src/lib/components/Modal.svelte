@@ -1,6 +1,6 @@
 <script lang="ts">
     import type { Snippet } from 'svelte';
-    import { openModal, closeModal } from '#lib/stores/uiStore.svelte.ts';
+    import { openModal, closeModal } from '#lib/stores/modals.svelte.ts';
 
     /**
      * The panel-over-a-dimmed-page shell every dialog shares.

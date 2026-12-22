@@ -24,7 +24,7 @@ describe('ConstellationChart', () => {
             x: 1672531200000,
             y: 12.5,
             matched: true,
-            metadata: { track: 'A', artist: 'B', playedAt: '2023-01-01', trackUri: null },
+            at: '2023-01-01 10:00:00',
         },
     ];
 
@@ -33,7 +33,7 @@ describe('ConstellationChart', () => {
             data: mockData,
             width: 800,
             height: 600,
-            timeDomain: [1672530000000, 1672540000000] as [number, number],
+            matchedColor: '#336699',
         });
 
         // y-area, main-area chrome, the WebGL points layer over it, x-area.
@@ -78,7 +78,7 @@ describe('ConstellationChart', () => {
                 data: mockData,
                 width: 800,
                 height: 600,
-                timeDomain: [1672530000000, 1672540000000] as [number, number],
+                matchedColor: '#336699',
             });
             vi.runOnlyPendingTimers();
 

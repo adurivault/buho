@@ -10,7 +10,7 @@
     aria-live="polite"
 >
     <div class="flex flex-col items-center gap-4 p-6 text-white rounded-md">
-        <Loader2 class="h-10 w-10 animate-spin text-[#2dd4a8]" />
+        <Loader2 class="h-10 w-10 animate-spin" style="color: var(--module-accent)" />
         <p class="text-lg font-medium animate-pulse">{message}</p>
     </div>
 </div>

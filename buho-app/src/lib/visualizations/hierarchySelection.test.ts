@@ -9,37 +9,46 @@ import {
     selectionFocus,
 } from './hierarchySelection';
 import type { FilterState } from '#lib/types/filters.ts';
-import type { SunburstNode } from './sunburstHierarchy';
+import type { TreemapNode } from './treemapHierarchy';
 
 const KEYS = ['artist_name', 'album_name', 'track_name'];
-const keyOf = (n: HierarchyNode<SunburstNode>) => KEYS[n.depth - 1];
 
-const root = hierarchy<SunburstNode>({
+const root = hierarchy<TreemapNode>({
     name: 'All artists',
     children: [
         {
             name: 'The Lanterns',
+            filterKey: 'artist_name',
             children: [
                 {
                     name: 'Low Tide',
+                    filterKey: 'album_name',
                     children: [
-                        { name: 'Harbour', value: 3 },
-                        { name: 'Undertow', value: 2 },
+                        { name: 'Harbour', filterKey: 'track_name', value: 3 },
+                        { name: 'Undertow', filterKey: 'track_name', value: 2 },
                     ],
                 },
                 { name: 'Other albums', isOther: true, value: 1 },
             ],
         },
-        { name: 'Mira Vale', children: [{ name: 'Static', value: 4 }] },
+        {
+            name: 'Mira Vale',
+            filterKey: 'artist_name',
+            children: [{ name: 'Static', filterKey: 'album_name', value: 4 }],
+        },
     ],
 }).sum((d) => d.value ?? 0);
 
+/** The node at the end of a path of names below the root. */
 const find = (...path: string[]) =>
-    root.descendants().find((n) => pathKey(n) === ['All artists', ...path].join('\u0001'))!;
+    path.reduce<HierarchyNode<TreemapNode>>(
+        (node, name) => node.children!.find((child) => child.data.name === name)!,
+        root
+    );
 
 describe('selectionFocus', () => {
     it('is the root with nothing selected', () => {
-        expect(selectionFocus(root, {}, keyOf)).toBe(root);
+        expect(selectionFocus(root, {})).toBe(root);
     });
 
     it('follows the filter down to the deepest node that has children', () => {
@@ -48,21 +57,16 @@ describe('selectionFocus', () => {
             album_name: 'Low Tide',
             track_name: 'Harbour',
         };
-        expect(selectionFocus(root, state, keyOf)).toBe(find('The Lanterns', 'Low Tide'));
+        expect(selectionFocus(root, state)).toBe(find('The Lanterns', 'Low Tide'));
     });
 
     it('stops where the filter names nothing on the path', () => {
-        expect(selectionFocus(root, { album_name: 'Low Tide' }, keyOf)).toBe(root);
-    });
-
-    it('takes the first value of a set', () => {
-        const state = { artist_name: new Set(['Mira Vale', 'The Lanterns']) };
-        expect(selectionFocus(root, state, keyOf)).toBe(find('Mira Vale'));
+        expect(selectionFocus(root, { album_name: 'Low Tide' })).toBe(root);
     });
 
     it('never focuses an "Other" bucket', () => {
         const state = { artist_name: 'The Lanterns', album_name: 'Other albums' };
-        expect(selectionFocus(root, state, keyOf)).toBe(find('The Lanterns'));
+        expect(selectionFocus(root, state)).toBe(find('The Lanterns'));
     });
 });
 
@@ -70,26 +74,21 @@ describe('nodeMatches', () => {
     const state = { artist_name: 'The Lanterns', track_name: 'Harbour' };
 
     it('dims what another branch holds', () => {
-        expect(nodeMatches(find('Mira Vale'), state, KEYS, keyOf)).toBe(false);
-        expect(nodeMatches(find('The Lanterns', 'Low Tide', 'Undertow'), state, KEYS, keyOf)).toBe(
-            false
-        );
+        expect(nodeMatches(find('Mira Vale'), state, KEYS)).toBe(false);
+        expect(nodeMatches(find('The Lanterns', 'Low Tide', 'Undertow'), state, KEYS)).toBe(false);
     });
 
     it('keeps lit the ancestors of the selection', () => {
-        expect(nodeMatches(find('The Lanterns', 'Low Tide'), state, KEYS, keyOf)).toBe(true);
-        expect(nodeMatches(find('The Lanterns', 'Low Tide', 'Harbour'), state, KEYS, keyOf)).toBe(
-            true
-        );
+        expect(nodeMatches(find('The Lanterns', 'Low Tide'), state, KEYS)).toBe(true);
+        expect(nodeMatches(find('The Lanterns', 'Low Tide', 'Harbour'), state, KEYS)).toBe(true);
     });
 });
 
 /** Levels can be skipped: a query sits beside the word groups, at their depth. */
 describe('a hierarchy with skipped levels', () => {
     const WORD_KEYS = ['action', 'first_word', 'label'];
-    const keyed = (n: HierarchyNode<SunburstNode>) => n.data.filterKey;
-    const query = (name: string): SunburstNode => ({ name, filterKey: 'label', value: 1 });
-    const tree = hierarchy<SunburstNode>({
+    const query = (name: string): TreemapNode => ({ name, filterKey: 'label', value: 1 });
+    const tree = hierarchy<TreemapNode>({
         name: 'All activity',
         children: [
             {
@@ -109,8 +108,8 @@ describe('a hierarchy with skipped levels', () => {
         ],
     });
     const [group, google, duckdb, untitled] = tree.children![0].children!;
-    const matches = (n: HierarchyNode<SunburstNode>, state: FilterState) =>
-        nodeMatches(n, state, WORD_KEYS, keyed);
+    const matches = (n: HierarchyNode<TreemapNode>, state: FilterState) =>
+        nodeMatches(n, state, WORD_KEYS);
 
     it('tells apart two siblings of the same name on different dimensions', () => {
         expect(pathKey(group)).not.toBe(pathKey(google));
@@ -142,35 +141,29 @@ describe('isSelected', () => {
             album_name: 'Low Tide',
             track_name: 'Harbour',
         };
-        expect(isSelected(find('The Lanterns', 'Low Tide', 'Harbour'), state, KEYS, keyOf)).toBe(
-            true
-        );
-        expect(isSelected(find('The Lanterns', 'Low Tide', 'Undertow'), state, KEYS, keyOf)).toBe(
-            false
-        );
+        expect(isSelected(find('The Lanterns', 'Low Tide', 'Harbour'), state, KEYS)).toBe(true);
+        expect(isSelected(find('The Lanterns', 'Low Tide', 'Undertow'), state, KEYS)).toBe(false);
     });
 
     it('needs the whole path to match, not just the name', () => {
         const state = { artist_name: 'Mira Vale', track_name: 'Harbour' };
-        expect(isSelected(find('The Lanterns', 'Low Tide', 'Harbour'), state, KEYS, keyOf)).toBe(
-            false
-        );
+        expect(isSelected(find('The Lanterns', 'Low Tide', 'Harbour'), state, KEYS)).toBe(false);
     });
 });
 
 describe('pathFilters', () => {
     it('names every level below the root', () => {
-        expect(pathFilters(find('The Lanterns', 'Low Tide'), keyOf)).toEqual([
+        expect(pathFilters(find('The Lanterns', 'Low Tide'))).toEqual([
             ['artist_name', 'The Lanterns'],
             ['album_name', 'Low Tide'],
         ]);
-        expect(pathFilters(root, keyOf)).toEqual([]);
+        expect(pathFilters(root)).toEqual([]);
     });
 });
 
 describe('hasSelection', () => {
     it('looks only at the hierarchy’s own keys', () => {
-        expect(hasSelection({ year: 2020 }, KEYS)).toBe(false);
+        expect(hasSelection({ year: '2020' }, KEYS)).toBe(false);
         expect(hasSelection({ album_name: 'Low Tide' }, KEYS)).toBe(true);
     });
 });

@@ -1,5 +1,6 @@
 <script lang="ts">
     import type { Snippet } from 'svelte';
+    import { getGuideContext } from '#lib/guide/guide.svelte.ts';
 
     /**
      * A figure in a guide, with the caption that says how to read it.
@@ -12,15 +13,16 @@
      */
     interface Props {
         caption: string;
-        /** Whether the chart can be drawn: there is data and it has arrived. */
-        ready: boolean;
+        /** The anchor something else on the page scrolls to. */
+        id?: string;
+        /** Whether this figure has what it draws, once the guide has been read. */
+        ready?: boolean;
+        /** Said when it has not, by an export that holds none of it. */
+        empty?: string;
+        /** Drawn from an invented example until there is an export. */
+        example?: boolean;
         /** The empty frame's height, roughly the chart's. */
         placeholderHeight?: number;
-        /** Shown in the empty frame. */
-        placeholder?: string;
-        /** Loads the sample from the empty frame, where the module has one. */
-        onSample?: () => void;
-        sampling?: boolean;
         /** Controls that rescale the chart, kept right above it. */
         controls?: Snippet;
         /** Without the card around it: for a figure that lays itself out. */
@@ -30,29 +32,32 @@
 
     let {
         caption,
-        ready,
+        id,
+        ready = true,
+        empty,
+        example = false,
         placeholderHeight = 240,
-        placeholder = 'Drawn from your export, in this tab, once it is loaded.',
-        onSample,
-        sampling = false,
         controls,
         bare = false,
         children,
     }: Props = $props();
+
+    const { guide } = getGuideContext();
+    const drawn = $derived((guide.ready || example) && ready);
 </script>
 
-<figure class="figure">
-    {#if ready && controls}
+<figure class="figure" {id}>
+    {#if drawn && controls}
         <div class="controls">{@render controls()}</div>
     {/if}
-    {#if ready}
+    {#if drawn}
         <div class="canvas" class:bare>{@render children()}</div>
     {:else}
         <div class="placeholder" style:min-height="{placeholderHeight}px">
-            <p>{placeholder}</p>
-            {#if onSample}
-                <button type="button" onclick={onSample} disabled={sampling}>
-                    {sampling ? 'Building the sample…' : 'Draw it with the sample'}
+            <p>{(guide.ready ? empty : undefined) ?? guide.placeholder}</p>
+            {#if guide.offersSample}
+                <button type="button" onclick={guide.loadSample} disabled={guide.sampling}>
+                    {guide.sampling ? 'Building the sample…' : 'Draw it with the sample'}
                 </button>
             {/if}
         </div>
@@ -67,6 +72,7 @@
         flex-direction: column;
         gap: 0.75rem;
         min-width: 0;
+        scroll-margin-top: 1.5rem;
     }
 
     .controls {

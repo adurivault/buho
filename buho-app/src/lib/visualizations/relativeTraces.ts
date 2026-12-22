@@ -1,9 +1,5 @@
-import {
-    ACTIVITY_OTHER,
-    type DayRaceSegmentRows,
-    type DayRecord,
-} from '#lib/data/queries/positionsQueries.ts';
-import { logicalDay, anchorMs } from '#lib/data/geo/daysDataset.ts';
+import { ACTIVITY_OTHER, type DayRaceSegmentRows } from '#lib/data/queries/positionsQueries.ts';
+import { type DayRow, logicalDay, anchorMs } from '#lib/data/geo/daysDataset.ts';
 
 /**
  * Traces with the geography taken out: every one moved so its own starting
@@ -115,7 +111,7 @@ const GAP_MAX_MIN = 45;
  * built separately: shared, an hour of 1 Hz watch fixes would take most of a
  * day's slots and leave the rest of the day coarse.
  */
-export const MAX_KEYFRAMES = 180;
+const MAX_KEYFRAMES = 180;
 
 /** A watch is off between outings; this much silence ends one. */
 const ACTIVITY_BREAK_MIN = 45;
@@ -199,8 +195,8 @@ export function progressOf(min: number, span: number, knee: Knee | null): number
  * so the few tens of metres a phone is wrong by stop sliding whole days against
  * each other.
  */
-export function buildDayTraces(rows: DayRaceSegmentRows, days: DayRecord[] = []): RelativeDataset {
-    const record = new Map<string, DayRecord>();
+export function buildDayTraces(rows: DayRaceSegmentRows, days: DayRow[] = []): RelativeDataset {
+    const record = new Map<string, DayRow>();
     for (const d of days) record.set(d.day, d);
 
     const byDay = new Map<string, number[]>();
@@ -239,9 +235,9 @@ export function buildDayTraces(rows: DayRaceSegmentRows, days: DayRecord[] = [])
  */
 export function buildActivityTraces(
     rows: DayRaceSegmentRows,
-    days: DayRecord[] = []
+    days: DayRow[] = []
 ): RelativeDataset {
-    const record = new Map<string, DayRecord>();
+    const record = new Map<string, DayRow>();
     for (const d of days) record.set(d.day, d);
 
     const tracks: RelativeTrack[] = [];
@@ -309,7 +305,7 @@ export function splitActivities(rows: DayRaceSegmentRows): number[][] {
 
     const claimed = new Uint8Array(rows.numRows);
     const sameRecorder = (a: number, b: number) =>
-        Number(rows.isGarmin[a]) === Number(rows.isGarmin[b]);
+        Number(rows.recorder[a]) === Number(rows.recorder[b]);
 
     /** The unclaimed fix of the same recorder starting at `ms`, nearest first. */
     const linked = (from: number, ms: number): number => {
@@ -370,7 +366,7 @@ export function splitActivities(rows: DayRaceSegmentRows): number[][] {
  * the tail is kept without every ordinary activity finishing in the first tenth
  * of the bar.
  */
-export function activityClock(durations: number[]): { span: number; knee: Knee | null } {
+function activityClock(durations: number[]): { span: number; knee: Knee | null } {
     const sorted = [...durations].sort((a, b) => a - b);
     const span = Math.max(1, sorted[sorted.length - 1] ?? 1);
     const p98 = sorted.length
@@ -409,7 +405,7 @@ function buildFromRows(
     day: string,
     originRow: number,
     originMs: number,
-    record: Map<string, DayRecord>
+    record: Map<string, DayRow>
 ): RelativeTrack | null {
     if (idx.length === 0) return null;
 
@@ -472,7 +468,7 @@ function buildFromRows(
  * of the real origin — a name for a spot you were at — and dropped otherwise,
  * rather than repeated as though it were the answer.
  */
-function cityNear(rec: DayRecord | undefined, lat: number, lon: number, mPerLon: number): string {
+function cityNear(rec: DayRow | undefined, lat: number, lon: number, mPerLon: number): string {
     if (!rec || !rec.startCity || rec.startCity === 'Unknown') return 'Unknown';
     const dx = (rec.startLon - lon) * mPerLon;
     const dy = (rec.startLat - lat) * M_PER_DEG_LAT;
@@ -678,10 +674,7 @@ export function sampleHeads(
  * claims its neighbours rather than being claimed by a one-off passer-by.
  *
  * The traces keep their true shape: only the frame they are measured in moves,
- * by the same amount for every point of a trace. What used to be a whole day
- * shifted sideways becomes what it always was — a first fix that landed a few
- * metres off, now visible as a small scatter at the centre instead of a smear
- * across the entire picture.
+ * by the same amount for every point of a trace.
  */
 export function snapOrigins(tracks: RelativeTrack[], radiusM = ORIGIN_SNAP_M): void {
     const n = tracks.length;

@@ -13,11 +13,8 @@ import {
     TRAIL_WINDOW_MIN,
     type DayTrack,
 } from './dayRaceData';
-import {
-    ACTIVITY_OTHER,
-    type DayRaceSegmentRows,
-    type DayRecord,
-} from '#lib/data/queries/positionsQueries.ts';
+import { ACTIVITY_OTHER, type DayRaceSegmentRows } from '#lib/data/queries/positionsQueries.ts';
+import type { DayRow } from '#lib/data/geo/daysDataset.ts';
 
 const DAY = '2024-01-02';
 const ANCHOR = Date.UTC(2024, 0, 2, 4); // the 04:00 anchor of the logical day
@@ -29,7 +26,7 @@ interface Seg {
     lat: number;
     lon: number;
     stationary?: boolean;
-    garmin?: boolean;
+    watch?: boolean;
     activity?: number;
 }
 
@@ -41,14 +38,14 @@ function mkRows(segs: Seg[]): DayRaceSegmentRows {
         lat: segs.map((s) => s.lat),
         lon: segs.map((s) => s.lon),
         isStationary: segs.map((s) => (s.stationary ? 1 : 0)),
-        isGarmin: segs.map((s) => (s.garmin ? 1 : 0)),
+        recorder: segs.map((s) => (s.watch ? 1 : 0)),
         // Garmin is the one episodic source; everything else is a Timeline.
-        isContinuous: segs.map((s) => (s.garmin ? 0 : 1)),
+        isContinuous: segs.map((s) => (s.watch ? 0 : 1)),
         activity: segs.map((s) => s.activity ?? ACTIVITY_OTHER),
     };
 }
 
-function mkDay(day: string, lat: number, lon: number): DayRecord {
+function mkDay(day: string, lat: number, lon: number): DayRow {
     return {
         day,
         startPlaceId: '',
@@ -98,19 +95,19 @@ describe('buildDayRaceDataset', () => {
      */
     it('skips the home anchor on a day only an episodic source recorded', () => {
         const ds = buildDayRaceDataset(
-            mkRows([{ tStart: 300, tEnd: 300, lat: 11, lon: 21, garmin: true }]),
+            mkRows([{ tStart: 300, tEnd: 300, lat: 11, lon: 21, watch: true }]),
             [mkDay(DAY, 10, 20)]
         );
         const tr = track(ds, DAY);
 
         expect(tr.times[0]).toBe(300);
-        expect([...tr.garmin]).toEqual([1]);
+        expect([...tr.watch]).toEqual([1]);
     });
 
     it('still seeds a day the watch only recorded part of', () => {
         const ds = buildDayRaceDataset(
             mkRows([
-                { tStart: 300, tEnd: 300, lat: 11, lon: 21, garmin: true },
+                { tStart: 300, tEnd: 300, lat: 11, lon: 21, watch: true },
                 { tStart: 400, tEnd: 400, lat: 12, lon: 22 },
             ]),
             [mkDay(DAY, 10, 20)]
@@ -118,7 +115,7 @@ describe('buildDayRaceDataset', () => {
         const tr = track(ds, DAY);
 
         expect(tr.times[0]).toBe(0);
-        expect([...tr.garmin]).toEqual([0, 1, 0]);
+        expect([...tr.watch]).toEqual([0, 1, 0]);
     });
 
     /**
@@ -130,14 +127,14 @@ describe('buildDayRaceDataset', () => {
         const ds = buildDayRaceDataset(
             mkRows([
                 { tStart: 300, tEnd: 300, lat: 11, lon: 21 },
-                { tStart: 400, tEnd: 400, lat: 12, lon: 22, garmin: true },
+                { tStart: 400, tEnd: 400, lat: 12, lon: 22, watch: true },
                 { tStart: 500, tEnd: 500, lat: 13, lon: 23 },
             ]),
             [mkDay(DAY, 10, 20)]
         );
 
         // The seed keyframe at t=0 is the home anchor, which nothing recorded.
-        expect([...track(ds, DAY).garmin]).toEqual([0, 0, 1, 0]);
+        expect([...track(ds, DAY).watch]).toEqual([0, 0, 1, 0]);
     });
 
     it('leaves a day the phone alone recorded unmarked', () => {
@@ -145,7 +142,7 @@ describe('buildDayRaceDataset', () => {
             mkDay(DAY, 10, 20),
         ]);
 
-        expect([...track(ds, DAY).garmin]).toEqual([0, 0]);
+        expect([...track(ds, DAY).watch]).toEqual([0, 0]);
     });
 
     it('only builds days present in cityDays', () => {
@@ -215,8 +212,8 @@ describe('sampleSources', () => {
         buildDayRaceDataset(
             mkRows([
                 { tStart: 60, tEnd: 60, lat: 11, lon: 21 },
-                { tStart: 120, tEnd: 120, lat: 12, lon: 22, garmin: true },
-                { tStart: 180, tEnd: 180, lat: 13, lon: 23, garmin: true },
+                { tStart: 120, tEnd: 120, lat: 12, lon: 22, watch: true },
+                { tStart: 180, tEnd: 180, lat: 13, lon: 23, watch: true },
                 { tStart: 240, tEnd: 240, lat: 14, lon: 24 },
             ]),
             [mkDay(DAY, 10, 20)]
@@ -448,7 +445,7 @@ describe('computePercentileBounds', () => {
             lats,
             lons,
             gapAfter: new Uint8Array(n),
-            garmin: new Uint8Array(n),
+            watch: new Uint8Array(n),
         };
         const bounds = computePercentileBounds([tr]);
         expect(bounds).not.toBeNull();

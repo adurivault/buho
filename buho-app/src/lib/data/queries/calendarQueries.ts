@@ -19,7 +19,6 @@ import { DATA_MODULES, type ModuleId } from '#lib/data/modules.ts';
 import type { HealthMetric } from '#lib/types/health.ts';
 import type { ColorStop } from '#lib/visualizations/signalGrid.ts';
 import { rampFor } from '#lib/visualizations/healthRamp.ts';
-import type { DayValue } from '#lib/calendar/days.ts';
 import type { YearSummary } from '#lib/calendar/years.ts';
 import type { HealthZones, PositionDay, YearData } from '#lib/calendar/yearData.ts';
 import type { QuarterCell } from '#lib/calendar/clock.ts';
@@ -39,10 +38,9 @@ import {
     type QuarterValue,
 } from '#lib/calendar/timeline.ts';
 import { query } from '../db';
-import { measureSql, type Measure } from '../sql/measure';
-import { isIsoDate, type DateRange, type SqlNumber, type SqlText } from './common';
+import { measureConditions, measureSql, type Measure } from '../sql/measure';
+import { isIsoDate, tableWithin, whereClause, type DateRange, type DayAmount } from './common';
 import { getHealthMetrics, getHealthSlots, SLOT_MINUTES } from './healthQueries';
-import { getDailyListeningCalendar } from './temporalQueries';
 
 /** Which modules hold data — `dataStore.loaded`. */
 export type LoadedModules = Record<ModuleId, boolean>;
@@ -128,30 +126,13 @@ export async function getYearSummaries(
                 CAST(MIN(date) AS VARCHAR) AS first_day,
                 CAST(MAX(date) AS VARCHAR) AS last_day
             FROM ${from}
-            WHERE date IS NOT NULL${where ? ` AND ${where}` : ''}
+            ${where ? `WHERE ${where}` : ''}
             GROUP BY 1
             ORDER BY 1
         `;
 
-        try {
-            const rows = await query<{
-                year: SqlNumber;
-                total: SqlNumber;
-                firstDay: SqlText;
-                lastDay: SqlText;
-            }>(sql);
-            for (const row of rows) {
-                summaries.push({
-                    module,
-                    year: Number(row.year),
-                    total: Number(row.total) || 0,
-                    firstDay: String(row.firstDay),
-                    lastDay: String(row.lastDay),
-                });
-            }
-        } catch (error) {
-            console.error(`Failed to total the years of ${module}:`, error);
-        }
+        const rows = await query<Omit<YearSummary, 'module'>>(sql);
+        summaries.push(...rows.map((row) => ({ module, ...row })));
     }
 
     return summaries;
@@ -205,7 +186,13 @@ export async function getYearData(
     const range = { startDate: `${year}-01-01`, endDate: `${year}-12-31` };
 
     if (loaded.listening) {
-        data.listening = await getDailyListeningCalendar(options.measure ?? 'minutes', range);
+        const measure = options.measure ?? 'minutes';
+        data.listening = await getDailyCounts(
+            'plays',
+            measureSql(measure),
+            range,
+            measureConditions(measure)
+        );
     }
     if (loaded.positions) data.positions = await getPositionDays(range);
     if (loaded.messages) data.messages = await getDailyCounts('messages', 'COUNT(*)', range);
@@ -220,28 +207,18 @@ export async function getYearData(
 
 /** One figure a day from one table, for the days in `range` that have rows. */
 async function getDailyCounts(
-    from: 'messages' | 'google_activity' | 'steps' | 'photos',
+    table: 'plays' | 'messages' | 'google_activity' | 'steps' | 'photos',
     figure: string,
-    range: DateRange
-): Promise<DayValue[]> {
-    const sql = `
-        SELECT CAST(date AS VARCHAR) AS date, CAST(${figure} AS DOUBLE) AS value
-        FROM ${from}
-        WHERE date BETWEEN CAST($1 AS DATE) AND CAST($2 AS DATE)
-        GROUP BY date
-        ORDER BY date
-    `;
-
-    try {
-        const rows = await query<{ date: string; value: SqlNumber }>(sql, [
-            range.startDate,
-            range.endDate,
-        ]);
-        return rows.map((row) => ({ date: String(row.date), value: Number(row.value) || 0 }));
-    } catch (error) {
-        console.error(`Failed to count ${from} per day:`, error);
-        return [];
-    }
+    range: DateRange,
+    conditions: string[] = []
+): Promise<DayAmount[]> {
+    return query<DayAmount>(`
+        SELECT CAST(${table}.date AS VARCHAR) AS date, ${figure} AS value
+        FROM ${tableWithin(table, range)}
+        ${whereClause(conditions)}
+        GROUP BY ${table}.date
+        ORDER BY ${table}.date
+    `);
 }
 
 /**
@@ -300,20 +277,7 @@ async function getPositionDays(range: DateRange): Promise<PositionDay[]> {
         ORDER BY km.date
     `;
 
-    try {
-        const rows = await query<{ date: string; km: SqlNumber; city: SqlText }>(sql, [
-            range.startDate,
-            range.endDate,
-        ]);
-        return rows.map((row) => ({
-            date: String(row.date),
-            km: Number(row.km) || 0,
-            city: row.city || null,
-        }));
-    } catch (error) {
-        console.error('Failed to read positions per day:', error);
-        return [];
-    }
+    return query<PositionDay>(sql, [range.startDate, range.endDate]);
 }
 
 /**
@@ -390,19 +354,7 @@ export async function getYearQuarters(
             HAVING ${spec.least ? `${spec.value} >= ${spec.least}` : `${spec.value} > 0`}
             ORDER BY 1, 2
         `;
-        try {
-            const rows = await query<{ date: string; quarter: SqlNumber; value: SqlNumber }>(sql, [
-                `${year}-01-01`,
-                `${year}-12-31`,
-            ]);
-            quarters[id] = rows.map((row) => ({
-                date: String(row.date),
-                quarter: Number(row.quarter),
-                value: Number(row.value) || 0,
-            }));
-        } catch (error) {
-            console.error(`Failed to read ${id} quarter-hour by quarter-hour:`, error);
-        }
+        quarters[id] = await query<QuarterCell>(sql, [`${year}-01-01`, `${year}-12-31`]);
     }
     return quarters;
 }
@@ -439,53 +391,33 @@ export async function getDayTimeline(
     if (!isIsoDate(date)) return timeline;
 
     if (loaded.positions) {
-        const rows = await readDay<PositionRow>(POSITION_ROWS_SQL, date, toPositionRow);
+        const rows = await query<PositionRow>(POSITION_ROWS_SQL, [date]);
         timeline.positions = { bins: speedBins(rows), km: dayKm(rows), points: rows };
     }
     if (loaded.listening) {
-        const plays = await readDay<PlaySpan>(PLAYS_SQL, date, toPlaySpan);
+        const plays = await query<PlaySpan>(PLAYS_SQL, [date]);
         timeline.listening = { plays, sessions: listeningSessions(plays) };
     }
     if (loaded.messages) {
-        timeline.messages = messagesByConversation(
-            await readDay<MessageTick>(MESSAGES_SQL, date, toMessageTick)
-        );
+        timeline.messages = messagesByConversation(await query<MessageTick>(MESSAGES_SQL, [date]));
     }
     if (loaded.activity) {
-        timeline.activity = await readDay<ActivityEvent>(ACTIVITY_SQL, date, toActivityEvent);
+        timeline.activity = await query<ActivityEvent>(ACTIVITY_SQL, [date]);
     }
     if (loaded.photos) {
-        timeline.photos = await readDay<PhotoEvent>(PHOTOS_SQL, date, toPhotoEvent);
+        timeline.photos = await query<PhotoEvent>(PHOTOS_SQL, [date]);
     }
     if (loaded.steps) {
-        timeline.steps = quarterSeries(await readDay<QuarterValue>(STEPS_SQL, date, toQuarter));
+        timeline.steps = quarterSeries(await query<QuarterValue>(STEPS_SQL, [date]));
     }
     if (loaded.health) {
         timeline.heartRate = {
-            quarters: quarterSeries(await readDay<QuarterValue>(HEART_RATE_SQL, date, toQuarter)),
+            quarters: quarterSeries(await query<QuarterValue>(HEART_RATE_SQL, [date])),
             stops: options.heartRateStops ?? (await getHeartRateStops()),
         };
     }
     return timeline;
 }
-
-/** Run one of the day's statements for `date` (bound as `$1`) and shape its rows. */
-async function readDay<T>(
-    sql: string,
-    date: string,
-    shape: (row: Record<string, unknown>) => T
-): Promise<T[]> {
-    try {
-        return (await query<Record<string, unknown>>(sql, [date])).map(shape);
-    } catch (error) {
-        console.error(`Failed to read ${date} for the calendar:`, error);
-        return [];
-    }
-}
-
-const num = (value: unknown): number => Number(value) || 0;
-const text = (value: unknown): string | null =>
-    typeof value === 'string' && value !== '' ? value : null;
 
 /**
  * How far back a stay may have begun and still reach into the day.
@@ -534,8 +466,8 @@ const POSITION_ROWS_SQL = `
             segment_type = 'stationary'
     )
     SELECT
-        CAST((epoch(started) - epoch(CAST($1 AS DATE))) / 60.0 AS DOUBLE) AS start_minute,
-        CAST((epoch(ended) - epoch(CAST($1 AS DATE))) / 60.0 AS DOUBLE) AS end_minute,
+        CAST((epoch(started) - epoch(CAST($1 AS DATE))) / 60.0 AS DOUBLE) AS start,
+        CAST((epoch(ended) - epoch(CAST($1 AS DATE))) / 60.0 AS DOUBLE) AS "end",
         stationary,
         CAST(lat AS DOUBLE) AS lat,
         CAST(lon AS DOUBLE) AS lon,
@@ -545,37 +477,16 @@ const POSITION_ROWS_SQL = `
     ORDER BY started
 `;
 
-function toPositionRow(row: Record<string, unknown>): PositionRow {
-    return {
-        start: num(row.startMinute),
-        end: num(row.endMinute),
-        stationary: row.stationary === true,
-        lat: num(row.lat),
-        lon: num(row.lon),
-        city: text(row.city),
-        meters: num(row.meters),
-    };
-}
-
 const PLAYS_SQL = `
     SELECT
-        ${MINUTE_OF_DAY_SQL} AS start_minute,
-        CAST(ms_played / 60000.0 AS DOUBLE) AS minutes,
+        ${MINUTE_OF_DAY_SQL} AS start,
+        ms_played / 60000.0 AS minutes,
         track_name AS track,
         artist_name AS artist
     FROM plays
     WHERE date = CAST($1 AS DATE)
     ORDER BY timestamp
 `;
-
-function toPlaySpan(row: Record<string, unknown>): PlaySpan {
-    return {
-        start: num(row.startMinute),
-        minutes: row.minutes == null ? null : Number(row.minutes),
-        track: text(row.track),
-        artist: text(row.artist),
-    };
-}
 
 /**
  * How much of each message the day's read takes: enough for the start the
@@ -599,17 +510,6 @@ const MESSAGES_SQL = `
     ORDER BY timestamp
 `;
 
-function toMessageTick(row: Record<string, unknown>): MessageTick {
-    return {
-        conversation: String(row.conversation ?? ''),
-        contact: String(row.contact ?? ''),
-        sender: String(row.sender ?? ''),
-        text: String(row.text ?? ''),
-        minute: num(row.minute),
-        sent: row.sent === true,
-    };
-}
-
 const ACTIVITY_SQL = `
     SELECT ${MINUTE_OF_DAY_SQL} AS minute, service, action, label
     FROM google_activity
@@ -617,31 +517,12 @@ const ACTIVITY_SQL = `
     ORDER BY timestamp
 `;
 
-function toActivityEvent(row: Record<string, unknown>): ActivityEvent {
-    return {
-        minute: num(row.minute),
-        service: String(row.service ?? ''),
-        action: String(row.action ?? ''),
-        label: String(row.label ?? ''),
-    };
-}
-
 const PHOTOS_SQL = `
-    SELECT ${MINUTE_OF_DAY_SQL} AS minute, kind, subtype, filename, uuid
+    SELECT ${MINUTE_OF_DAY_SQL} AS minute, kind, subtype, COALESCE(filename, '') AS filename, uuid
     FROM photos
     WHERE date = CAST($1 AS DATE)
     ORDER BY timestamp
 `;
-
-function toPhotoEvent(row: Record<string, unknown>): PhotoEvent {
-    return {
-        minute: num(row.minute),
-        kind: row.kind === 'video' ? 'video' : 'photo',
-        subtype: row.subtype == null ? null : String(row.subtype),
-        filename: String(row.filename ?? ''),
-        uuid: String(row.uuid ?? ''),
-    };
-}
 
 const STEPS_SQL = `
     SELECT ${QUARTER_SQL} AS quarter, CAST(SUM(steps) AS DOUBLE) AS value
@@ -658,7 +539,3 @@ const HEART_RATE_SQL = `
     GROUP BY 1
     ORDER BY 1
 `;
-
-function toQuarter(row: Record<string, unknown>): QuarterValue {
-    return { quarter: num(row.quarter), value: num(row.value) };
-}

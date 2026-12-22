@@ -1,5 +1,3 @@
-// @vitest-environment node
-//
 // The WhatsApp guide's queries against the real DuckDB engine.
 //
 // The chats go in through the WhatsApp parser, the row builder and the table's
@@ -8,14 +6,9 @@
 // rows only. Dates are written day first, the way the parser reads them by
 // default, and stored as local wall-clock time, so nothing moves with the time
 // zone the suite runs in.
-import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
-import {
-    headlessQuery,
-    openHeadlessDuckDB,
-    type HeadlessConnection,
-    type HeadlessDuckDB,
-} from '../db/headless.testutil';
-import { MESSAGES_TABLE } from '../db/messages';
+import { describe, it, expect, beforeAll } from 'vitest';
+import { useHeadlessEngine } from '../db/headless.testutil';
+import { MESSAGES_TABLE, insertRows } from '../db';
 import { buildMessageRows } from '../import/buildRows';
 import { parseWhatsappChat } from '../sources/whatsappText/parser';
 import type { ImportEntry } from '../sources/types';
@@ -32,19 +25,11 @@ import {
     getReplyTimes,
 } from './messagesGuideQueries';
 
-const runQuery = vi.hoisted(() => vi.fn());
-vi.mock('../db', async (importOriginal) => ({
-    ...(await importOriginal<typeof import('../db')>()),
-    query: runQuery,
-}));
-
-let db: HeadlessDuckDB;
-let conn: HeadlessConnection;
+useHeadlessEngine();
 
 const entry = (name: string, text: string): ImportEntry => ({
     path: name,
     name,
-    binary: false,
     peek: async (length) => text.slice(0, length),
     text: async () => text,
     bytes: async () => new TextEncoder().encode(text),
@@ -111,39 +96,12 @@ const MESSENGER: ParsedThread = {
     })),
 };
 
-const literal = (value: unknown) =>
-    value === null || value === undefined
-        ? 'NULL'
-        : typeof value === 'string'
-          ? `'${value.replace(/'/g, "''")}'`
-          : typeof value === 'boolean'
-            ? String(value).toUpperCase()
-            : String(value);
-
 beforeAll(async () => {
-    ({ db, conn } = await openHeadlessDuckDB());
-    runQuery.mockImplementation(headlessQuery(conn));
-
     const chats = [
         parseWhatsappChat(SAM, entry('WhatsApp Chat with Sam.txt', SAM))!,
         parseWhatsappChat(CLUB, entry('WhatsApp Chat with Climbing club.txt', CLUB))!,
     ].map((thread) => ({ ...thread, sourceId: 'whatsapp-text' }));
-    const { rows } = buildMessageRows([...chats, MESSENGER]);
-
-    conn.query(`CREATE TABLE messages (${MESSAGES_TABLE.schema})`);
-    const records = rows.map((row) => MESSAGES_TABLE.toRecord(row) as Record<string, unknown>);
-    const columns = Object.keys(records[0]);
-    conn.query(
-        `INSERT INTO messages (${columns.join(', ')}) VALUES ${records
-            .map((record) => `(${columns.map((column) => literal(record[column])).join(', ')})`)
-            .join(', ')}`
-    );
-    conn.query('UPDATE messages SET msg_index = rowid');
-});
-
-afterAll(() => {
-    conn?.close();
-    db?.terminate?.();
+    await insertRows(MESSAGES_TABLE, buildMessageRows([...chats, MESSENGER]));
 });
 
 describe('getChatsSummary', () => {
@@ -153,8 +111,6 @@ describe('getChatsSummary', () => {
             chats: 2,
             groups: 1,
             messages: 10,
-            days: 2,
-            spanDays: 2,
             firstDate: '2024-03-01',
             lastDate: '2024-03-02',
             selves: ['Alex'],
@@ -183,17 +139,17 @@ describe('getChatWeekHours', () => {
     // 1 March 2024 was a Friday, the 2nd a Saturday.
     it('counts every message by weekday and hour', async () => {
         expect(await getChatWeekHours('whatsapp')).toEqual([
-            { dow: 5, hour: 9, messages: 4 },
-            { dow: 5, hour: 18, messages: 4 },
-            { dow: 6, hour: 10, messages: 2 },
+            { dow: 5, hour: 9, value: 4 },
+            { dow: 5, hour: 18, value: 4 },
+            { dow: 6, hour: 10, value: 2 },
         ]);
     });
 
     it('keeps to one side when asked', async () => {
         expect(await getChatWeekHours('whatsapp', 'sent')).toEqual([
-            { dow: 5, hour: 9, messages: 2 },
-            { dow: 5, hour: 18, messages: 1 },
-            { dow: 6, hour: 10, messages: 1 },
+            { dow: 5, hour: 9, value: 2 },
+            { dow: 5, hour: 18, value: 1 },
+            { dow: 6, hour: 10, value: 1 },
         ]);
     });
 });
@@ -201,8 +157,8 @@ describe('getChatWeekHours', () => {
 describe('getChatDays', () => {
     it('counts the messages of each day', async () => {
         expect(await getChatDays('whatsapp')).toEqual([
-            { date: '2024-03-01', messages: 8 },
-            { date: '2024-03-02', messages: 2 },
+            { date: '2024-03-01', value: 8 },
+            { date: '2024-03-02', value: 2 },
         ]);
     });
 });
@@ -247,7 +203,9 @@ describe('getChatPoints', () => {
             x: Date.UTC(2024, 2, 1),
             y: 9,
             matched: true,
-            metadata: { chat: 'Sam', sender: 'Sam', sentAt: '2024-03-01 09:00:00' },
+            chat: 'Sam',
+            sender: 'Sam',
+            at: '2024-03-01 09:00:00',
         });
     });
 });
@@ -315,12 +273,12 @@ describe('a window', () => {
     it('narrows every figure to its days', async () => {
         expect(await getChatsSummary('whatsapp', range)).toMatchObject({
             messages: 2,
-            days: 1,
             firstDate: '2024-03-02',
             lastDate: '2024-03-02',
         });
         expect(count(await getChatRanking('whatsapp', 8, range))).toBe(2);
-        expect(count(await getChatWeekHours('whatsapp', null, range))).toBe(2);
+        const week = await getChatWeekHours('whatsapp', null, range);
+        expect(week.reduce((sum, cell) => sum + cell.value, 0)).toBe(2);
         expect(await getChatPoints('whatsapp', range)).toHaveLength(2);
         expect(count(await getGapBins('whatsapp', range))).toBeLessThanOrEqual(2);
         const replies = await getReplyTimes('whatsapp', range);

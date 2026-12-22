@@ -1,12 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { WEEKDAY_NAMES, hourLabel, peakCell, weekHourChart } from './weekHour';
+import { hourLabel } from '#lib/utils/dates.ts';
+import { WEEKDAY_NAMES, peakCell, weekHourChart } from './weekHour';
 
 const options = {
     module: 'activity' as const,
     label: 'Entries by weekday and hour',
     legend: 'Entries',
     format: (value: number) => value.toLocaleString(),
-    empty: 'Nothing here.',
 };
 
 const cells = [
@@ -30,13 +30,10 @@ describe('weekHourChart', () => {
         expect(fills.filter((fill) => fill === 'var(--chart-grid)')).toHaveLength(7 * 24 - 3);
     });
 
-    it('names itself, and says so when there is nothing to draw', () => {
+    it('names itself', () => {
         expect(weekHourChart(cells, options).querySelector('svg')?.getAttribute('aria-label')).toBe(
             'Entries by weekday and hour'
         );
-        const empty = weekHourChart([], options);
-        expect(empty.classList.contains('chart-empty')).toBe(true);
-        expect(empty).toHaveTextContent('Nothing here.');
     });
 });
 

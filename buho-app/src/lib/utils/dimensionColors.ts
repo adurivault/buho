@@ -8,7 +8,7 @@ import { themeStore } from '#lib/stores/themeStore.svelte.ts';
 import { peakColor, themeHex } from '#lib/visualizations/themeColors.ts';
 
 /**
- * The eight categorical hues, one set per theme: the sunburst's branch palette,
+ * The eight categorical hues, one set per theme: the treemap's branch palette,
  * the only one validated against both chart surfaces (lightness band, chroma
  * floor, adjacent colour-blind separation). The dark values are stepped for the
  * dark surface, not the light ones reused.
@@ -163,7 +163,7 @@ export function participantColor(sender: string): string {
 }
 
 /** Pins a value's color instead of letting first-seen order pick it. */
-export function presetColor(key: string, value: string, color: () => string): void {
+function presetColor(key: string, value: string, color: () => string): void {
     let dimPresets = presets.get(key);
     if (!dimPresets) {
         dimPresets = new Map();

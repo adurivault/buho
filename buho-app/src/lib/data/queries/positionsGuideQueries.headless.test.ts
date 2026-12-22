@@ -1,18 +1,11 @@
-// @vitest-environment node
-//
 // The Timeline guide's queries against the real DuckDB engine.
 //
 // The rows go in through the Timeline parser and the table's own staging spec,
 // with one watch point beside them: a watch writes moving rows too, and none of
 // what these queries count (visits, activity types, place ids) is its to give.
-import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
-import {
-    headlessQuery,
-    openHeadlessDuckDB,
-    type HeadlessConnection,
-    type HeadlessDuckDB,
-} from '../db/headless.testutil';
-import { LOCATION_SEGMENTS_TABLE, POSITIONS_VIEW_SQL } from '../db';
+import { describe, it, expect, beforeAll } from 'vitest';
+import { useHeadlessEngine } from '../db/headless.testutil';
+import { LOCATION_SEGMENTS_TABLE, insertRows, query } from '../db';
 import { parseTimelineData } from '../sources/googleTimeline/parse';
 import type { LocationSegment } from '#lib/types/positions.ts';
 import {
@@ -23,14 +16,7 @@ import {
 } from './positionsGuideQueries';
 import { getSpeedDistribution } from './positionsQueries';
 
-const runQuery = vi.hoisted(() => vi.fn());
-vi.mock('../db', async (importOriginal) => ({
-    ...(await importOriginal<typeof import('../db')>()),
-    query: runQuery,
-}));
-
-let db: HeadlessDuckDB;
-let conn: HeadlessConnection;
+useHeadlessEngine();
 
 const visit = (start: string, end: string, placeID: string, semanticType: string) => ({
     startTime: start,
@@ -69,6 +55,7 @@ const TIMELINE = parseTimelineData([
 const WATCH: LocationSegment = {
     ...TIMELINE[0],
     source: 'garmin',
+    timestamp: '2024-03-01 20:00:00',
     segmentType: 'moving',
     activityType: 'running',
     semanticType: null,
@@ -77,36 +64,7 @@ const WATCH: LocationSegment = {
     speedKmh: 10,
 };
 
-const literal = (value: unknown) =>
-    value === null || value === undefined
-        ? 'NULL'
-        : typeof value === 'string'
-          ? `'${value.replace(/'/g, "''")}'`
-          : typeof value === 'boolean'
-            ? String(value).toUpperCase()
-            : String(value);
-
-beforeAll(async () => {
-    ({ db, conn } = await openHeadlessDuckDB());
-    runQuery.mockImplementation(headlessQuery(conn));
-
-    conn.query(`CREATE TABLE location_segments (${LOCATION_SEGMENTS_TABLE.schema})`);
-    const rows = [...TIMELINE, WATCH].map(
-        (segment) => LOCATION_SEGMENTS_TABLE.toRecord(segment) as Record<string, unknown>
-    );
-    const columns = Object.keys(rows[0]);
-    conn.query(
-        `INSERT INTO location_segments (${columns.join(', ')}) VALUES ${rows
-            .map((row) => `(${columns.map((column) => literal(row[column])).join(', ')})`)
-            .join(', ')}`
-    );
-    conn.query(POSITIONS_VIEW_SQL);
-});
-
-afterAll(() => {
-    conn?.close();
-    db?.terminate?.();
-});
+beforeAll(() => insertRows(LOCATION_SEGMENTS_TABLE, [...TIMELINE, WATCH]));
 
 describe('getTimelineSummary', () => {
     it('counts each kind of entry, and the time in visits and in activities', async () => {
@@ -128,16 +86,16 @@ describe('getTimelineSummary', () => {
 describe('getDayPoints', () => {
     it("lists a day's points in order, leaving Google's visits and activities out", async () => {
         const points = await getDayPoints('2024-03-01');
-        // The watch's fix at midnight, then the three path points; no visit, no activity.
+        // The three path points, then the watch's fix; no visit, no activity.
         expect(points.map((point) => point.at.slice(11, 16))).toEqual([
-            '00:00',
             '08:00',
             '08:15',
             '08:30',
+            '20:00',
         ]);
-        expect(points[1].meters).toBeGreaterThan(0);
-        expect(points[3].meters).toBeNull();
-        expect(points[1].minute).toBeCloseTo(8 * 60);
+        expect(points[0].meters).toBeGreaterThan(0);
+        expect(points[2].meters).toBeNull();
+        expect(points[0].minute).toBeCloseTo(8 * 60);
     });
 
     it('has nothing for a day without points', async () => {
@@ -150,7 +108,7 @@ describe('getRandomPoint', () => {
         for (let i = 0; i < 5; i++) {
             const point = await getRandomPoint();
             expect(point).not.toBeNull();
-            expect(['00:00', '08:00', '08:15', '08:30']).toContain(point!.at.slice(11, 16));
+            expect(['08:00', '08:15', '08:30', '20:00']).toContain(point!.at.slice(11, 16));
             expect(point!.date).toBe(point!.at.slice(0, 10));
         }
     });
@@ -162,7 +120,7 @@ describe('getZoneHours', () => {
     });
 
     it('adds up the time per zone once it has', async () => {
-        conn.query(`
+        await query(`
             UPDATE location_segments
             SET country = 'France', region = 'Auvergne-Rhône-Alpes', nearest_city = 'Valence'
             WHERE source = 'google-timeline'
@@ -173,7 +131,7 @@ describe('getZoneHours', () => {
             country: 'France',
             region: 'Auvergne-Rhône-Alpes',
             department: null,
-            city: 'Valence',
+            nearestCity: 'Valence',
         });
         expect(zones[0].hours).toBeGreaterThan(13);
     });
@@ -195,6 +153,6 @@ describe('a window', () => {
         const never = { startDate: '1990-01-01', endDate: '1990-12-31' };
         expect(await getRandomPoint(never)).toBeNull();
         expect(await getZoneHours(never)).toEqual([]);
-        expect((await getSpeedDistribution(never))?.totalLegs).toBe(0);
+        expect(await getSpeedDistribution(never)).toBeNull();
     });
 });

@@ -1,6 +1,6 @@
 import { gunzipChunks } from '#lib/data/formats/gunzip.ts';
 import type { LocationSegment } from '#lib/types/positions.ts';
-import type { ImportEntry, SourceParser } from '../types';
+import type { ImportEntry, SourceParser, ParsedRows } from '../types';
 import { forEachTimelineItem } from './items';
 import { itemSegments, type OffsetCursor } from './segments';
 
@@ -30,10 +30,8 @@ function* pieces(bytes: Uint8Array): Generator<Uint8Array> {
  * than workouts, like Google Timeline, and wherever both recorded the same
  * minute the overlap is settled at the storage layer, not here.
  */
-export const arcParser: SourceParser<'positions'> = {
+export const arcParser: SourceParser = {
     id: 'arc',
-    label: 'Arc Timeline',
-    dataset: 'positions',
 
     match(entry: ImportEntry, peek: string): number {
         // A gzipped file can't be peeked without inflating it whole, so it is
@@ -43,7 +41,7 @@ export const arcParser: SourceParser<'positions'> = {
         return /\.json$/i.test(entry.name) && peek.includes('"timelineItems"') ? 3 : 0;
     },
 
-    async parse(entries: ImportEntry[]): Promise<LocationSegment[]> {
+    async parse(entries: ImportEntry[]): Promise<ParsedRows> {
         const segments: LocationSegment[] = [];
         // Shared across files: a day file with no samples at all still takes
         // the offset of the day before.
@@ -67,6 +65,6 @@ export const arcParser: SourceParser<'positions'> = {
             }
         }
 
-        return segments;
+        return { positions: segments };
     },
 };

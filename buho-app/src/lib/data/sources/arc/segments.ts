@@ -1,7 +1,7 @@
 import type { LocationSegment } from '#lib/types/positions.ts';
 import { haversineMeters } from '#lib/data/geo/haversine.ts';
 import { trackSegments, type TrackFix } from '#lib/data/geo/trackSegments.ts';
-import { wallClock } from '#lib/utils/wallClock.ts';
+import { wallClock } from '#lib/utils/dates.ts';
 import type { RawArcCoordinate, RawArcItem, RawArcSample } from './types';
 
 /**
@@ -24,7 +24,7 @@ export const MAX_ACCURACY_METERS = 100;
 /** A trip keeps a fix when this long has passed since the last one kept… */
 export const THIN_SECONDS = 30;
 /** …or when it has moved this far from it, so fast trips keep their bends. */
-export const THIN_METERS = 200;
+const THIN_METERS = 200;
 
 /**
  * Arc's activity names, in the vocabulary the `activity_type` column already
@@ -121,7 +121,7 @@ export function readFixes(samples: RawArcSample[], fallbackOffset: number): Trac
  * first, plus the trip's two ends — so it still starts where the last visit
  * ended and stops where the next one begins.
  */
-export function thinFixes(fixes: TrackFix[]): TrackFix[] {
+function thinFixes(fixes: TrackFix[]): TrackFix[] {
     if (fixes.length <= 2) return fixes;
     const kept = [fixes[0]];
     for (let i = 1; i < fixes.length - 1; i++) {

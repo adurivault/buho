@@ -68,8 +68,8 @@ describe('analytics buckets', () => {
 
 describe('failureReason', () => {
     it('takes the code from a failure Buho raised itself', () => {
-        // The message is what the user reads; classifying by sniffing it is how
-        // "…split across several zips…" used to be filed as a zip failure.
+        // The message is what the user reads; classifying by sniffing it would file
+        // "…split across several zips…" as a zip failure.
         expect(
             failureReason(
                 new ImportError(
@@ -126,9 +126,7 @@ describe('pageContext', () => {
         expect(pageContext()).toEqual({ page: 'home', mode: 'home' });
     });
 
-    it('names every module, not the three the list started with', () => {
-        // A drop made from /steps used to report "none", which is what made the
-        // Garmin and Google Activity imports unattributable.
+    it('names every module', () => {
         for (const module of DATA_MODULES) {
             setPath(`${module.section}/explore`);
             expect(pageContext().page).toBe(module.id);
@@ -215,8 +213,8 @@ describe('event emission', () => {
 });
 
 /**
- * The two errors that reach `window.onerror` look nothing alike once you have
- * the browser's own tell, and used to be reported as though they did.
+ * The two errors that reach `window.onerror` are told apart by what the
+ * browser says of each.
  */
 describe('error tracking', () => {
     /** What the browser hands over when the throwing script is another origin's. */

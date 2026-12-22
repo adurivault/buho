@@ -1,13 +1,7 @@
 import * as d3 from 'd3';
+import type { DayAmount } from '#lib/data/queries/common.ts';
 import type { ModuleId } from '#lib/data/modules.ts';
 import { CHART, createChart, emptyChart, formatTick, rampLegend, sequentialRamp } from './chart';
-
-/** One day's value: minutes of listening, kilometres travelled… */
-export interface DayValue {
-    /** `YYYY-MM-DD`. */
-    date: string;
-    value: number;
-}
 
 const STRIP_HEIGHT = 18;
 const STRIP_GAP = 6;
@@ -18,7 +12,7 @@ const STRIP_GAP = 6;
  * spring lines up with the same weeks of the other years.
  */
 export function yearStripsChart(
-    data: DayValue[],
+    data: DayAmount[],
     options: {
         width?: number;
         /** Whose colours. */

@@ -1,50 +1,41 @@
-<script lang="ts" generics="T">
-    import type { Action } from 'svelte/action';
+<script lang="ts">
     import ShareMenu from '#lib/components/ShareMenu.svelte';
     import type { ShareSource } from '#lib/export/index.ts';
 
-    type Props = {
-        /** Builds the chart from the data: one of the D3 factories. */
-        chartFn: (data: T) => HTMLElement | SVGElement;
-        data: T;
+    interface Props {
+        /**
+         * Builds the chart at the width given: one of the D3 factories. Drawn
+         * again when anything it reads changes.
+         */
+        chart: (width: number) => HTMLElement | SVGElement;
+        /**
+         * The narrowest the chart is drawn; on a smaller screen it scrolls.
+         * Left out for a chart that has a size of its own.
+         */
+        minWidth?: number;
         /**
          * Turns on the share control. The name is the file-name stem and the
          * analytics id, so it must be a literal — never a value out of the data.
          */
         share?: { name: string; title?: string; caption?: string };
-    };
+    }
 
-    let { chartFn, data, share }: Props = $props();
+    let { chart, minWidth, share }: Props = $props();
 
     let container = $state<HTMLElement | undefined>(undefined);
+    let available = $state(0);
+    const width = $derived(minWidth === undefined ? 0 : Math.max(minWidth, available));
 
     const shareSource = $derived<ShareSource | null>(
         share ? { ...share, element: () => container } : null
     );
-
-    const renderChart: Action<HTMLElement, { fn: typeof chartFn; chartData: typeof data }> = (
-        node,
-        { fn, chartData }
-    ) => {
-        node.appendChild(fn(chartData));
-
-        return {
-            update({ fn, chartData }) {
-                node.innerHTML = '';
-                node.appendChild(fn(chartData));
-            },
-            destroy() {
-                node.innerHTML = '';
-            },
-        };
-    };
 </script>
 
-<div class="chart-frame">
+<div class="chart-frame" bind:clientWidth={available}>
     <div
         bind:this={container}
         class="chart-scroll"
-        use:renderChart={{ fn: chartFn, chartData: data }}
+        {@attach (node) => node.replaceChildren(chart(width))}
     ></div>
 
     {#if shareSource}

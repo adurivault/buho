@@ -4,7 +4,7 @@ import '@testing-library/jest-dom/vitest';
 import { tick } from 'svelte';
 import DropOverlay from './DropOverlay.svelte';
 import { dataStore } from '#lib/stores/dataStore.svelte.ts';
-import { openModal, closeModal } from '#lib/stores/uiStore.svelte.ts';
+import { openModal, closeModal } from '#lib/stores/modals.svelte.ts';
 
 /**
  * jsdom has no real DragEvent, and `dataTransfer` is the only part that matters

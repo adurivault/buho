@@ -1,13 +1,13 @@
 <script lang="ts">
     import * as d3 from 'd3';
-    import type { DayRecord } from '#lib/data/queries/positionsQueries.ts';
+    import type { DayRow } from '#lib/data/geo/daysDataset.ts';
     import { sequentialRamp } from '#lib/visualizations/d3/chart.ts';
 
     let {
         data,
         yearWidth = 760,
         columns = 2,
-    }: { data: DayRecord[]; yearWidth?: number; columns?: number } = $props();
+    }: { data: DayRow[]; yearWidth?: number; columns?: number } = $props();
 
     let svgEl: SVGSVGElement;
     let tip = $state<{ x: number; y: number; title: string; value: string } | null>(null);

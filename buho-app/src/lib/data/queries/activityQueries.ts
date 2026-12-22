@@ -1,6 +1,5 @@
-import type { SqlNumber, SqlText } from './common';
+import { EXPLORER_POINT_SQL, UNSEARCHED_SQL, type ExplorerPoint } from './points';
 import { query } from '#lib/data/db/index.ts';
-import type { ConnectablePoint } from '#lib/data/queries/behaviorQueries.ts';
 import type { SearchablePoint } from '#lib/explorer/search.ts';
 import { siteOf } from '#lib/utils/site.ts';
 
@@ -73,7 +72,7 @@ export function queryFirstWord(action: string, label: string): string {
     return clean(words[0]);
 }
 
-export interface ActivityBasePoint extends ConnectablePoint, SearchablePoint {
+export interface ActivityBasePoint extends ExplorerPoint, SearchablePoint {
     actId: number;
     fService: string;
     fAction: string;
@@ -81,8 +80,6 @@ export interface ActivityBasePoint extends ConnectablePoint, SearchablePoint {
     fAd: string;
     /** "Located" | "No location" — only a slice of entries carry coordinates. */
     fLocated: string;
-    dow: string;
-    year: string;
     label: string;
     secondary: string;
     /** Host the entry left Google for; '' when it stayed inside Google. */
@@ -102,104 +99,32 @@ export interface ActivityBasePoint extends ConnectablePoint, SearchablePoint {
 }
 
 /**
- * All constellation points, loaded ONCE. The point set never changes with the
- * filters (`matched` is recomputed in JS), which avoids rebuilding the quadtree
- * on every interaction — same contract as the two other explorers.
+ * Every point of the explorer, whatever the filters: they are applied in the page.
  *
  * Every service lands in the same set on purpose: the whole point of stacking
  * them is seeing a search, a video and a map lookup on one timeline.
  */
 export async function getActivityBasePoints(): Promise<ActivityBasePoint[]> {
-    const sql = `
+    const rows = await query<Omit<ActivityBasePoint, 'fSite' | 'fFirstWord'>>(`
         SELECT
-            act_id as actId,
-            CAST(epoch(DATE(timestamp)) * 1000 AS BIGINT) as x,
-            CAST(hour(timestamp) + (minute(timestamp) / 60.0) + (second(timestamp) / 3600.0) AS DOUBLE) as y,
-            CAST(timestamp AS VARCHAR) as happenedAt,
-            service as fService,
-            COALESCE(NULLIF(TRIM(action), ''), 'other') as fAction,
-            CASE WHEN is_ad THEN 'Ad' ELSE 'Organic' END as fAd,
-            CASE WHEN lat IS NOT NULL THEN 'Located' ELSE 'No location' END as fLocated,
-            CAST(DAYOFWEEK(timestamp) AS VARCHAR) as dow,
-            CAST(YEAR(timestamp) AS VARCHAR) as year,
-            COALESCE(label, '') as label,
-            COALESCE(secondary, '') as secondary,
-            COALESCE(domain, '') as fDomain,
-            COALESCE(origin, '') as fOrigin,
+            act_id,
+            ${EXPLORER_POINT_SQL},
+            ${UNSEARCHED_SQL},
+            service AS f_service,
+            action AS f_action,
+            CASE WHEN is_ad THEN 'Ad' ELSE 'Organic' END AS f_ad,
+            CASE WHEN lat IS NOT NULL THEN 'Located' ELSE 'No location' END AS f_located,
+            COALESCE(label, '') AS label,
+            COALESCE(secondary, '') AS secondary,
+            COALESCE(domain, '') AS f_domain,
+            COALESCE(origin, '') AS f_origin,
             url
         FROM google_activity
-        WHERE timestamp IS NOT NULL
-        ORDER BY x ASC
-    `;
-
-    try {
-        const result = await query<{
-            actId: SqlNumber;
-            x: SqlNumber;
-            y: SqlNumber;
-            happenedAt: string;
-            fService: string;
-            fAction: string;
-            fAd: string;
-            fLocated: string;
-            dow: string;
-            year: string;
-            label: string;
-            secondary: string;
-            fDomain: string;
-            fOrigin: string;
-            url: SqlText;
-        }>(sql);
-        return result.map((row) => ({
-            actId: Number(row.actId) || 0,
-            x: Number(row.x),
-            y: Number(row.y),
-            matched: true,
-            metadata: {
-                service: row.fService,
-                action: row.fAction,
-                label: row.label,
-                secondary: row.secondary,
-                happenedAt: row.happenedAt,
-                url: row.url ?? null,
-            },
-            fService: row.fService ?? 'unknown',
-            fAction: row.fAction ?? 'other',
-            fAd: row.fAd,
-            fLocated: row.fLocated,
-            dow: String(row.dow),
-            year: String(row.year),
-            label: row.label ?? '',
-            secondary: row.secondary ?? '',
-            fDomain: row.fDomain ?? '',
-            fSite: siteOf(row.fDomain ?? ''),
-            fOrigin: row.fOrigin ?? '',
-            fFirstWord: queryFirstWord(row.fAction ?? '', row.label ?? ''),
-            url: row.url ?? null,
-            searchTerm: '',
-            searchMask: 0,
-        }));
-    } catch (error) {
-        console.error('Failed to load activity base points:', error);
-        return [];
-    }
-}
-
-/** [min, max] of the stored days, in epoch ms — the constellation's x domain. */
-export async function getActivityTimeDomain(): Promise<[number, number] | null> {
-    const sql = `
-        SELECT
-            CAST(epoch(DATE(MIN(timestamp))) * 1000 AS BIGINT) as lo,
-            CAST(epoch(DATE(MAX(timestamp))) * 1000 AS BIGINT) as hi
-        FROM google_activity
-        WHERE timestamp IS NOT NULL
-    `;
-
-    try {
-        const [row] = await query<{ lo: SqlNumber; hi: SqlNumber }>(sql);
-        if (!row || row.lo == null || row.hi == null) return null;
-        return [Number(row.lo), Number(row.hi)];
-    } catch {
-        return null;
-    }
+        ORDER BY timestamp
+    `);
+    return rows.map((row) => ({
+        ...row,
+        fSite: siteOf(row.fDomain),
+        fFirstWord: queryFirstWord(row.fAction, row.label),
+    }));
 }

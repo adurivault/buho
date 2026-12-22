@@ -1,23 +1,12 @@
-import { queryColumnar, createTable, dropTable, insertData } from '../db';
+import { POSITION_DAYS_TABLE, queryColumnar, replaceRows } from '../db';
 import { computeDays, type DaySegment } from './daysDataset';
-
-const DAYS_TABLE = 'position_days';
-const DAYS_SCHEMA = `
-    day VARCHAR, start_place_id VARCHAR, start_semantic_type VARCHAR,
-    start_lat DOUBLE, start_lon DOUBLE, start_city VARCHAR, start_country VARCHAR,
-    start_place_km DOUBLE, start_fill VARCHAR,
-    km_traveled DOUBLE, max_dist_from_start_km DOUBLE,
-    distinct_places INTEGER, visit_count INTEGER,
-    moving_minutes DOUBLE, stationary_minutes DOUBLE, segment_count INTEGER,
-    departure_hour DOUBLE, return_hour DOUBLE, amplitude_hours DOUBLE, discovered_new BOOLEAN
-`;
 
 /**
  * Build (or rebuild) the `position_days` table from `location_segments`.
  * Runs once before `attributeZones` — everything but the place labels comes from
  * the segments alone — then again after it, so the start place carries its city
- * and country (see `dataStore.enrichGeo`). Loads the
- * segments once (as epoch-ms, mirroring the other Google Maps queries), computes
+ * and country (see `stores/geoEnrichment`). Loads the
+ * segments once (as epoch-ms), computes
  * the day rows in JS (see `daysDataset.ts`), and materialises them.
  */
 export async function buildDays(): Promise<void> {
@@ -37,7 +26,7 @@ export async function buildDays(): Promise<void> {
             COALESCE(nearest_city, 'Unknown') AS nearestCity,
             COALESCE(country, 'Unknown') AS country
         FROM positions
-        WHERE timestamp IS NOT NULL AND lat IS NOT NULL AND lon IS NOT NULL
+        WHERE lat IS NOT NULL AND lon IS NOT NULL
         ORDER BY startMs ASC
     `);
 
@@ -56,7 +45,7 @@ export async function buildDays(): Promise<void> {
     const norm: DaySegment[] = new Array(numRows);
     for (let i = 0; i < numRows; i++) {
         norm[i] = {
-            startMs: Number(startMs[i]), // BIGINT → BigInt → Number
+            startMs: Number(startMs[i]),
             endMs: Number(endMs[i]),
             lat: Number(lat[i]),
             lon: Number(lon[i]),
@@ -70,9 +59,5 @@ export async function buildDays(): Promise<void> {
         };
     }
 
-    const rows = computeDays(norm);
-
-    await dropTable(DAYS_TABLE);
-    await createTable(DAYS_TABLE, DAYS_SCHEMA);
-    await insertData(DAYS_TABLE, rows);
+    await replaceRows(POSITION_DAYS_TABLE, computeDays(norm));
 }

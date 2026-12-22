@@ -27,7 +27,7 @@ export interface LookAlikeIndex {
 }
 
 /** How many faces of a person's must have a print for them to be compared. */
-export const LOOKALIKE_MIN_FACES = 5;
+const LOOKALIKE_MIN_FACES = 5;
 
 export function indexLookAlikes(
     faces: PrintedFace[],

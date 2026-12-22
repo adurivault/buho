@@ -1,5 +1,7 @@
+import { TIME_POINT_SQL } from './points';
+import type { TimePoint } from '#lib/visualizations/constellation.ts';
 import { query } from '#lib/data/db/index.ts';
-import { tableWithin, type DateRange, type SqlNumber, type SqlText } from './common';
+import { tableWithin, type DateRange, type DayAmount, type WeekHourCell } from './common';
 import { CADENCE_BANDS } from './stepsQueries';
 
 /**
@@ -22,33 +24,12 @@ export interface StepsSummary {
     runningSteps: number;
     activeSeconds: number;
     distanceMeters: number;
-    /** Days with at least one window. */
-    days: number;
-    /** Days from the first window's to the last's, both counted. */
-    spanDays: number;
     firstDate: string | null;
     lastDate: string | null;
     /** Typical window between two writes while moving, and while barely. */
     movingSpanSeconds: number | null;
     restingSpanSeconds: number | null;
-    /** Other exports that wrote steps, by id: `apple-health`. */
-    otherSources: string[];
 }
-
-const EMPTY_SUMMARY: StepsSummary = {
-    packets: 0,
-    steps: 0,
-    runningSteps: 0,
-    activeSeconds: 0,
-    distanceMeters: 0,
-    days: 0,
-    spanDays: 0,
-    firstDate: null,
-    lastDate: null,
-    movingSpanSeconds: null,
-    restingSpanSeconds: null,
-    otherSources: [],
-};
 
 /**
  * What the watch counted. A window counts as moving when it was active for at
@@ -56,15 +37,13 @@ const EMPTY_SUMMARY: StepsSummary = {
  * not.
  */
 export async function getStepsSummary(dateRange?: DateRange): Promise<StepsSummary> {
-    const totals = `
+    const sql = `
         SELECT
-            CAST(COUNT(*) AS INTEGER) AS packets,
+            COUNT(*) AS packets,
             CAST(COALESCE(SUM(steps), 0) AS BIGINT) AS steps,
             CAST(COALESCE(SUM(running_steps), 0) AS BIGINT) AS running_steps,
             CAST(COALESCE(SUM(active_seconds), 0) AS DOUBLE) AS active_seconds,
             CAST(COALESCE(SUM(distance_meters), 0) AS DOUBLE) AS distance_meters,
-            CAST(COUNT(DISTINCT date) AS INTEGER) AS days,
-            CAST(COALESCE(date_diff('day', MIN(date), MAX(date)) + 1, 0) AS INTEGER) AS span_days,
             CAST(MIN(date) AS VARCHAR) AS first_date,
             CAST(MAX(date) AS VARCHAR) AS last_date,
             CAST(MEDIAN(span_seconds) FILTER (WHERE active_seconds >= span_seconds / 2) AS DOUBLE)
@@ -74,71 +53,21 @@ export async function getStepsSummary(dateRange?: DateRange): Promise<StepsSumma
         FROM ${tableWithin('step_packets', dateRange)}
         WHERE ${GARMIN}
     `;
-    const others = `
-        SELECT DISTINCT source FROM ${tableWithin('step_packets', dateRange)} WHERE NOT (${GARMIN}) ORDER BY source
-    `;
-    try {
-        const [[row], otherRows] = await Promise.all([
-            query<{
-                packets: SqlNumber;
-                steps: SqlNumber;
-                runningSteps: SqlNumber;
-                activeSeconds: SqlNumber;
-                distanceMeters: SqlNumber;
-                days: SqlNumber;
-                spanDays: SqlNumber;
-                firstDate: SqlText;
-                lastDate: SqlText;
-                movingSpanSeconds: SqlNumber;
-                restingSpanSeconds: SqlNumber;
-            }>(totals),
-            query<{ source: SqlText }>(others),
-        ]);
-        if (!row) return EMPTY_SUMMARY;
-        return {
-            packets: Number(row.packets ?? 0),
-            steps: Number(row.steps ?? 0),
-            runningSteps: Number(row.runningSteps ?? 0),
-            activeSeconds: Number(row.activeSeconds ?? 0),
-            distanceMeters: Number(row.distanceMeters ?? 0),
-            days: Number(row.days ?? 0),
-            spanDays: Number(row.spanDays ?? 0),
-            firstDate: row.firstDate ?? null,
-            lastDate: row.lastDate ?? null,
-            movingSpanSeconds: row.movingSpanSeconds == null ? null : Number(row.movingSpanSeconds),
-            restingSpanSeconds:
-                row.restingSpanSeconds == null ? null : Number(row.restingSpanSeconds),
-            otherSources: otherRows.flatMap((other) => (other.source ? [other.source] : [])),
-        };
-    } catch (error) {
-        console.error('Error fetching the steps summary:', error);
-        return EMPTY_SUMMARY;
-    }
-}
-
-export interface StepDay {
-    /** `YYYY-MM-DD`. */
-    date: string;
-    steps: number;
+    const [row] = await query<StepsSummary>(sql);
+    return row;
 }
 
 /** Steps per day, for the day picker and the year strips. */
-export async function getStepDays(): Promise<StepDay[]> {
+export async function getStepDays(): Promise<DayAmount[]> {
     const sql = `
-        SELECT CAST(date AS VARCHAR) AS date, CAST(SUM(steps) AS INTEGER) AS steps
+        SELECT CAST(date AS VARCHAR) AS date, CAST(SUM(steps) AS INTEGER) AS value
         FROM step_packets
-        WHERE ${GARMIN} AND date IS NOT NULL
+        WHERE ${GARMIN}
         GROUP BY date
         HAVING SUM(steps) > 0
         ORDER BY date
     `;
-    try {
-        const rows = await query<{ date: string; steps: SqlNumber }>(sql);
-        return rows.map((row) => ({ date: row.date, steps: Number(row.steps ?? 0) }));
-    } catch (error) {
-        console.error('Error fetching the step days:', error);
-        return [];
-    }
+    return query<DayAmount>(sql);
 }
 
 export interface DayPacket {
@@ -166,75 +95,42 @@ export async function getDayPackets(date: string): Promise<DayPacket[]> {
         WHERE ${GARMIN} AND date = CAST(? AS DATE) AND steps > 0
         ORDER BY timestamp
     `;
-    try {
-        const rows = await query<{
-            start: SqlNumber;
-            finish: SqlNumber;
-            steps: SqlNumber;
-            runningSteps: SqlNumber;
-            activeSeconds: SqlNumber;
-        }>(sql, [date]);
-        return rows.map((row) => ({
-            start: Number(row.start ?? 0),
-            end: Number(row.finish ?? 0),
-            steps: Number(row.steps ?? 0),
-            runningSteps: Number(row.runningSteps ?? 0),
-            activeSeconds: Number(row.activeSeconds ?? 0),
-        }));
-    } catch (error) {
-        console.error('Error fetching the day of steps:', error);
-        return [];
-    }
+    const rows = await query<{
+        start: number;
+        finish: number;
+        steps: number;
+        runningSteps: number;
+        activeSeconds: number;
+    }>(sql, [date]);
+    return rows.map((row) => ({
+        start: row.start,
+        end: row.finish,
+        steps: row.steps,
+        runningSteps: row.runningSteps,
+        activeSeconds: row.activeSeconds,
+    }));
 }
 
-export interface StepPoint {
-    /** The day, epoch milliseconds at midnight UTC. */
-    x: number;
-    /** Fractional hour the window closed at. */
-    y: number;
-    matched: true;
-    metadata: Record<string, unknown>;
+/** A packet, at the moment its window closed. */
+export interface StepPoint extends TimePoint {
+    /** Wall-clock time the window opened. */
+    started: string;
+    steps: number;
+    runningSteps: number;
 }
 
 /** Every packet as a dot, by day and time of day, carrying its steps. */
 export async function getStepPoints(dateRange?: DateRange): Promise<StepPoint[]> {
-    const sql = `
+    return query<StepPoint>(`
         SELECT
-            CAST(epoch(DATE(timestamp)) * 1000 AS BIGINT) AS x,
-            CAST(hour(timestamp) + minute(timestamp) / 60.0 + second(timestamp) / 3600.0 AS DOUBLE)
-                AS y,
-            CAST(timestamp AS VARCHAR) AS at,
+            ${TIME_POINT_SQL},
             CAST(start_timestamp AS VARCHAR) AS started,
-            CAST(steps AS INTEGER) AS steps,
-            CAST(COALESCE(running_steps, 0) AS INTEGER) AS running_steps
+            steps,
+            COALESCE(running_steps, 0) AS running_steps
         FROM ${tableWithin('step_packets', dateRange)}
-        WHERE ${GARMIN} AND timestamp IS NOT NULL AND steps > 0
+        WHERE ${GARMIN} AND steps > 0
         ORDER BY timestamp
-    `;
-    try {
-        const rows = await query<{
-            x: SqlNumber;
-            y: SqlNumber;
-            at: string;
-            started: SqlText;
-            steps: SqlNumber;
-            runningSteps: SqlNumber;
-        }>(sql);
-        return rows.map((row) => ({
-            x: Number(row.x),
-            y: Number(row.y),
-            matched: true,
-            metadata: {
-                at: row.at,
-                started: row.started ?? row.at,
-                steps: Number(row.steps ?? 0),
-                runningSteps: Number(row.runningSteps ?? 0),
-            },
-        }));
-    } catch (error) {
-        console.error('Error fetching the step points:', error);
-        return [];
-    }
+    `);
 }
 
 export interface CadenceCount {
@@ -258,54 +154,25 @@ export async function getCadenceBands(dateRange?: DateRange): Promise<CadenceCou
         GROUP BY 1
         ORDER BY 1
     `;
-    try {
-        const rows = await query<{ band: SqlNumber; steps: SqlNumber; runningSteps: SqlNumber }>(
-            sql
-        );
-        return rows.map((row) => ({
-            band: Number(row.band),
-            steps: Number(row.steps ?? 0),
-            runningSteps: Number(row.runningSteps ?? 0),
-        }));
-    } catch (error) {
-        console.error('Error fetching the cadence bands:', error);
-        return [];
-    }
-}
-
-export interface StepWeekHour {
-    /** 0 is Sunday, as DuckDB's `dayofweek` counts. */
-    dow: number;
-    hour: number;
-    steps: number;
+    return query<CadenceCount>(sql);
 }
 
 /**
  * The watch's steps by weekday and hour. A window's steps count in the hour of
  * its middle: the file says no more about when inside it they fell.
  */
-export async function getStepWeekHours(dateRange?: DateRange): Promise<StepWeekHour[]> {
+export async function getStepWeekHours(dateRange?: DateRange): Promise<WeekHourCell[]> {
     const middle = `(COALESCE(start_timestamp, timestamp)
         + to_seconds(CAST((epoch(timestamp) - epoch(COALESCE(start_timestamp, timestamp))) / 2 AS BIGINT)))`;
     const sql = `
         SELECT
             CAST(dayofweek(${middle}) AS INTEGER) AS dow,
             CAST(hour(${middle}) AS INTEGER) AS hour,
-            CAST(SUM(steps) AS BIGINT) AS steps
+            CAST(SUM(steps) AS BIGINT) AS value
         FROM ${tableWithin('step_packets', dateRange)}
-        WHERE ${GARMIN} AND timestamp IS NOT NULL AND steps > 0
+        WHERE ${GARMIN} AND steps > 0
         GROUP BY 1, 2
         ORDER BY 1, 2
     `;
-    try {
-        const rows = await query<{ dow: SqlNumber; hour: SqlNumber; steps: SqlNumber }>(sql);
-        return rows.map((row) => ({
-            dow: Number(row.dow),
-            hour: Number(row.hour),
-            steps: Number(row.steps ?? 0),
-        }));
-    } catch (error) {
-        console.error('Error fetching the steps by weekday and hour:', error);
-        return [];
-    }
+    return query<WeekHourCell>(sql);
 }

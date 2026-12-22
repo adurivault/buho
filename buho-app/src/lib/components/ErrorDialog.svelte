@@ -5,18 +5,12 @@
     import { FEEDBACK_EMAIL, FEEDBACK_HREF } from '#lib/feedback.ts';
 
     /**
-     * An import that went nowhere, said out loud.
+     * An import that went nowhere, said out loud: a failed drop is a dead end, and its message, the
+     * whole list of formats Buho takes, is the longest in the app.
      *
-     * This used to be a thin red strip above the page, which is the wrong shape
-     * for it: a failed drop is a dead end, and the message it carries is the
-     * longest in the app — the whole list of formats Buho takes. A strip that
-     * narrow either truncates it or turns into a wall of red nobody reads,
-     * while the person is still looking at the drop zone below it.
-     *
-     * An import failure is also the best moment to hear about a file Buho
-     * should have read, so the address rides along — quietly, under a rule, in
-     * the smallest type on the panel. It lives here rather than in the error
-     * text because the store raises failures, it doesn't write invitations.
+     * It is also the best moment to hear about a file Buho should have read, so the address rides
+     * along, quietly, under a rule. It lives here rather than in the error text because the store
+     * raises failures, it doesn't write invitations.
      */
     let open = $state(false);
     /** Which error is on screen, so dismissing one doesn't suppress the next. */

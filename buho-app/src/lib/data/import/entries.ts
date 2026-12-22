@@ -77,7 +77,6 @@ function fileEntry(file: File, path: string): ImportEntry {
     return {
         path,
         name: basename(path),
-        binary: BINARY.test(file.name),
         // `slice` cuts bytes while the decoder expects UTF-8, so a character
         // straddling the cut yields U+FFFD. Harmless — the head is sniffed for
         // structure, never parsed.
@@ -118,7 +117,6 @@ async function expandZip(
         out.push({
             path: fullPath,
             name: basename(path),
-            binary: BINARY.test(path),
             // JSZip cannot inflate a prefix, so the head is sliced out of a full
             // decompression. That means paying it twice for the entries a parser
             // claims — the tradeoff is deliberate: one member is held at a time

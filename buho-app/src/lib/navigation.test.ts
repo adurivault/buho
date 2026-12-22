@@ -152,21 +152,9 @@ describe('navigation', () => {
             const routeId =
                 file.replace(/^\/src\/routes/, '').replace(/\/\+page\.svelte$/, '') || '/';
             if (tabTitle(routeId)) continue;
-            // `Seo` in the page, or in a component of its own folder that it renders.
-            const folder = file.slice(0, file.length - '+page.svelte'.length);
-            const own = Object.entries(routeSources).filter(([other]) => {
-                const name = other.slice(folder.length);
-                return (
-                    other === file ||
-                    (other.startsWith(folder) &&
-                        !name.includes('/') &&
-                        routeSources[file].includes(`'./${name}'`))
-                );
-            });
-            expect(
-                own.some(([, source]) => source.includes('<Seo')),
-                routeId
-            ).toBe(true);
+            // `GuideShell` titles every guide, and has a test for it.
+            if (routeId.includes('/guide')) continue;
+            expect(routeSources[file].includes('<Seo'), routeId).toBe(true);
         }
     });
 

@@ -5,7 +5,7 @@ import {
     makeTimestamp16Resolver,
 } from '#lib/data/formats/fit/units.ts';
 import type { HealthMetric, HealthReading } from '#lib/types/health.ts';
-import { wallClock, wallClockDate } from '#lib/utils/wallClock.ts';
+import { wallClock, wallClockDate } from '#lib/utils/dates.ts';
 
 /**
  * The health signals hiding in the monitoring files.

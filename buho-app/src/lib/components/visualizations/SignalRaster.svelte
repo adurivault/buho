@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { clock, pad } from '#lib/utils/dates.ts';
     import * as d3 from 'd3';
     import {
         bandStacks,
@@ -282,7 +283,7 @@
             const hour = hourAt(grid, slot);
             if (!Number.isInteger(hour) || hour % 3 !== 0) continue;
             ctx.fillText(
-                `${String(hour).padStart(2, '0')}h`,
+                `${pad(hour)}h`,
                 plotLeft - 6,
                 plotTop + (slot - view.fromSlot + 0.5) * slotHeight
             );
@@ -422,7 +423,7 @@
             y: py,
             lines: [
                 new Date(dayAt(grid, day)).toLocaleDateString(),
-                `${String(Math.floor(hour)).padStart(2, '0')}:${String(Math.round((hour % 1) * 60)).padStart(2, '0')}`,
+                clock(Math.round(hour * 60)),
                 Number.isNaN(value) ? 'nothing recorded' : formatValue(value),
             ],
         };

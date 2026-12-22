@@ -1,12 +1,12 @@
 import {
-    dropTable,
+    GOOGLE_ACTIVITY_TABLE,
+    HEALTH_READINGS_TABLE,
+    LOCATION_SEGMENTS_TABLE,
+    MESSAGES_TABLE,
+    PLAYS_TABLE,
+    STEP_PACKETS_TABLE,
     initDuckDB,
-    insertGoogleActivity,
-    insertHealthReadings,
-    insertLocationSegments,
-    insertMessages,
-    insertPlays,
-    insertStepPackets,
+    insertRows,
 } from '#lib/data/db/index.ts';
 import { buildMessageRows } from '#lib/data/import/buildRows.ts';
 import { parseSpotifyData } from '#lib/data/sources/spotify/parse.ts';
@@ -15,16 +15,13 @@ import { parseActivityEntry } from '#lib/data/sources/googleActivity/parser.ts';
 import { stepPacketsFromFiles } from '#lib/data/sources/garmin/stepPackets.ts';
 import { healthReadingsFromFiles } from '#lib/data/sources/garmin/healthReadings.ts';
 import { dataStore } from '#lib/stores/dataStore.svelte.ts';
-import type { ModuleId } from '#lib/data/modules.ts';
+import { DATA_MODULES, type ModuleId } from '#lib/data/modules.ts';
 
 /**
  * Builds invented data and loads it, on request.
  *
- * This used to happen on its own, in `onMount` of the listening layout: anybody
- * who opened /listening/explore was shown a hundred thousand plays that were not
- * theirs, with nothing but a small pill to say so. For recruited participants
- * that is worse than unhelpful — it is a page of somebody else's habits
- * presented as the thing they came to look at.
+ * Only ever on a click: a sample that loads itself is a page of somebody else's
+ * habits presented as the visitor's own.
  *
  * Each generator is imported dynamically so that the models, the catalogs and
  * the vocabularies stay out of the main bundle. Nobody who came here with their
@@ -40,46 +37,37 @@ import type { ModuleId } from '#lib/data/modules.ts';
  */
 
 /**
- * Which modules have a sample, and how to build it. Must agree with the
- * `hasDemo` flags in `data/modules.ts` — the flag is what puts the button on
- * screen, this is what happens when it is pressed.
+ * How to build each module's sample. The `hasDemo` flags of `data/modules.ts` say
+ * which modules have one, for the buttons: reading it here would load this file.
  */
-const BUILDERS: Partial<Record<ModuleId, () => Promise<void>>> = {
+export const BUILDERS: Partial<Record<ModuleId, () => Promise<void>>> = {
     listening: async () => {
         const { generateListening } = await import('./listening');
-        await insertPlays(parseSpotifyData(generateListening()));
-        dataStore.loadDemoData('listening');
+        await insertRows(PLAYS_TABLE, parseSpotifyData(generateListening()));
     },
     messages: async () => {
         const { generateConversations } = await import('./messages');
-        const { rows } = buildMessageRows(generateConversations());
-        await insertMessages(rows);
-        dataStore.loadDemoData('messages');
-        await dataStore.refreshSummaries();
+        await insertRows(MESSAGES_TABLE, buildMessageRows(generateConversations()));
     },
     positions: async () => {
         const { generateTimeline } = await import('./places');
-        // Derived from the segments, like after any import of positions.
-        await dropTable('position_days');
-        await insertLocationSegments(parseTimelineData(generateTimeline()));
-        dataStore.loadDemoData('positions');
-        dataStore.rederivePositions();
+        await insertRows(LOCATION_SEGMENTS_TABLE, parseTimelineData(generateTimeline()));
     },
     activity: async () => {
         const { generateMyActivity } = await import('./activity');
         const rows = generateMyActivity().map(parseActivityEntry);
-        await insertGoogleActivity(rows.filter((row) => row !== null));
-        dataStore.loadDemoData('activity');
+        await insertRows(
+            GOOGLE_ACTIVITY_TABLE,
+            rows.filter((row) => row !== null)
+        );
     },
     steps: async () => {
         const { generateWatchFiles } = await import('./watch');
-        await insertStepPackets(stepPacketsFromFiles(generateWatchFiles()));
-        dataStore.loadDemoData('steps');
+        await insertRows(STEP_PACKETS_TABLE, stepPacketsFromFiles(generateWatchFiles()));
     },
     health: async () => {
         const { generateWatchFiles } = await import('./watch');
-        await insertHealthReadings(healthReadingsFromFiles(generateWatchFiles()));
-        dataStore.loadDemoData('health');
+        await insertRows(HEALTH_READINGS_TABLE, healthReadingsFromFiles(generateWatchFiles()));
     },
 };
 
@@ -97,7 +85,9 @@ export async function loadDemo(module: ModuleId): Promise<void> {
 
     try {
         await initDuckDB();
+        await dataStore.rowsChanging([module]);
         await build();
+        await dataStore.loadDemoData(module);
     } catch (error) {
         dataStore.setError(
             error instanceof Error ? error.message : 'Could not build the sample data'
@@ -105,4 +95,9 @@ export async function loadDemo(module: ModuleId): Promise<void> {
     } finally {
         dataStore.setLoading(null);
     }
+}
+
+/** Every module's sample, for the pages that read across them. */
+export async function loadEveryDemo(): Promise<void> {
+    for (const { id } of DATA_MODULES) await loadDemo(id);
 }

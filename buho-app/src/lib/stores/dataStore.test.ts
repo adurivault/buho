@@ -1,8 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { dataStore } from './dataStore.svelte';
 import * as db from '#lib/data/db/index.ts';
-import { listeningExplorerFilters } from './listeningExplorerFilters.svelte';
-import { messagesExplorerFilters } from './messagesExplorerFilters.svelte';
+import { explorerFilters } from './explorerFilters.svelte';
+import { geoEnrichment } from './geoEnrichment.svelte';
+import { type ModuleId } from '#lib/data/modules.ts';
 import {
     getInventory as getInventoryRows,
     removeSource as removeSourceRows,
@@ -19,33 +20,21 @@ vi.mock('#lib/data/queries/common.ts', () => ({
  * mock has to remember what was inserted — a mock that always answers 0 would
  * make every module read as empty right after filling it.
  */
-const { tables, inserter } = vi.hoisted(() => {
-    const tables = new Map<string, number>();
-    return {
-        tables,
-        inserter: (table: string) =>
-            vi.fn(async (rows: unknown[]) => {
-                tables.set(table, (tables.get(table) ?? 0) + rows.length);
-            }),
-    };
-});
+const { tables } = vi.hoisted(() => ({ tables: new Map<string, number>() }));
 
-vi.mock('#lib/data/db/index.ts', () => ({
+vi.mock('#lib/data/db/index.ts', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('#lib/data/db/index.ts')>()),
     initDuckDB: vi.fn().mockResolvedValue(undefined),
     warmUpDuckDB: vi.fn(),
     isReady: vi.fn(() => true),
     dropTable: vi.fn(async (name: string) => {
         tables.delete(name);
     }),
-    insertPlays: inserter('plays'),
-    insertLocationSegments: inserter('location_segments'),
-    insertMessages: inserter('messages'),
-    insertGoogleActivity: inserter('google_activity'),
-    insertStepPackets: inserter('step_packets'),
-    insertHealthReadings: inserter('health_readings'),
+    insertRows: vi.fn(async ({ table }: { table: string }, rows: unknown[]) => {
+        tables.set(table, (tables.get(table) ?? 0) + rows.length);
+    }),
     countRows: vi.fn(async (name: string) => tables.get(name) ?? 0),
     tableExists: vi.fn(async (name: string) => tables.has(name)),
-    rebuildPositionsDerived: vi.fn().mockResolvedValue(undefined),
     loadSpatial: vi.fn().mockResolvedValue(undefined),
 }));
 
@@ -60,11 +49,16 @@ vi.mock('#lib/data/queries/inventory.ts', () => ({
 // while attribution is still in flight (its whole point: the import must not
 // wait for it).
 const geo = vi.hoisted(() => {
-    let release!: () => void;
-    const gate = new Promise<void>((r) => {
-        release = r;
-    });
-    return { gate, release, buildDays: vi.fn().mockResolvedValue(undefined) };
+    const geo = {
+        gate: Promise.resolve(),
+        release: () => {},
+        /** Close the gate again, for the next test. */
+        hold() {
+            geo.gate = new Promise<void>((resolve) => (geo.release = resolve));
+        },
+        buildDays: vi.fn().mockResolvedValue(undefined),
+    };
+    return geo;
 });
 
 vi.mock('#lib/data/geo/loadGeoAssets.ts', () => ({
@@ -168,67 +162,36 @@ function jsonFile(name: string, content: unknown): File {
     return textFile(name, JSON.stringify(content));
 }
 
+/** Fill a module with the sample, the way `demo/load.ts` does. */
+async function loadSample(module: ModuleId) {
+    tables.set(db.tableOf(module), 1);
+    await dataStore.loadDemoData(module);
+}
+
+/** What the last import filled. */
+const filled = () => dataStore.lastImport?.modules.map((m) => m.module);
+
 describe('dataStore', () => {
     beforeEach(() => {
         dataStore.reset();
         tables.clear();
+        geo.hold();
         geo.buildDays.mockClear();
     });
 
-    it('should initialize with default values', () => {
-        expect(dataStore.isDemo).toBe(false);
-        expect(dataStore.lastModule).toBe(null);
-    });
-
-    it('should set demo mode correctly', () => {
-        dataStore.loadDemoData('listening');
-        expect(dataStore.isDemo).toBe(true);
-        expect(dataStore.lastModule).toBe('listening');
-    });
-
-    it('should set user data mode correctly', () => {
-        dataStore.loadUserData('positions');
-        expect(dataStore.isDemo).toBe(false);
-        expect(dataStore.lastModule).toBe('positions');
-    });
-
-    it('knows whether a reload would lose the visitor anything', () => {
+    it('knows whether a reload would lose the visitor anything', async () => {
         expect(dataStore.holdsOwnData).toBe(false);
 
         // The sample comes back with one click; it is nothing to protect.
-        dataStore.loadDemoData('listening');
+        await loadSample('listening');
         expect(dataStore.holdsOwnData).toBe(false);
 
-        dataStore.loadUserData('positions');
+        dataStore.loaded.positions = true;
         expect(dataStore.holdsOwnData).toBe(true);
 
         dataStore.reset();
         dataStore.setLoading({ status: 'reading', message: 'Reading files...', progress: 0.1 });
         expect(dataStore.holdsOwnData).toBe(true);
-    });
-
-    it('should reset state', () => {
-        dataStore.loadDemoData();
-        expect(dataStore.isDemo).toBe(true);
-
-        dataStore.reset();
-        expect(dataStore.isDemo).toBe(false);
-        expect(dataStore.lastModule).toBe(null);
-    });
-
-    it('should manage complex loading state', () => {
-        const loadingState = { status: 'reading', message: 'Reading file...' };
-        dataStore.setLoading(loadingState);
-        expect(dataStore.loading).toEqual(loadingState);
-
-        dataStore.setLoading(null);
-        expect(dataStore.loading).toBeNull();
-    });
-
-    it('should manage complex error state', () => {
-        const errorObj = { message: 'Failed to parse', link: 'http://help.com' };
-        dataStore.setError(errorObj);
-        expect(dataStore.error).toEqual(errorObj);
     });
 
     it('handleFilesUpload should process multiple Spotify JSON files', async () => {
@@ -242,7 +205,7 @@ describe('dataStore', () => {
 
         expect(dataStore.error).toBeNull();
         expect(dataStore.isDemo).toBe(false);
-        expect(dataStore.lastModule).toBe('listening');
+        expect(filled()).toEqual(['listening']);
         expect(dataStore.loading).toBeNull();
         expect(dataStore.lastImport?.modules).toEqual([
             { module: 'listening', rows: 2, services: ['spotify'] },
@@ -253,7 +216,7 @@ describe('dataStore', () => {
         // The demo plays live in the same table as real ones. Since imports
         // accumulate, not clearing them would blend someone else's listening
         // history into the user's with no way to tell the two apart after.
-        dataStore.loadDemoData('listening');
+        await loadSample('listening');
         vi.mocked(db.dropTable).mockClear();
 
         await dataStore.handleFilesUpload(
@@ -270,50 +233,45 @@ describe('dataStore', () => {
      * standing, they would filter the user's own rows down to nothing.
      */
     it('forgets the filters picked on a sample once real rows replace it', async () => {
-        dataStore.loadDemoData('listening');
-        listeningExplorerFilters.setFilter('artist', ['An invented band']);
+        await loadSample('listening');
+        explorerFilters.listening.setFilter('artist', 'An invented band');
 
         await dataStore.handleFilesUpload(
             asFileList([jsonFile('Streaming_History_Audio_2023_0.json', [SPOTIFY_ENTRY])])
         );
         await settle();
 
-        expect(listeningExplorerFilters.hasActiveFilters).toBe(false);
+        expect(explorerFilters.listening.hasActiveFilters).toBe(false);
     });
 
     it('keeps the filters on a real history an import adds to', async () => {
-        dataStore.loadUserData('listening');
-        listeningExplorerFilters.setFilter('artist', ['A real band']);
+        dataStore.loaded.listening = true;
+        explorerFilters.listening.setFilter('artist', 'A real band');
 
         await dataStore.handleFilesUpload(
             asFileList([jsonFile('Streaming_History_Audio_2023_0.json', [SPOTIFY_ENTRY])])
         );
         await settle();
 
-        expect(listeningExplorerFilters.activeFilters).toEqual({ artist: ['A real band'] });
-        listeningExplorerFilters.reset();
+        expect(explorerFilters.listening.activeFilters).toEqual({ artist: 'A real band' });
+        explorerFilters.listening.reset();
     });
 
     it('forgets the filters picked on a sample when it is cleared, and only its own', async () => {
-        dataStore.loadDemoData('listening');
-        dataStore.loadDemoData('messages');
-        listeningExplorerFilters.setFilter('artist', ['An invented band']);
-        messagesExplorerFilters.setFilter('person', ['An invented friend']);
+        await loadSample('listening');
+        await loadSample('messages');
+        explorerFilters.listening.setFilter('artist', 'An invented band');
+        explorerFilters.messages.setFilter('person', 'An invented friend');
 
         await dataStore.clearDemo('messages');
 
-        expect(messagesExplorerFilters.hasActiveFilters).toBe(false);
-        expect(listeningExplorerFilters.hasActiveFilters).toBe(true);
-        listeningExplorerFilters.reset();
+        expect(explorerFilters.messages.hasActiveFilters).toBe(false);
+        expect(explorerFilters.listening.hasActiveFilters).toBe(true);
+        explorerFilters.listening.reset();
     });
 
-    /**
-     * The only exit from a sample used to be importing over it. Somebody who
-     * loaded it to see what Buho does, and now wants the page to stop showing
-     * invented data, had nothing to drop.
-     */
     it('clears a sample on request, taking its table with it', async () => {
-        dataStore.loadDemoData('listening');
+        await loadSample('listening');
         vi.mocked(db.dropTable).mockClear();
 
         await dataStore.clearDemo('listening');
@@ -325,7 +283,7 @@ describe('dataStore', () => {
     });
 
     it('never drops a table that holds real rows', async () => {
-        dataStore.loadUserData('listening');
+        dataStore.loaded.listening = true;
         vi.mocked(db.dropTable).mockClear();
 
         await dataStore.clearDemo('listening');
@@ -338,8 +296,8 @@ describe('dataStore', () => {
      * case a single global `isDemo` could not have represented at all.
      */
     it('clears one module without disturbing another sample', async () => {
-        dataStore.loadDemoData('listening');
-        dataStore.loadDemoData('messages');
+        await loadSample('listening');
+        await loadSample('messages');
         vi.mocked(db.dropTable).mockClear();
 
         await dataStore.clearDemo('messages');
@@ -353,7 +311,7 @@ describe('dataStore', () => {
 
     /** The daily summary is built from the segments, so it goes with them. */
     it('takes the derived daily table with the positions sample', async () => {
-        dataStore.loadDemoData('positions');
+        await loadSample('positions');
         vi.mocked(db.dropTable).mockClear();
 
         await dataStore.clearDemo('positions');
@@ -365,7 +323,7 @@ describe('dataStore', () => {
     });
 
     it('leaves a real history in place', async () => {
-        dataStore.loadUserData('listening');
+        dataStore.loaded.listening = true;
         vi.mocked(db.dropTable).mockClear();
 
         await dataStore.handleFilesUpload(
@@ -393,7 +351,7 @@ describe('dataStore', () => {
         );
 
         expect(dataStore.error).toBeNull();
-        expect(dataStore.lastModule).toBe('positions');
+        expect(filled()).toEqual(['positions']);
     });
 
     it('handleFilesUpload accepts the phone export wrapped in semanticSegments', async () => {
@@ -408,7 +366,7 @@ describe('dataStore', () => {
         );
 
         expect(dataStore.error).toBeNull();
-        expect(dataStore.lastModule).toBe('positions');
+        expect(filled()).toEqual(['positions']);
     });
 
     it('handleFilesUpload errors on an unrelated JSON object', async () => {
@@ -424,12 +382,12 @@ describe('dataStore', () => {
 
         // The routes gate on `loading`/`source`: both say "ready" already, while
         // the attribution is still held open by the gate.
-        expect(dataStore.lastModule).toBe('positions');
+        expect(filled()).toEqual(['positions']);
         expect(dataStore.loading).toBeNull();
         expect(dataStore.isLoading).toBe(false);
-        expect(dataStore.geo?.status).toBe('running');
-        expect(dataStore.geoReady).toBe(false);
-        expect(dataStore.geoVersion).toBe(0);
+        expect(geoEnrichment.state?.status).toBe('running');
+        expect(geoEnrichment.ready).toBe(false);
+        expect(geoEnrichment.version).toBe(0);
     });
 
     it('releases the daily table before attribution finishes', async () => {
@@ -439,8 +397,8 @@ describe('dataStore', () => {
         // The day-based views only need the segments, so they light up while
         // the attribution is still gated.
         expect(geo.buildDays).toHaveBeenCalledTimes(1);
-        expect(dataStore.daysVersion).toBe(1);
-        expect(dataStore.geoVersion).toBe(0);
+        expect(geoEnrichment.daysVersion).toBe(1);
+        expect(geoEnrichment.version).toBe(0);
     });
 
     it('marks geo ready and bumps geoVersion once enrichment lands', async () => {
@@ -448,21 +406,21 @@ describe('dataStore', () => {
         geo.release();
         await settle();
 
-        // Rebuilt a second time, now that the place names are attributed.
+        // Rebuilt a second time, once the place names are attributed.
         expect(geo.buildDays).toHaveBeenCalledTimes(2);
-        expect(dataStore.daysVersion).toBe(2);
-        expect(dataStore.geoReady).toBe(true);
-        expect(dataStore.geoVersion).toBe(1);
+        expect(geoEnrichment.daysVersion).toBe(2);
+        expect(geoEnrichment.ready).toBe(true);
+        expect(geoEnrichment.version).toBe(1);
     });
 
     it('handleFilesUpload accepts a thread JSON file', async () => {
         await dataStore.handleFilesUpload(asFileList([jsonFile('Dana Fox_0.json', THREAD)]));
 
         expect(dataStore.error).toBeNull();
-        expect(dataStore.lastModule).toBe('messages');
+        expect(filled()).toEqual(['messages']);
         expect(dataStore.loading).toBeNull();
         // Nothing runs in the background for this source.
-        expect(dataStore.geo).toBeNull();
+        expect(geoEnrichment.state).toBeNull();
     });
 
     it('handleFilesUpload reads an unzipped folder, skipping its media', async () => {
@@ -478,7 +436,7 @@ describe('dataStore', () => {
         await dataStore.handleFilesUpload(asFileList([jsonFile('Dana Fox_0.json', THREAD), media]));
 
         expect(dataStore.error).toBeNull();
-        expect(dataStore.lastModule).toBe('messages');
+        expect(filled()).toEqual(['messages']);
     });
 
     it('handleFilesUpload says how many files it made nothing of', async () => {
@@ -574,7 +532,7 @@ describe('dataStore', () => {
 
         expect(dataStore.error).toBeNull();
         expect(dataStore.loaded.activity).toBe(true);
-        expect(db.insertGoogleActivity).toHaveBeenCalled();
+        expect(tables.get('google_activity')).toBeGreaterThan(0);
         expect(dataStore.lastImport?.modules).toEqual([
             { module: 'activity', rows: 1, services: ['google-activity'] },
         ]);
@@ -632,7 +590,7 @@ describe('dataStore', () => {
     it('imports a module you are not looking at, whatever page you dropped from', async () => {
         // Dropping a Timeline export from the music page: the page you're on is
         // not part of the question, which is the whole point of one drop zone.
-        dataStore.loadDemoData('listening');
+        await loadSample('listening');
 
         await dataStore.handleFilesUpload(asFileList([jsonFile('Timeline.json', [VISIT_ENTRY])]));
         await settle();
@@ -643,7 +601,7 @@ describe('dataStore', () => {
     });
 
     it('clears the demo rows the drop covers, and nothing else', async () => {
-        dataStore.loadDemoData('listening');
+        await loadSample('listening');
         await dataStore.handleFilesUpload(asFileList([jsonFile('Timeline.json', [VISIT_ENTRY])]));
         await settle();
         vi.mocked(db.dropTable).mockClear();
@@ -661,7 +619,7 @@ describe('dataStore', () => {
 
     it('does not cancel a running enrichment for a drop with no positions in it', async () => {
         await dataStore.handleFilesUpload(asFileList([jsonFile('Timeline.json', [VISIT_ENTRY])]));
-        expect(dataStore.geo?.status).toBe('running');
+        expect(geoEnrichment.state?.status).toBe('running');
 
         await dataStore.handleFilesUpload(
             asFileList([jsonFile('Streaming_History_Audio_2023_0.json', [SPOTIFY_ENTRY])])
@@ -671,13 +629,13 @@ describe('dataStore', () => {
 
         // Superseding on every import would abandon attribution the music drop
         // has nothing to do with.
-        expect(dataStore.geoReady).toBe(true);
+        expect(geoEnrichment.ready).toBe(true);
     });
 
     it('keeps demo plays out of the list of things you can remove', async () => {
         // They sit in the same table as real plays, but you didn't import them
         // and they go on their own at the next music import.
-        dataStore.loadDemoData('listening');
+        await loadSample('listening');
         vi.mocked(getInventoryRows).mockResolvedValueOnce([
             {
                 id: 'spotify',
@@ -698,6 +656,10 @@ describe('dataStore', () => {
         await dataStore.refreshInventory();
 
         expect(dataStore.inventory.map((s) => s.id)).toEqual(['google-timeline']);
+        // Its guide still reads them.
+        expect(dataStore.rowsBySource('listening')).toEqual([
+            { source: 'spotify', label: 'Spotify', rows: 3000 },
+        ]);
     });
 
     // --- Removing a source --------------------------------------------------
@@ -726,16 +688,12 @@ describe('dataStore', () => {
         await dataStore.removeSource('garmin');
 
         expect(db.dropTable).toHaveBeenCalledWith('position_days');
-        expect(dataStore.geo).toBeNull();
+        expect(geoEnrichment.state).toBeNull();
     });
 
     // --- Several sources at once -------------------------------------------
 
-    /**
-     * The tables live side by side in DuckDB, so loading one source must not make
-     * the others unavailable. This used to be false: a single `source` field meant
-     * the most recent import silently un-gated every other route.
-     */
+    /** The tables live side by side: loading one module must not make the others unavailable. */
     it('keeps every imported source available', async () => {
         await dataStore.handleFilesUpload(asFileList([jsonFile('Dana Fox_0.json', THREAD)]));
         await dataStore.handleFilesUpload(
@@ -744,8 +702,6 @@ describe('dataStore', () => {
 
         expect(dataStore.loaded.messages).toBe(true);
         expect(dataStore.loaded.activity).toBe(true);
-        // `lastModule` still names the latest.
-        expect(dataStore.lastModule).toBe('activity');
     });
 
     it('reset clears every source', async () => {
@@ -757,14 +713,10 @@ describe('dataStore', () => {
         expect(dataStore.loaded.activity).toBe(false);
         expect(dataStore.loaded.steps).toBe(false);
         expect(dataStore.lastImport).toBeNull();
-        expect(dataStore.messagesSummary).toEqual([]);
         expect(dataStore.inventory).toEqual([]);
     });
 
-    /**
-     * A Timeline import used to drop the table before inserting, which would now
-     * silently delete a watch's tracks — and vice versa.
-     */
+    /** Replacing would delete a watch's tracks with a Timeline import, and vice versa. */
     it('appends positions rather than replacing them', async () => {
         await dataStore.handleFilesUpload(
             asFileList([jsonFile('location-history.json', [VISIT_ENTRY])])
@@ -792,7 +744,7 @@ describe('dataStore', () => {
             asFileList([jsonFile('other.json', { somethingElse: [1, 2, 3] })])
         );
 
-        // One message for every format, now that one drop zone reads them all.
+        // One message for every format: one drop zone reads them all.
         expect(dataStore.error?.message).toContain('Garmin export');
         expect(dataStore.error?.message).toContain('extended');
     });
@@ -802,7 +754,7 @@ describe('dataStore', () => {
             asFileList([jsonFile('location-history.json', [VISIT_ENTRY])])
         );
 
-        expect(db.insertStepPackets).not.toHaveBeenCalled();
+        expect(tables.has('step_packets')).toBe(false);
         expect(dataStore.loaded.steps).toBe(false);
     });
 
@@ -933,8 +885,6 @@ describe('import analytics', () => {
             asFileList([{ name: 'photo.jpeg', text: async () => '' } as unknown as File])
         );
 
-        // Both used to be classified from their message, which mentions zips in
-        // its advice — so both were filed as archive failures.
         expect(eventNamed('upload-error')).toMatchObject({
             reason: 'empty-selection',
             stage: 'read',

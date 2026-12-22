@@ -1,5 +1,5 @@
 <script lang="ts" module>
-    import type { CutFace } from '#lib/photos/faceCuts.ts';
+    import { type CutFace, drawCut, onCuts, peekCut, wantCut } from '#lib/photos/faceCuts.ts';
 
     /** The face under the pointer, for the card beside it. */
     export interface FieldHover {
@@ -16,7 +16,6 @@
 <script lang="ts">
     import { onDestroy } from 'svelte';
     import type { FlipFace } from '#lib/data/queries/photosQueries.ts';
-    import { drawCut, onCuts, peekCut, wantCut } from '#lib/photos/faceCuts.ts';
     import type { FaceMeasure } from '#lib/photos/faceMeasures.ts';
     import { layoutField } from '#lib/photos/field.ts';
     import { photoPreviews } from '#lib/stores/photoPreviewsStore.svelte.ts';

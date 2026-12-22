@@ -7,7 +7,7 @@ import {
 import type { HealthReading } from '#lib/types/health.ts';
 import type { StepPacket } from '#lib/types/steps.ts';
 import { STEP_ACTIVITY_TYPES, type StepSample } from './types';
-import { wallClock, wallClockDate } from '#lib/utils/wallClock.ts';
+import { wallClock, wallClockDate } from '#lib/utils/dates.ts';
 
 /**
  * A packet off the watch, which measures everything a phone leaves unknown: how

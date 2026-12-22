@@ -14,6 +14,7 @@
 </script>
 
 <script lang="ts">
+    import { formatClock, formatShortDay } from '#lib/utils/dates.ts';
     import { ChevronDown, ChevronUp } from '@lucide/svelte';
     import { participantColor } from '#lib/utils/dimensionColors.ts';
     import type { SearchTerm } from '#lib/explorer/search.ts';
@@ -78,23 +79,7 @@
     );
     const nextHit = $derived(hitPosition !== -1 ? hits[hitPosition + 1] : undefined);
 
-    // "YYYY-MM-DD HH:MM:SS" carries no zone, and new Date() reads it as local —
-    // which is exactly what it is (cf. import/buildRows).
-    const parse = (sentAt: string) => new Date(sentAt.replace(' ', 'T'));
-
     const dayOf = (sentAt: string) => sentAt.slice(0, 10);
-
-    function formatDay(sentAt: string): string {
-        const d = parse(sentAt);
-        return Number.isNaN(d.getTime()) ? sentAt : d.toLocaleDateString();
-    }
-
-    function formatTime(sentAt: string): string {
-        const d = parse(sentAt);
-        return Number.isNaN(d.getTime())
-            ? ''
-            : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    }
 
     /** An attachment with no text still happened: the bubble says which kind. */
     const placeholder = (m: ReaderMessage) =>
@@ -229,7 +214,7 @@
             {/if}
             {#each runs as run, i (run.items[0].id)}
                 {#if i === 0 || runs[i - 1].day !== run.day}
-                    <div class="day"><span>{formatDay(run.items[0].sentAt)}</span></div>
+                    <div class="day"><span>{formatShortDay(run.items[0].sentAt)}</span></div>
                 {/if}
                 <div class="run" class:mine={run.items[0].direction === 'Sent'}>
                     {#if isGroup && run.items[0].direction !== 'Sent'}
@@ -254,7 +239,7 @@
                         </div>
                     {/each}
                     <span class="time">
-                        {formatTime(run.items[run.items.length - 1].sentAt)}
+                        {formatClock(run.items[run.items.length - 1].sentAt)}
                     </span>
                 </div>
             {/each}

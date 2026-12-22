@@ -1,14 +1,13 @@
 import type { IconName } from '#lib/components/icons.ts';
 import type { Network } from '#lib/types/messages.ts';
-import { CATALOG_SOURCES } from '#lib/data/sources/catalog.ts';
+import { CATALOG_SOURCES, type CatalogSource } from '#lib/data/sources/catalog.ts';
 import type { ModuleId } from '#lib/data/modules.ts';
-import { storesFor } from '#lib/data/sources/storage.ts';
 import {
+    MODULE_TABLES,
     countRows,
-    deleteBy,
-    dropTable,
-    rebuildPositionsDerived,
-    rebuildStepsDerived,
+    removeRows,
+    scopeOf,
+    type ModuleTable,
 } from '#lib/data/db/index.ts';
 
 /**
@@ -26,6 +25,13 @@ export interface SourceHolding {
     rows: number;
 }
 
+/** How many of a module's rows one export brought. */
+export interface SourceCount {
+    source: string;
+    label: string;
+    rows: number;
+}
+
 /** One export that is currently loaded. */
 export interface LoadedSource {
     id: string;
@@ -38,6 +44,12 @@ export interface LoadedSource {
     /** Everything it holds, across modules. */
     rows: number;
 }
+
+/** The tables an export writes to: those of the modules it fills, save another export's own. */
+const tablesOf = ({ id, fills }: CatalogSource): ModuleTable[] =>
+    MODULE_TABLES.filter(
+        ({ module, from }) => fills.includes(module) && (!('source' in from) || from.source === id)
+    );
 
 /**
  * Every source with rows in the database, in catalog order.
@@ -52,10 +64,10 @@ export async function getInventory(): Promise<LoadedSource[]> {
     for (const source of CATALOG_SOURCES) {
         const holdings: SourceHolding[] = [];
 
-        for (const store of storesFor(source.id)) {
-            if (store.beside) continue;
-            const rows = await countRows(store.table, store.scope);
-            if (rows > 0) holdings.push({ module: store.module, rows });
+        for (const table of tablesOf(source)) {
+            if (table.beside) continue;
+            const rows = await countRows(table.spec.table, scopeOf(table, source.id));
+            if (rows > 0) holdings.push({ module: table.module, rows });
         }
 
         if (holdings.length === 0) continue;
@@ -75,33 +87,13 @@ export async function getInventory(): Promise<LoadedSource[]> {
 /**
  * Remove everything one export contributed, leaving every other source intact.
  *
- * Scoped deletes where a table is shared, a drop where it isn't — the next
- * import recreates it either way. Returns the modules that lost rows, so the
- * caller knows which summaries and filters to rebuild.
+ * Its own rows where a table is shared, the whole table where it isn't — the next
+ * import creates it again. Returns the modules that lost rows, so the caller
+ * knows which summaries and filters to rebuild.
  */
 export async function removeSource(id: string): Promise<ModuleId[]> {
-    const stores = storesFor(id);
-    const touched = new Set<ModuleId>();
-    let positionsChanged = false;
-    let stepsChanged = false;
-
-    for (const store of stores) {
-        if (store.scope) {
-            await deleteBy(store.table, store.scope.column, store.scope.value);
-        } else {
-            await dropTable(store.table);
-        }
-        touched.add(store.module);
-        if (store.table === 'location_segments') positionsChanged = true;
-        if (store.table === 'step_packets') stepsChanged = true;
-    }
-
-    // `superseded` is a statement about the whole table — which minutes a watch
-    // covered — so removing either provider makes the stored flags wrong. See
-    // rebuildPositionsDerived.
-    if (positionsChanged) await rebuildPositionsDerived();
-    // Same for which recorder holds each hour of steps: see rebuildStepsDerived.
-    if (stepsChanged) await rebuildStepsDerived();
-
-    return [...touched];
+    const source = CATALOG_SOURCES.find((candidate) => candidate.id === id);
+    if (!source) throw new Error(`Unknown source "${id}"`);
+    for (const table of tablesOf(source)) await removeRows(table, id);
+    return source.fills;
 }

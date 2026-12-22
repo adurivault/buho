@@ -33,9 +33,7 @@ export function fitSecondsToMs(seconds: number): number {
  * The device's UTC offset, in minutes, from a message that carries both clocks.
  *
  * This has to be read per file rather than assumed: a watch records wherever
- * its owner is, and a single export routinely spans several offsets — the
- * fixture export used to build this feature sits at −5h in May 2024 and at +2h
- * in July 2026. Returns null when either clock is missing, leaving the caller
+ * its owner is, and a single export routinely spans several offsets. Returns null when either clock is missing, leaving the caller
  * to decide on a fallback.
  */
 export function localOffsetMinutes(mesg: LocalTimestamped | undefined | null): number | null {

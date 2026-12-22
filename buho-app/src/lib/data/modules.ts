@@ -18,20 +18,10 @@ export type ModuleId =
 
 export interface DataModule {
     id: ModuleId;
-    /**
-     * The dataset's own name — /sources panel, module header, sidebar.
-     *
-     * There used to be a second `navLabel` beside it, "the service people know
-     * it by", for the sidebar alone. It put two axes on one list: Steps was
-     * "Garmin" and Positions "Google Maps" while Health and Messages were
-     * themselves. One Garmin export fills Steps, Health *and* Positions, so
-     * naming exactly one of the three after the watch was worse than
-     * inconsistent — it was wrong, and it sent anyone arriving for Garmin to
-     * the step counters as though that were all of it. Which exports feed a
-     * module is a question `sourcesFilling` answers from the catalogue, where
-     * it cannot drift.
-     */
+    /** The dataset's own name: /sources panel, module header, sidebar. */
     label: string;
+    /** What to call it where there is no room for `label`. */
+    shortLabel?: string;
     /** What lands in it, in one line. */
     blurb: string;
     /**
@@ -47,8 +37,6 @@ export interface DataModule {
      * ones beat three where the third is filler.
      */
     questions: string[];
-    /** The DuckDB table it is stored in. */
-    table: string;
     /**
      * The glyph for the dataset, in the sidebar and on its /sources panel.
      * It stands for the data, not whoever recorded it — Steps is footprints
@@ -108,7 +96,6 @@ export const DATA_MODULES: DataModule[] = [
             'At what time of day do you listen?',
             'How often do you skip a track?',
         ],
-        table: 'plays',
         icon: 'music-note',
         href: 'listening/guide',
         explorer: 'listening/explore',
@@ -125,7 +112,6 @@ export const DATA_MODULES: DataModule[] = [
             'Where in the city do you spend your time?',
             'How much time have you spent in each city?',
         ],
-        table: 'location_segments',
         icon: 'map-pin',
         href: 'positions/guide',
         explorer: 'positions/explore',
@@ -139,7 +125,6 @@ export const DATA_MODULES: DataModule[] = [
         blurb: 'Messages by conversation, person and hour.',
         heading: { subject: 'Conversations' },
         questions: ['Who do you write to the most?', 'Do you send more messages than you receive?'],
-        table: 'messages',
         icon: 'message',
         href: 'messages/guide',
         explorer: 'messages/explore',
@@ -150,13 +135,13 @@ export const DATA_MODULES: DataModule[] = [
     {
         id: 'activity',
         label: 'Google activity',
+        shortLabel: 'Activity',
         blurb: 'YouTube, Search and Maps history.',
         heading: { subject: 'Google activity' },
         questions: [
             'Which YouTube channels do you watch the most?',
             'Do you watch more than you search?',
         ],
-        table: 'google_activity',
         icon: 'google-activity',
         href: 'activity/guide',
         explorer: 'activity/explore',
@@ -175,7 +160,6 @@ export const DATA_MODULES: DataModule[] = [
             'How many of your steps are running?',
             'Are you walking slower than you used to?',
         ],
-        table: 'step_packets',
         icon: 'footprints',
         href: 'steps/guide',
         explorer: 'steps/explore',
@@ -192,7 +176,6 @@ export const DATA_MODULES: DataModule[] = [
             'How does your heart rate change through the day?',
             'When are you most stressed?',
         ],
-        table: 'health_readings',
         icon: 'heartbeat',
         href: 'health/guide',
         explorer: 'health/explore',
@@ -209,7 +192,6 @@ export const DATA_MODULES: DataModule[] = [
             'Which of your photos does Apple rank best?',
             'Who appears in your photos, and with whom?',
         ],
-        table: 'photos',
         icon: 'image',
         href: 'photos/guide',
         explorer: 'photos/explore',
@@ -228,4 +210,10 @@ export function moduleById(id: ModuleId): DataModule {
     const module = DATA_MODULES.find((candidate) => candidate.id === id);
     if (!module) throw new Error(`Unknown module "${id}"`);
     return module;
+}
+
+/** The module's name in a legend or on an axis. */
+export function shortLabel(id: ModuleId): string {
+    const { shortLabel: short, label } = moduleById(id);
+    return short ?? label;
 }

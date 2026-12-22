@@ -1,5 +1,7 @@
+import { TIME_POINT_SQL } from './points';
+import type { TimePoint } from '#lib/visualizations/constellation.ts';
 import { query } from '#lib/data/db/index.ts';
-import { tableWithin, type DateRange, type SqlNumber, type SqlText } from './common';
+import { tableWithin, type DateRange, type DayAmount, type WeekHourCell } from './common';
 
 /**
  * The Google activity guide's questions about `google_activity`: what the
@@ -19,10 +21,6 @@ export interface ServiceCount {
 
 export interface ActivitySummary {
     entries: number;
-    /** Days with at least one entry. */
-    days: number;
-    /** Days from the first entry's to the last's, both counted. */
-    spanDays: number;
     firstDate: string | null;
     lastDate: string | null;
     /** Most entries first. */
@@ -33,91 +31,45 @@ export interface ActivitySummary {
     ads: number;
 }
 
-const EMPTY_SUMMARY: ActivitySummary = {
-    entries: 0,
-    days: 0,
-    spanDays: 0,
-    firstDate: null,
-    lastDate: null,
-    services: [],
-    located: 0,
-    ads: 0,
-};
-
 /** What the export adds up to. */
 export async function getActivitySummary(dateRange?: DateRange): Promise<ActivitySummary> {
     const totals = `
         SELECT
-            CAST(COUNT(*) AS INTEGER) AS entries,
-            CAST(COUNT(DISTINCT date) AS INTEGER) AS days,
-            CAST(COALESCE(date_diff('day', MIN(date), MAX(date)) + 1, 0) AS INTEGER) AS span_days,
+            COUNT(*) AS entries,
             CAST(MIN(date) AS VARCHAR) AS first_date,
             CAST(MAX(date) AS VARCHAR) AS last_date,
-            CAST(COUNT(*) FILTER (WHERE lat IS NOT NULL) AS INTEGER) AS located,
-            CAST(COUNT(*) FILTER (WHERE is_ad) AS INTEGER) AS ads
+            COUNT(*) FILTER (WHERE lat IS NOT NULL) AS located,
+            COUNT(*) FILTER (WHERE is_ad) AS ads
         FROM ${tableWithin('google_activity', dateRange)}
     `;
     const services = `
-        SELECT service, CAST(COUNT(*) AS INTEGER) AS entries
+        SELECT service, COUNT(*) AS entries
         FROM ${tableWithin('google_activity', dateRange)}
         GROUP BY service
         ORDER BY entries DESC, service
     `;
-    try {
-        const [[row], serviceRows] = await Promise.all([
-            query<{
-                entries: SqlNumber;
-                days: SqlNumber;
-                spanDays: SqlNumber;
-                firstDate: SqlText;
-                lastDate: SqlText;
-                located: SqlNumber;
-                ads: SqlNumber;
-            }>(totals),
-            query<{ service: SqlText; entries: SqlNumber }>(services),
-        ]);
-        if (!row) return EMPTY_SUMMARY;
-        return {
-            entries: Number(row.entries ?? 0),
-            days: Number(row.days ?? 0),
-            spanDays: Number(row.spanDays ?? 0),
-            firstDate: row.firstDate ?? null,
-            lastDate: row.lastDate ?? null,
-            services: serviceRows.map((service) => ({
-                service: service.service ?? 'unknown',
-                entries: Number(service.entries ?? 0),
-            })),
-            located: Number(row.located ?? 0),
-            ads: Number(row.ads ?? 0),
-        };
-    } catch (error) {
-        console.error('Error fetching the activity summary:', error);
-        return EMPTY_SUMMARY;
-    }
-}
-
-export interface ActivityDay {
-    /** `YYYY-MM-DD`. */
-    date: string;
-    entries: number;
+    const [[row], serviceRows] = await Promise.all([
+        query<Omit<ActivitySummary, 'services'>>(totals),
+        query<{ service: string | null; entries: number }>(services),
+    ]);
+    return {
+        ...row,
+        services: serviceRows.map((service) => ({
+            service: service.service ?? 'unknown',
+            entries: service.entries,
+        })),
+    };
 }
 
 /** Entries per day, for the day picker and the year strips. */
-export async function getActivityDays(): Promise<ActivityDay[]> {
+export async function getActivityDays(): Promise<DayAmount[]> {
     const sql = `
-        SELECT CAST(date AS VARCHAR) AS date, CAST(COUNT(*) AS INTEGER) AS entries
+        SELECT CAST(date AS VARCHAR) AS date, COUNT(*) AS value
         FROM google_activity
-        WHERE date IS NOT NULL
         GROUP BY date
         ORDER BY date
     `;
-    try {
-        const rows = await query<{ date: string; entries: SqlNumber }>(sql);
-        return rows.map((row) => ({ date: row.date, entries: Number(row.entries ?? 0) }));
-    } catch (error) {
-        console.error('Error fetching the activity days:', error);
-        return [];
-    }
+    return query<DayAmount>(sql);
 }
 
 export interface DayEntry {
@@ -149,79 +101,36 @@ export async function getDayEntries(date: string): Promise<DayEntry[]> {
         WHERE date = CAST(? AS DATE)
         ORDER BY timestamp
     `;
-    try {
-        const rows = await query<{
-            at: string;
-            minute: SqlNumber;
-            service: SqlText;
-            action: SqlText;
-            label: SqlText;
-            secondary: SqlText;
+    const rows = await query<
+        Omit<DayEntry, 'service' | 'action' | 'label' | 'isAd'> & {
+            service: string | null;
+            action: string | null;
+            label: string | null;
             isAd: boolean | null;
-        }>(sql, [date]);
-        return rows.map((row) => ({
-            at: row.at,
-            minute: Number(row.minute ?? 0),
-            service: row.service ?? 'unknown',
-            action: row.action ?? 'other',
-            label: row.label ?? '',
-            secondary: row.secondary ?? null,
-            isAd: Boolean(row.isAd),
-        }));
-    } catch (error) {
-        console.error('Error fetching the day of activity:', error);
-        return [];
-    }
+        }
+    >(sql, [date]);
+    return rows.map((row) => ({
+        ...row,
+        service: row.service ?? 'unknown',
+        action: row.action ?? 'other',
+        label: row.label ?? '',
+        isAd: Boolean(row.isAd),
+    }));
 }
 
-export interface ActivityPoint {
-    /** The day, epoch milliseconds at midnight UTC. */
-    x: number;
-    /** Fractional hour of the day. */
-    y: number;
-    matched: true;
-    metadata: Record<string, unknown>;
+export interface ActivityPoint extends TimePoint {
+    service: string;
+    action: string;
+    label: string;
 }
 
 /** Every entry as a dot, by day and time of day. */
 export async function getActivityPoints(dateRange?: DateRange): Promise<ActivityPoint[]> {
-    const sql = `
-        SELECT
-            CAST(epoch(DATE(timestamp)) * 1000 AS BIGINT) AS x,
-            CAST(hour(timestamp) + minute(timestamp) / 60.0 + second(timestamp) / 3600.0 AS DOUBLE)
-                AS y,
-            CAST(timestamp AS VARCHAR) AS at,
-            service,
-            action,
-            LEFT(COALESCE(label, ''), 120) AS label
+    return query<ActivityPoint>(`
+        SELECT ${TIME_POINT_SQL}, service, action, LEFT(COALESCE(label, ''), 120) AS label
         FROM ${tableWithin('google_activity', dateRange)}
-        WHERE timestamp IS NOT NULL
         ORDER BY timestamp
-    `;
-    try {
-        const rows = await query<{
-            x: SqlNumber;
-            y: SqlNumber;
-            at: string;
-            service: SqlText;
-            action: SqlText;
-            label: SqlText;
-        }>(sql);
-        return rows.map((row) => ({
-            x: Number(row.x),
-            y: Number(row.y),
-            matched: true,
-            metadata: {
-                at: row.at,
-                service: row.service ?? 'unknown',
-                action: row.action ?? 'other',
-                label: row.label ?? '',
-            },
-        }));
-    } catch (error) {
-        console.error('Error fetching the activity points:', error);
-        return [];
-    }
+    `);
 }
 
 export interface NamedCount {
@@ -244,15 +153,6 @@ export interface YouTubeNames {
     ads: number;
 }
 
-const EMPTY_YOUTUBE: YouTubeNames = {
-    channels: [],
-    replays: [],
-    watched: 0,
-    videos: 0,
-    replayed: 0,
-    ads: 0,
-};
-
 /**
  * The channels watched most, and the videos watched again: the same video id
  * coming back in the history. Ads are left out of both, and counted apart.
@@ -261,7 +161,7 @@ export async function getYouTubeNames(limit = 8, dateRange?: DateRange): Promise
     const top = Math.max(1, Math.floor(limit));
     const watched = `service = 'youtube' AND action = 'watched' AND NOT COALESCE(is_ad, FALSE)`;
     const channels = `
-        SELECT secondary AS name, CAST(COUNT(*) AS INTEGER) AS entries
+        SELECT secondary AS name, COUNT(*) AS entries
         FROM ${tableWithin('google_activity', dateRange)}
         WHERE ${watched} AND secondary IS NOT NULL
         GROUP BY secondary
@@ -269,7 +169,7 @@ export async function getYouTubeNames(limit = 8, dateRange?: DateRange): Promise
         LIMIT ${top}
     `;
     const replays = `
-        SELECT ARG_MAX(label, timestamp) AS name, CAST(COUNT(*) AS INTEGER) AS entries
+        SELECT ARG_MAX(label, timestamp) AS name, COUNT(*) AS entries
         FROM ${tableWithin('google_activity', dateRange)}
         WHERE ${watched} AND target_id IS NOT NULL
         GROUP BY target_id
@@ -279,8 +179,8 @@ export async function getYouTubeNames(limit = 8, dateRange?: DateRange): Promise
     `;
     const totals = `
         SELECT
-            CAST(COUNT(*) AS INTEGER) AS watched,
-            CAST(COUNT(DISTINCT target_id) AS INTEGER) AS videos,
+            COUNT(*) AS watched,
+            COUNT(DISTINCT target_id) AS videos,
             CAST((
                 SELECT COUNT(*) FROM (
                     SELECT target_id FROM ${tableWithin('google_activity', dateRange)}
@@ -295,29 +195,24 @@ export async function getYouTubeNames(limit = 8, dateRange?: DateRange): Promise
         FROM ${tableWithin('google_activity', dateRange)}
         WHERE ${watched}
     `;
-    try {
-        const [channelRows, replayRows, [total]] = await Promise.all([
-            query<{ name: SqlText; entries: SqlNumber }>(channels),
-            query<{ name: SqlText; entries: SqlNumber }>(replays),
-            query<{
-                watched: SqlNumber;
-                videos: SqlNumber;
-                replayed: SqlNumber;
-                ads: SqlNumber;
-            }>(totals),
-        ]);
-        return {
-            channels: named(channelRows),
-            replays: named(replayRows),
-            watched: Number(total?.watched ?? 0),
-            videos: Number(total?.videos ?? 0),
-            replayed: Number(total?.replayed ?? 0),
-            ads: Number(total?.ads ?? 0),
-        };
-    } catch (error) {
-        console.error('Error fetching the YouTube names:', error);
-        return EMPTY_YOUTUBE;
-    }
+    const [channelRows, replayRows, [total]] = await Promise.all([
+        query<{ name: string | null; entries: number }>(channels),
+        query<{ name: string | null; entries: number }>(replays),
+        query<{
+            watched: number;
+            videos: number;
+            replayed: number;
+            ads: number;
+        }>(totals),
+    ]);
+    return {
+        channels: named(channelRows),
+        replays: named(replayRows),
+        watched: total.watched,
+        videos: total.videos,
+        replayed: total.replayed,
+        ads: total.ads,
+    };
 }
 
 export interface SearchNames {
@@ -333,8 +228,6 @@ export interface SearchNames {
     siteCount: number;
 }
 
-const EMPTY_SEARCH: SearchNames = { searches: [], sites: [], made: 0, distinct: 0, siteCount: 0 };
-
 /**
  * The searches typed most often on Search, and the sites their results led
  * to. Only Search's own "Visited" entries count as sites: a Chrome history in
@@ -345,7 +238,7 @@ export async function getSearchNames(limit = 8, dateRange?: DateRange): Promise<
     const searched = `service = 'search' AND action = 'searched' AND COALESCE(label, '') <> ''`;
     const visited = `service = 'search' AND domain IS NOT NULL`;
     const searches = `
-        SELECT ARG_MAX(label, timestamp) AS name, CAST(COUNT(*) AS INTEGER) AS entries
+        SELECT ARG_MAX(label, timestamp) AS name, COUNT(*) AS entries
         FROM ${tableWithin('google_activity', dateRange)}
         WHERE ${searched}
         GROUP BY LOWER(TRIM(label))
@@ -353,7 +246,7 @@ export async function getSearchNames(limit = 8, dateRange?: DateRange): Promise<
         LIMIT ${top}
     `;
     const sites = `
-        SELECT domain AS name, CAST(COUNT(*) AS INTEGER) AS entries
+        SELECT domain AS name, COUNT(*) AS entries
         FROM ${tableWithin('google_activity', dateRange)}
         WHERE ${visited}
         GROUP BY domain
@@ -362,51 +255,41 @@ export async function getSearchNames(limit = 8, dateRange?: DateRange): Promise<
     `;
     const totals = `
         SELECT
-            CAST(COUNT(*) FILTER (WHERE ${searched}) AS INTEGER) AS made,
-            CAST(COUNT(DISTINCT LOWER(TRIM(label))) FILTER (WHERE ${searched}) AS INTEGER)
+            COUNT(*) FILTER (WHERE ${searched}) AS made,
+            COUNT(DISTINCT LOWER(TRIM(label))) FILTER (WHERE ${searched})
                 AS distinct_searches,
-            CAST(COUNT(DISTINCT domain) FILTER (WHERE ${visited}) AS INTEGER) AS site_count
+            COUNT(DISTINCT domain) FILTER (WHERE ${visited}) AS site_count
         FROM ${tableWithin('google_activity', dateRange)}
     `;
-    try {
-        const [searchRows, siteRows, [total]] = await Promise.all([
-            query<{ name: SqlText; entries: SqlNumber }>(searches),
-            query<{ name: SqlText; entries: SqlNumber }>(sites),
-            query<{ made: SqlNumber; distinctSearches: SqlNumber; siteCount: SqlNumber }>(totals),
-        ]);
-        return {
-            searches: named(searchRows),
-            sites: named(siteRows),
-            made: Number(total?.made ?? 0),
-            distinct: Number(total?.distinctSearches ?? 0),
-            siteCount: Number(total?.siteCount ?? 0),
-        };
-    } catch (error) {
-        console.error('Error fetching the searches:', error);
-        return EMPTY_SEARCH;
-    }
+    const [searchRows, siteRows, [total]] = await Promise.all([
+        query<{ name: string | null; entries: number }>(searches),
+        query<{ name: string | null; entries: number }>(sites),
+        query<{ made: number; distinctSearches: number; siteCount: number }>(totals),
+    ]);
+    return {
+        searches: named(searchRows),
+        sites: named(siteRows),
+        made: total.made,
+        distinct: total.distinctSearches,
+        siteCount: total.siteCount,
+    };
 }
 
-function named(rows: { name: SqlText; entries: SqlNumber }[]): NamedCount[] {
-    return rows.map((row) => ({ name: row.name ?? '', entries: Number(row.entries ?? 0) }));
+function named(rows: { name: string | null; entries: number }[]): NamedCount[] {
+    return rows.map((row) => ({ name: row.name ?? '', entries: row.entries }));
 }
 
 /** Located entries by the source listed beside the location: device, IP, home… */
 export async function getLocationSources(dateRange?: DateRange): Promise<NamedCount[]> {
     const sql = `
-        SELECT COALESCE(NULLIF(loc_source, ''), 'Not said') AS name, CAST(COUNT(*) AS INTEGER) AS entries
+        SELECT COALESCE(NULLIF(loc_source, ''), 'Not said') AS name, COUNT(*) AS entries
         FROM ${tableWithin('google_activity', dateRange)}
         WHERE lat IS NOT NULL
         GROUP BY 1
         ORDER BY entries DESC, name
     `;
-    try {
-        const rows = await query<{ name: SqlText; entries: SqlNumber }>(sql);
-        return rows.map((row) => ({ name: row.name ?? '', entries: Number(row.entries ?? 0) }));
-    } catch (error) {
-        console.error('Error fetching the location sources:', error);
-        return [];
-    }
+    const rows = await query<{ name: string | null; entries: number }>(sql);
+    return rows.map((row) => ({ name: row.name ?? '', entries: row.entries }));
 }
 
 export interface PlacedSpot {
@@ -432,31 +315,14 @@ export async function getPlacedSpots(
         SELECT
             CAST(ROUND(lat, 3) AS DOUBLE) AS lat,
             CAST(ROUND(lon, 3) AS DOUBLE) AS lon,
-            CAST(COUNT(*) AS INTEGER) AS entries
+            COUNT(*) AS entries
         FROM ${tableWithin('google_activity', dateRange)}
         WHERE lat IS NOT NULL AND lon IS NOT NULL
         GROUP BY 1, 2
         ORDER BY entries DESC
         LIMIT ${Math.max(1, Math.floor(limit))}
     `;
-    try {
-        const rows = await query<{ lat: SqlNumber; lon: SqlNumber; entries: SqlNumber }>(sql);
-        return rows.map((row) => ({
-            lat: Number(row.lat),
-            lon: Number(row.lon),
-            entries: Number(row.entries ?? 0),
-        }));
-    } catch (error) {
-        console.error('Error fetching the placed spots:', error);
-        return [];
-    }
-}
-
-export interface WeekHourCount {
-    /** 0 is Sunday, as DuckDB's `dayofweek` counts. */
-    dow: number;
-    hour: number;
-    entries: number;
+    return query<PlacedSpot>(sql);
 }
 
 /**
@@ -466,31 +332,18 @@ export interface WeekHourCount {
 export async function getWeekHours(
     service: string | null = null,
     dateRange?: DateRange
-): Promise<WeekHourCount[]> {
+): Promise<WeekHourCell[]> {
     const sql = `
         SELECT
             CAST(dayofweek(timestamp) AS INTEGER) AS dow,
             CAST(hour(timestamp) AS INTEGER) AS hour,
-            CAST(COUNT(*) AS INTEGER) AS entries
+            COUNT(*) AS value
         FROM ${tableWithin('google_activity', dateRange)}
-        WHERE timestamp IS NOT NULL${service ? ' AND service = ?' : ''}
+        ${service ? 'WHERE service = ?' : ''}
         GROUP BY 1, 2
         ORDER BY 1, 2
     `;
-    try {
-        const rows = await query<{ dow: SqlNumber; hour: SqlNumber; entries: SqlNumber }>(
-            sql,
-            service ? [service] : undefined
-        );
-        return rows.map((row) => ({
-            dow: Number(row.dow),
-            hour: Number(row.hour),
-            entries: Number(row.entries ?? 0),
-        }));
-    } catch (error) {
-        console.error('Error fetching the activity by weekday and hour:', error);
-        return [];
-    }
+    return query<WeekHourCell>(sql, service ? [service] : undefined);
 }
 
 /**
@@ -498,26 +351,16 @@ export async function getWeekHours(
  * aside. The word goes in as a value, and `contains` reads it as plain text,
  * so a `%` or `_` typed into it only matches itself.
  */
-export async function getSearchDays(word = '', dateRange?: DateRange): Promise<ActivityDay[]> {
+export async function getSearchDays(word = '', dateRange?: DateRange): Promise<DayAmount[]> {
     const needle = word.trim();
     const sql = `
-        SELECT CAST(date AS VARCHAR) AS date, CAST(COUNT(*) AS INTEGER) AS entries
+        SELECT CAST(date AS VARCHAR) AS date, COUNT(*) AS value
         FROM ${tableWithin('google_activity', dateRange)}
-        WHERE service = 'search' AND action = 'searched' AND COALESCE(label, '') <> ''
-            AND date IS NOT NULL${needle ? ' AND contains(lower(label), lower(?))' : ''}
+        WHERE service = 'search' AND action = 'searched' AND COALESCE(label, '') <> ''${needle ? ' AND contains(lower(label), lower(?))' : ''}
         GROUP BY date
         ORDER BY date
     `;
-    try {
-        const rows = await query<{ date: string; entries: SqlNumber }>(
-            sql,
-            needle ? [needle] : undefined
-        );
-        return rows.map((row) => ({ date: row.date, entries: Number(row.entries ?? 0) }));
-    } catch (error) {
-        console.error('Error fetching the searches per day:', error);
-        return [];
-    }
+    return query<DayAmount>(sql, needle ? [needle] : undefined);
 }
 
 export interface OldestEntry {
@@ -537,26 +380,21 @@ export async function getOldestEntry(): Promise<OldestEntry | null> {
             action,
             LEFT(COALESCE(label, ''), 120) AS label
         FROM google_activity
-        WHERE timestamp IS NOT NULL AND NOT COALESCE(is_ad, FALSE)
+        WHERE NOT COALESCE(is_ad, FALSE)
         ORDER BY timestamp
         LIMIT 1
     `;
-    try {
-        const [row] = await query<{
-            at: string;
-            service: SqlText;
-            action: SqlText;
-            label: SqlText;
-        }>(sql);
-        if (!row) return null;
-        return {
-            at: row.at,
-            service: row.service ?? 'unknown',
-            action: row.action ?? 'other',
-            label: row.label ?? '',
-        };
-    } catch (error) {
-        console.error('Error fetching the oldest entry:', error);
-        return null;
-    }
+    const [row] = await query<{
+        at: string;
+        service: string | null;
+        action: string | null;
+        label: string | null;
+    }>(sql);
+    if (!row) return null;
+    return {
+        at: row.at,
+        service: row.service ?? 'unknown',
+        action: row.action ?? 'other',
+        label: row.label ?? '',
+    };
 }

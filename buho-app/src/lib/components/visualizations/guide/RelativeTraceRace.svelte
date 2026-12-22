@@ -1,8 +1,9 @@
 <script lang="ts">
+    import { clock, dayMs, formatMonth, pad } from '#lib/utils/dates.ts';
     import { chartFont } from '#lib/visualizations/themeColors.ts';
     import { onDestroy, onMount, untrack } from 'svelte';
-    import type { DayRecord, DayRaceSegmentRows } from '#lib/data/queries/positionsQueries.ts';
-    import { ACTIVITY_OTHER } from '#lib/data/queries/positionsQueries.ts';
+    import { type DayRaceSegmentRows, ACTIVITY_OTHER } from '#lib/data/queries/positionsQueries.ts';
+    import type { DayRow } from '#lib/data/geo/daysDataset.ts';
     import {
         buildDayTraces,
         buildActivityTraces,
@@ -16,6 +17,8 @@
     import { interpolateTurbo, rgb as d3rgb } from 'd3';
     import { themeStore } from '#lib/stores/themeStore.svelte.ts';
     import { trackControl } from '#lib/analytics.ts';
+    import ChipGroup from '#lib/components/visualizations/ChipGroup.svelte';
+    import Scrubber from '#lib/components/visualizations/Scrubber.svelte';
     import ShareMenu from '#lib/components/ShareMenu.svelte';
     import { clipDurationMs, type ShareSource } from '#lib/export/index.ts';
 
@@ -39,7 +42,7 @@
      * the slice in progress and the moving heads, and is cleared every frame.
      */
     interface Props {
-        days: DayRecord[];
+        days: DayRow[];
         segments: DayRaceSegmentRows;
         /**
          * days: one trace per logical day, on the clock of the day.
@@ -159,13 +162,11 @@
 
     const clockLabel = $derived.by(() => {
         const total = Math.floor(clockMin);
-        const pad = (n: number) => String(n).padStart(2, '0');
         if (dataset.timeBase === 'elapsed') {
             return `+${Math.floor(total / 60)}:${pad(total % 60)}`;
         }
         // A day starts at 04:00, so the clock has to be put back on the wall.
-        const wall = (4 * 60 + total) % 1440;
-        return `${pad(Math.floor(wall / 60))}:${pad(wall % 60)}`;
+        return clock((4 * 60 + total) % 1440);
     });
 
     /** Where the gear change sits on the bar, as a percentage, or null. */
@@ -174,9 +175,7 @@
     const kneeLabel = $derived.by(() => {
         if (!knee) return '';
         const total = Math.floor(knee.min);
-        return total >= 60
-            ? `${Math.floor(total / 60)} h ${String(total % 60).padStart(2, '0')}`
-            : `${total} min`;
+        return total >= 60 ? `${Math.floor(total / 60)} h ${pad(total % 60)}` : `${total} min`;
     });
 
     /* ------------------------------------------------------------ projection */
@@ -197,7 +196,7 @@
      *
      * Line width is divided back out of the scale so a stroke still lands as one
      * CSS pixel however far in the view is zoomed. Nothing is approximated here:
-     * the rasteriser applies the same affine map the JS used to apply by hand.
+     * the rasteriser applies the affine map itself.
      */
     function dataSpace(ctx: CanvasRenderingContext2D) {
         const s = dpr * pxPerM;
@@ -222,29 +221,6 @@
         /** Legend entries, or null where the scale is continuous. */
         keys: Array<{ bucket: number; label: string; days: number }> | null;
     }
-
-    const dayMs = (day: string) => {
-        const [y, m, d] = day.split('-').map(Number);
-        return Date.UTC(y, m - 1, d);
-    };
-    const MONTHS = [
-        'Jan',
-        'Feb',
-        'Mar',
-        'Apr',
-        'May',
-        'Jun',
-        'Jul',
-        'Aug',
-        'Sep',
-        'Oct',
-        'Nov',
-        'Dec',
-    ];
-    const fmtMonthYear = (day: string) => {
-        const [y, m] = day.split('-');
-        return `${MONTHS[+m - 1]} ${y}`;
-    };
 
     /** The span the date ramp is stretched over (tracks are sorted by day). */
     const dateRange = $derived.by(() => {
@@ -342,24 +318,18 @@
     /* ------------------------------------------------------- retained traces */
 
     /**
-     * The traces, built once as geometry in metre space and bucketed by clock
-     * slice. Nothing here is ever rebuilt for a change of view *or* a change of
-     * time — the clock only selects how many slices get stroked.
+     * The traces, built once as geometry in metre space and bucketed by clock slice. Nothing here
+     * is ever rebuilt for a change of view *or* a change of time — the clock only selects how many
+     * slices get stroked.
      *
-     * Three things fall out of it. A zoom or a pan is one `setTransform`: the
-     * paths are already in the coordinates the data is in, so the few hundred
-     * thousand JS path commands a repaint used to cost, on every wheel tick, are
-     * simply not there. A scrub is the same — dragging the handle picks a
-     * different number of slices, forward or backward, and never walks a
-     * keyframe. And the slicing is what keeps the still picture honest: canvas
-     * composites a `stroke()` as one shape, so overlaps *inside* a path do not
-     * build up. Replaying a whole year in one stroke came out flat, nothing like
-     * the picture playback had accumulated. Stroke slice by slice and the result
-     * stops depending on how you arrived at it — filter the legend and unfilter
-     * it, and you are back exactly where you started.
+     * A zoom or a pan is one `setTransform`, since the paths are already in the data's own
+     * coordinates. A scrub picks a different number of slices, forward or backward, and never walks
+     * a keyframe. And the slicing is what keeps the still picture honest: canvas composites a
+     * `stroke()` as one shape, so overlaps *inside* a path do not build up, and a whole year in one
+     * stroke comes out flat. Stroked slice by slice, the picture does not depend on how you arrived
+     * at it.
      *
-     * The price is one pass over every keyframe when the section first opens,
-     * which is the pass a single scrub used to cost.
+     * The price is one pass over every keyframe when the section first opens.
      */
     const SLICES = 720;
     /**
@@ -1017,7 +987,7 @@
     <div class="controls">
         <button
             type="button"
-            class="race-btn"
+            class="chip-btn"
             aria-pressed={playing}
             onclick={() => {
                 trackControl('relative-trace-race', 'playback', playing ? 'pause' : 'play');
@@ -1027,27 +997,20 @@
             {playing ? 'Pause' : 'Play'}
         </button>
 
-        <div class="speeds" role="group" aria-label="Playback speed">
-            {#each SPEEDS as s (s)}
-                <button
-                    type="button"
-                    class="race-btn speed"
-                    class:active={speed === s}
-                    aria-pressed={speed === s}
-                    onclick={() => {
-                        trackControl('relative-trace-race', 'speed', String(s));
-                        speed = s;
-                    }}
-                >
-                    {s}×
-                </button>
-            {/each}
-        </div>
+        <ChipGroup
+            label="Playback speed"
+            options={SPEEDS.map((s) => ({ key: s, label: `${s}×` }))}
+            value={speed}
+            onPick={(s) => {
+                trackControl('relative-trace-race', 'speed', String(s));
+                speed = s;
+            }}
+        />
 
-        <div class="speeds" role="group" aria-label="Zoom">
+        <div class="chips" role="group" aria-label="Zoom">
             <button
                 type="button"
-                class="race-btn speed"
+                class="chip-btn small"
                 aria-label="Zoom out"
                 onclick={() => {
                     trackControl('relative-trace-race', 'zoom', 'out');
@@ -1059,7 +1022,7 @@
             </button>
             <button
                 type="button"
-                class="race-btn speed"
+                class="chip-btn small"
                 aria-label="Zoom in"
                 onclick={() => {
                     trackControl('relative-trace-race', 'zoom', 'in');
@@ -1071,7 +1034,7 @@
             </button>
             <button
                 type="button"
-                class="race-btn speed"
+                class="chip-btn small"
                 onclick={() => {
                     trackControl('relative-trace-race', 'zoom', 'fit');
                     fit();
@@ -1082,29 +1045,20 @@
             </button>
         </div>
 
-        <div class="speeds" role="group" aria-label="Colour by">
-            {#each COLOR_MODES as m (m.key)}
-                {#if m.key !== 'activity' || hasActivities}
-                    <button
-                        type="button"
-                        class="race-btn speed"
-                        class:active={colorMode === m.key}
-                        aria-pressed={colorMode === m.key}
-                        onclick={() => {
-                            if (colorMode === m.key) return;
-                            trackControl('relative-trace-race', 'color-mode', m.key);
-                            colorMode = m.key;
-                            // The cache is partitioned by colour bucket, so a new
-                            // question means the traces are filed again.
-                            isolate = null;
-                            invalidate(true);
-                        }}
-                    >
-                        {m.label}
-                    </button>
-                {/if}
-            {/each}
-        </div>
+        <ChipGroup
+            label="Colour by"
+            options={COLOR_MODES.filter((m) => m.key !== 'activity' || hasActivities)}
+            value={colorMode}
+            onPick={(key) => {
+                if (colorMode === key) return;
+                trackControl('relative-trace-race', 'color-mode', key);
+                colorMode = key;
+                // The cache is partitioned by colour bucket, so a new
+                // question means the traces are filed again.
+                isolate = null;
+                invalidate(true);
+            }}
+        />
 
         <span class="spacer"></span>
         <span class="clock">{clockLabel}</span>
@@ -1118,22 +1072,18 @@
         a bar that lies about how long things took.
     -->
     <div class="track">
-        <input
-            type="range"
-            class="race-scrubber"
-            min="0"
-            max="1"
-            step="0.001"
+        <Scrubber
             value={progress}
-            oninput={(e) => {
-                trackControl('relative-trace-race', 'scrub', 'drag');
-                scrub(+e.currentTarget.value);
-            }}
-            aria-label={dataset.timeBase === 'elapsed'
+            max={1}
+            step={0.001}
+            label={dataset.timeBase === 'elapsed'
                 ? 'Time since each outing started'
                 : 'Time of day'}
-            aria-valuetext={clockLabel}
-            style={`--progress:${progress * 100}%`}
+            valueText={clockLabel}
+            onScrub={(to) => {
+                trackControl('relative-trace-race', 'scrub', 'drag');
+                scrub(to);
+            }}
         />
         {#if kneePct !== null}
             <span
@@ -1193,9 +1143,9 @@
             </div>
         {:else if dateRange}
             <div class="ramp">
-                <span class="count">{fmtMonthYear(dateRange.lo)}</span>
+                <span class="count">{formatMonth(dateRange.lo)}</span>
                 <span class="ramp-bar" style:background={DATE_GRADIENT}></span>
-                <span class="count">{fmtMonthYear(dateRange.hi)}</span>
+                <span class="count">{formatMonth(dateRange.hi)}</span>
             </div>
         {/if}
         <p class="caption">
@@ -1218,11 +1168,6 @@
         align-items: center;
         gap: 0.6rem;
         flex-wrap: wrap;
-    }
-
-    .speeds {
-        display: flex;
-        gap: 0.3rem;
     }
 
     .spacer {
@@ -1336,37 +1281,6 @@
         margin: 0;
     }
 
-    .race-btn {
-        border: 1px solid hsl(var(--border));
-        background: hsl(var(--secondary) / 0.45);
-        color: hsl(var(--foreground));
-        border-radius: var(--radius-pill);
-        padding: 0.35rem 0.85rem;
-        font-size: var(--text-body);
-        cursor: pointer;
-        transition:
-            border-color 0.15s,
-            background-color 0.15s;
-    }
-
-    .race-btn:hover {
-        border-color: hsl(var(--foreground) / 0.4);
-    }
-
-    .race-btn.speed {
-        padding: 0.3rem 0.65rem;
-        font-size: var(--text-small);
-        color: hsl(var(--muted-foreground));
-        font-variant-numeric: tabular-nums;
-    }
-
-    .race-btn.speed.active {
-        border-color: hsl(var(--foreground) / 0.45);
-        background: hsl(var(--secondary));
-        color: hsl(var(--foreground));
-        font-weight: 600;
-    }
-
     .track {
         position: relative;
         display: flex;
@@ -1384,45 +1298,5 @@
         border-radius: 1px;
         background: hsl(var(--muted-foreground) / 0.8);
         pointer-events: none;
-    }
-
-    .race-scrubber {
-        -webkit-appearance: none;
-        appearance: none;
-        width: 100%;
-        height: 4px;
-        border-radius: var(--radius-pill);
-        background: linear-gradient(
-            to right,
-            hsl(var(--foreground) / 0.7) var(--progress, 0%),
-            hsl(var(--border)) var(--progress, 0%)
-        );
-        cursor: pointer;
-        outline: none;
-    }
-
-    .race-scrubber::-webkit-slider-thumb {
-        -webkit-appearance: none;
-        appearance: none;
-        width: 13px;
-        height: 13px;
-        border-radius: 50%;
-        background: hsl(var(--foreground));
-        box-shadow: 0 0 0 3px hsl(var(--card));
-        transition: transform 0.12s ease;
-    }
-
-    .race-scrubber::-moz-range-thumb {
-        width: 13px;
-        height: 13px;
-        border: none;
-        border-radius: 50%;
-        background: hsl(var(--foreground));
-        box-shadow: 0 0 0 3px hsl(var(--card));
-    }
-
-    .race-scrubber:hover::-webkit-slider-thumb,
-    .race-scrubber:active::-webkit-slider-thumb {
-        transform: scale(1.18);
     }
 </style>

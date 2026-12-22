@@ -1,5 +1,6 @@
 import type { HierarchyNode } from 'd3';
-import type { FilterScalar, FilterState } from '#lib/types/filters.ts';
+import type { FilterState } from '#lib/types/filters.ts';
+import { filterValue } from '#lib/utils/filters.ts';
 
 /**
  * How a hierarchy chart reads the cross-filter: which nodes are selected, which
@@ -10,13 +11,10 @@ import type { FilterScalar, FilterState } from '#lib/types/filters.ts';
 export interface SelectableDatum {
     /** The node's identity and its filter value. */
     name: string;
-    /** Its dimension, where levels can be skipped and depth doesn't tell. */
+    /** The dimension it filters; the root and the folds have none. */
     filterKey?: string;
     isOther?: boolean;
 }
-
-/** The cross-filter dimension a node belongs to, or undefined for none. */
-export type KeyOf<T> = (node: HierarchyNode<T>) => string | undefined;
 
 /**
  * A stable identity for a node: its path of names from the root, each with its
@@ -30,22 +28,6 @@ export function pathKey<T extends SelectableDatum>(node: HierarchyNode<T>): stri
         .join('\u0001');
 }
 
-/** A filter's values as strings, or null for none (or one, like a range, that names no node). */
-export function filterValues(state: FilterState, key: string): Set<string> | null {
-    const v = state[key];
-    if (v === undefined || v === null) return null;
-    if (v instanceof Set) return new Set([...v].map(String));
-    if (Array.isArray(v)) return new Set(v.map(String));
-    if (typeof v === 'object') return null;
-    return new Set([String(v as FilterScalar)]);
-}
-
-/** The single value a filter holds, for following it down the hierarchy. */
-export function filterScalar(state: FilterState, key: string): string | null {
-    const values = filterValues(state, key);
-    return values && values.size > 0 ? [...values][0] : null;
-}
-
 export function hasSelection(state: FilterState, keys: readonly string[]): boolean {
     return keys.some((k) => k in state);
 }
@@ -57,22 +39,21 @@ export function hasSelection(state: FilterState, keys: readonly string[]): boole
  * stays lit if it leads to the selection. A value found nowhere in the tree,
  * folded into an "Other" or compacted away, says nothing about such a node.
  */
-export function nodeMatches<T>(
+export function nodeMatches<T extends SelectableDatum>(
     node: HierarchyNode<T>,
     state: FilterState,
-    keys: readonly string[],
-    keyOf: KeyOf<T>
+    keys: readonly string[]
 ): boolean {
     const ancestors = node.ancestors();
+    const root = ancestors[ancestors.length - 1];
     for (const key of keys) {
-        const values = filterValues(state, key);
-        if (!values) continue;
-        const holds = (n: HierarchyNode<T>) =>
-            keyOf(n) === key && values.has((n.data as SelectableDatum).name);
-        const ancestor = ancestors.find((a) => keyOf(a) === key);
+        const value = filterValue(state, key);
+        if (value === null) continue;
+        const holds = ({ data }: HierarchyNode<T>) => data.filterKey === key && data.name === value;
+        const ancestor = ancestors.find(({ data }) => data.filterKey === key);
         if (ancestor) {
             if (!holds(ancestor)) return false;
-        } else if (!node.find(holds) && ancestors[ancestors.length - 1].find(holds)) {
+        } else if (!node.find(holds) && root.find(holds)) {
             return false;
         }
     }
@@ -83,12 +64,10 @@ export function nodeMatches<T>(
 export function isSelected<T extends SelectableDatum>(
     node: HierarchyNode<T>,
     state: FilterState,
-    keys: readonly string[],
-    keyOf: KeyOf<T>
+    keys: readonly string[]
 ): boolean {
-    const key = keyOf(node);
-    if (!key) return false;
-    return filterScalar(state, key) === node.data.name && nodeMatches(node, state, keys, keyOf);
+    const { filterKey, name } = node.data;
+    return !!filterKey && filterValue(state, filterKey) === name && nodeMatches(node, state, keys);
 }
 
 /**
@@ -97,30 +76,28 @@ export function isSelected<T extends SelectableDatum>(
  */
 export function selectionFocus<T extends SelectableDatum>(
     root: HierarchyNode<T>,
-    state: FilterState,
-    keyOf: KeyOf<T>
+    state: FilterState
 ): HierarchyNode<T> {
     let node = root;
     for (;;) {
-        const child = node.children?.find((c) => {
-            if (c.data.isOther) return false;
-            const key = keyOf(c);
-            return key != null && c.data.name === filterScalar(state, key);
-        });
+        const child = node.children?.find(
+            ({ data }) =>
+                !data.isOther &&
+                data.filterKey !== undefined &&
+                filterValue(state, data.filterKey) === data.name
+        );
         if (!child?.children?.length) return node;
         node = child;
     }
 }
 
 /** The filters that select `node`: one per level of its path below the root. */
-export function pathFilters<T extends SelectableDatum>(
-    node: HierarchyNode<T>,
-    keyOf: KeyOf<T>
-): [key: string, value: string][] {
-    const out: [string, string][] = [];
-    for (const n of node.ancestors().reverse().slice(1)) {
-        const key = keyOf(n);
-        if (key) out.push([key, n.data.name]);
-    }
-    return out;
-}
+export const pathFilters = <T extends SelectableDatum>(
+    node: HierarchyNode<T>
+): [key: string, value: string][] =>
+    node
+        .ancestors()
+        .reverse()
+        .flatMap(({ data }): [string, string][] =>
+            data.filterKey ? [[data.filterKey, data.name]] : []
+        );

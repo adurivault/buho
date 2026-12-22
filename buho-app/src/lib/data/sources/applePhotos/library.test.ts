@@ -343,7 +343,6 @@ function entry(path: string, bytes: Uint8Array): ImportEntry {
     return {
         path,
         name: path.split('/').pop()!,
-        binary: true,
         peek: async () => '',
         text: async () => '',
         bytes: async () => bytes,
@@ -375,7 +374,7 @@ describe('the apple-photos source', () => {
 
     it('turns a dropped database into photos', async () => {
         const drop = await readDrop([entry('Photos.sqlite', await bytesOf())]);
-        expect(drop.failedParsers).toEqual([]);
+        expect(drop.failures).toEqual([]);
         expect(drop.photos).toHaveLength(9);
         expect(drop.photos.every((row) => row.source === 'apple-photos')).toBe(true);
         expect(drop.photoFaces).toHaveLength(6);

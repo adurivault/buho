@@ -1,15 +1,8 @@
-// @vitest-environment node
-//
 // Headless test of Spotify Mapped's reads against the real engine: each table is
 // created from its own staging spec, and the fixtures are invented wall-clock
-// strings, so nothing depends on the machine's timezone. `queryColumnar` is
-// swapped for the Node connection, columns built from its rows.
-import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
-import {
-    openHeadlessDuckDB,
-    type HeadlessConnection,
-    type HeadlessDuckDB,
-} from '../db/headless.testutil';
+// strings, so nothing depends on the machine's timezone.
+import { describe, it, expect, beforeEach } from 'vitest';
+import { storeColumns, useHeadlessEngine } from '../db/headless.testutil';
 import { GOOGLE_ACTIVITY_TABLE, MESSAGES_TABLE, PLAYS_TABLE } from '../db';
 import { REPLAY_KIND } from '#lib/calendar/replay.ts';
 import {
@@ -19,54 +12,12 @@ import {
     getMappedSources,
 } from './mappedQueries';
 
-const queryColumnar = vi.hoisted(() => vi.fn());
-vi.mock('../db', async (importOriginal) => ({
-    ...(await importOriginal<typeof import('../db')>()),
-    queryColumnar,
-}));
-
-let db: HeadlessDuckDB;
-let conn: HeadlessConnection;
-
-const literal = (v: unknown) =>
-    v == null ? 'NULL' : typeof v === 'string' ? `'${v.replace(/'/g, "''")}'` : String(v);
-
-function insert(table: string, rows: Record<string, unknown>[]): void {
-    const columns = Object.keys(rows[0]);
-    const values = rows
-        .map((row) => `(${columns.map((column) => literal(row[column])).join(', ')})`)
-        .join(',\n');
-    conn.query(`INSERT INTO ${table} (${columns.join(', ')}) VALUES ${values}`);
-}
+useHeadlessEngine();
 
 const ms = (wallClock: string) => Date.parse(`${wallClock.replace(' ', 'T')}Z`);
 
-beforeAll(async () => {
-    ({ db, conn } = await openHeadlessDuckDB());
-    queryColumnar.mockImplementation(async (sql: string) => {
-        const rows = conn
-            .query(sql)
-            .toArray()
-            .map((row) => row.toJSON());
-        const names = rows.length ? Object.keys(rows[0]) : [];
-        return {
-            numRows: rows.length,
-            columns: Object.fromEntries(names.map((name) => [name, rows.map((r) => r[name])])),
-        };
-    });
-});
-
-afterAll(() => {
-    conn?.close();
-    db?.terminate?.();
-});
-
-beforeEach(() => {
-    for (const spec of [PLAYS_TABLE, MESSAGES_TABLE, GOOGLE_ACTIVITY_TABLE]) {
-        conn.query(`DROP TABLE IF EXISTS ${spec.table} CASCADE`);
-        conn.query(`CREATE TABLE ${spec.table} (${spec.schema})`);
-    }
-    insert('plays', [
+beforeEach(async () => {
+    await storeColumns(PLAYS_TABLE, [
         {
             timestamp: '2025-03-11 12:00:00',
             date: '2025-03-11',
@@ -97,7 +48,7 @@ beforeEach(() => {
             media_type: 'track',
         },
     ]);
-    insert('messages', [
+    await storeColumns(MESSAGES_TABLE, [
         {
             network: 'whatsapp',
             timestamp: '2025-03-10 09:30:00',
@@ -132,7 +83,7 @@ beforeEach(() => {
             media_kind: 'photo',
         },
     ]);
-    insert('google_activity', [
+    await storeColumns(GOOGLE_ACTIVITY_TABLE, [
         {
             timestamp: '2025-03-10 11:00:00',
             date: '2025-03-10',

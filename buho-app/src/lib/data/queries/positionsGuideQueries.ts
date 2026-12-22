@@ -1,6 +1,5 @@
 import { query } from '../db';
-import { tableWithin, type DateRange, type SqlNumber, type SqlText } from './common';
-import { SPEED_GLITCH_KMH, SPEED_MAX_KMH, type SpeedDistribution } from './positionsQueries';
+import { tableWithin, type DateRange, type DayAmount } from './common';
 
 /**
  * The Timeline guide's questions: how many of each kind of entry the export
@@ -34,58 +33,21 @@ export interface TimelineSummary {
 export async function getTimelineSummary(dateRange?: DateRange): Promise<TimelineSummary> {
     const sql = `
         SELECT
-            CAST(COUNT(*) FILTER (WHERE ${VISIT}) AS INTEGER) AS visits,
-            CAST(COUNT(*) FILTER (WHERE ${ACTIVITY}) AS INTEGER) AS activities,
-            CAST(COUNT(*) FILTER (WHERE ${PATH_POINT}) AS INTEGER) AS path_points,
+            COUNT(*) FILTER (WHERE ${VISIT}) AS visits,
+            COUNT(*) FILTER (WHERE ${ACTIVITY}) AS activities,
+            COUNT(*) FILTER (WHERE ${PATH_POINT}) AS path_points,
             CAST(MIN(date) FILTER (WHERE ${TIMELINE}) AS VARCHAR) AS first_date,
             CAST(MAX(date) FILTER (WHERE ${TIMELINE}) AS VARCHAR) AS last_date,
-            CAST(COALESCE(SUM(duration_seconds) FILTER (WHERE ${VISIT}), 0) / 3600.0 AS DOUBLE)
+            COALESCE(SUM(duration_seconds) FILTER (WHERE ${VISIT}), 0) / 3600.0
                 AS visit_hours,
-            CAST(COALESCE(SUM(duration_seconds) FILTER (WHERE ${ACTIVITY}), 0) / 3600.0 AS DOUBLE)
+            COALESCE(SUM(duration_seconds) FILTER (WHERE ${ACTIVITY}), 0) / 3600.0
                 AS activity_hours,
-            CAST(COUNT(DISTINCT place_id) FILTER (WHERE ${VISIT}) AS INTEGER) AS places,
+            COUNT(DISTINCT place_id) FILTER (WHERE ${VISIT}) AS places,
             string_agg(DISTINCT source, ',') AS sources
         FROM ${tableWithin('location_segments', dateRange)}
     `;
-    const empty: TimelineSummary = {
-        visits: 0,
-        activities: 0,
-        pathPoints: 0,
-        firstDate: null,
-        lastDate: null,
-        visitHours: 0,
-        activityHours: 0,
-        places: 0,
-        sources: [],
-    };
-    try {
-        const [row] = await query<{
-            visits: SqlNumber;
-            activities: SqlNumber;
-            pathPoints: SqlNumber;
-            firstDate: SqlText;
-            lastDate: SqlText;
-            visitHours: SqlNumber;
-            activityHours: SqlNumber;
-            places: SqlNumber;
-            sources: SqlText;
-        }>(sql);
-        if (!row) return empty;
-        return {
-            visits: Number(row.visits ?? 0),
-            activities: Number(row.activities ?? 0),
-            pathPoints: Number(row.pathPoints ?? 0),
-            firstDate: row.firstDate ?? null,
-            lastDate: row.lastDate ?? null,
-            visitHours: Number(row.visitHours ?? 0),
-            activityHours: Number(row.activityHours ?? 0),
-            places: Number(row.places ?? 0),
-            sources: (row.sources ?? '').split(',').filter(Boolean).sort(),
-        };
-    } catch (error) {
-        console.error('Error fetching the Timeline summary:', error);
-        return empty;
-    }
+    const [row] = await query<Omit<TimelineSummary, 'sources'> & { sources: string | null }>(sql);
+    return { ...row, sources: (row.sources ?? '').split(',').filter(Boolean).sort() };
 }
 
 export interface DayPoint {
@@ -122,27 +84,7 @@ export async function getDayPoints(date: string): Promise<DayPoint[]> {
           AND NOT (${TIMELINE} AND (segment_type = 'stationary' OR activity_type IS NOT NULL))
         ORDER BY timestamp
     `;
-    try {
-        const rows = await query<{
-            at: string;
-            minute: SqlNumber;
-            lat: SqlNumber;
-            lon: SqlNumber;
-            meters: SqlNumber;
-            city: SqlText;
-        }>(sql, [date]);
-        return rows.map((row) => ({
-            at: row.at,
-            minute: Number(row.minute ?? 0),
-            lat: Number(row.lat),
-            lon: Number(row.lon),
-            meters: row.meters == null ? null : Number(row.meters),
-            city: row.city ?? null,
-        }));
-    } catch (error) {
-        console.error('Error fetching the day points:', error);
-        return [];
-    }
+    return query<DayPoint>(sql, [date]);
 }
 
 export interface RandomPoint extends DayPoint {
@@ -168,43 +110,22 @@ export async function getRandomPoint(dateRange?: DateRange): Promise<RandomPoint
         ORDER BY random()
         LIMIT 1
     `;
-    try {
-        const [row] = await query<{
-            at: string;
-            date: string;
-            minute: SqlNumber;
-            lat: SqlNumber;
-            lon: SqlNumber;
-            meters: SqlNumber;
-            city: SqlText;
-        }>(sql);
-        if (!row) return null;
-        return {
-            at: row.at,
-            date: row.date,
-            minute: Number(row.minute ?? 0),
-            lat: Number(row.lat),
-            lon: Number(row.lon),
-            meters: row.meters == null ? null : Number(row.meters),
-            city: row.city ?? null,
-        };
-    } catch (error) {
-        console.error('Error drawing a point:', error);
-        return null;
-    }
+    const [row] = await query<RandomPoint>(sql);
+    if (!row) return null;
+    return row;
 }
 
 export interface ZoneHours {
     country: string;
     region: string | null;
     department: string | null;
-    city: string | null;
+    nearestCity: string | null;
     hours: number;
 }
 
 /**
  * Time spent in each zone, down to the town, once attribution has filled the
- * zone columns: the rows the sunburst is built from.
+ * zone columns: the rows the treemap is built from.
  */
 export async function getZoneHours(dateRange?: DateRange): Promise<ZoneHours[]> {
     const sql = `
@@ -212,32 +133,15 @@ export async function getZoneHours(dateRange?: DateRange): Promise<ZoneHours[]> 
             country,
             region,
             department,
-            nearest_city AS city,
-            CAST(SUM(duration_seconds) / 3600.0 AS DOUBLE) AS hours
+            nearest_city,
+            SUM(duration_seconds) / 3600.0 AS hours
         FROM ${tableWithin('positions', dateRange)}
         WHERE country IS NOT NULL AND country NOT IN ('', 'Unknown')
         GROUP BY country, region, department, nearest_city
         HAVING SUM(duration_seconds) > 0
     `;
-    try {
-        const rows = await query<{
-            country: string;
-            region: SqlText;
-            department: SqlText;
-            city: SqlText;
-            hours: SqlNumber;
-        }>(sql);
-        return rows.map((row) => ({
-            country: row.country,
-            region: row.region ?? null,
-            department: row.department ?? null,
-            city: row.city ?? null,
-            hours: Number(row.hours ?? 0),
-        }));
-    } catch (error) {
-        console.error('Error fetching the time per zone:', error);
-        return [];
-    }
+    const rows = await query<Omit<ZoneHours, 'hours'> & { hours: number | null }>(sql);
+    return rows.map((row) => ({ ...row, hours: row.hours ?? 0 }));
 }
 
 /* --- the recorded tracks: a watch's, Strava's, Arc's -------------------------- */
@@ -296,20 +200,6 @@ export interface TrackSummary {
     withAltitude: number;
 }
 
-const EMPTY_TRACKS: TrackSummary = {
-    points: 0,
-    visits: 0,
-    places: 0,
-    outings: 0,
-    days: 0,
-    firstDate: null,
-    lastDate: null,
-    km: 0,
-    movingHours: 0,
-    withHeart: 0,
-    withAltitude: 0,
-};
-
 /** What one source's tracks add up to. */
 export async function getTrackSummary(
     source: TrackSource,
@@ -317,60 +207,29 @@ export async function getTrackSummary(
 ): Promise<TrackSummary> {
     const totals = `
         SELECT
-            CAST(COUNT(*) FILTER (WHERE segment_type = 'moving') AS INTEGER) AS points,
-            CAST(COUNT(*) FILTER (WHERE segment_type = 'stationary') AS INTEGER) AS visits,
-            CAST(COUNT(DISTINCT place_id) FILTER (WHERE segment_type = 'stationary') AS INTEGER)
+            COUNT(*) FILTER (WHERE segment_type = 'moving') AS points,
+            COUNT(*) FILTER (WHERE segment_type = 'stationary') AS visits,
+            COUNT(DISTINCT place_id) FILTER (WHERE segment_type = 'stationary')
                 AS places,
-            CAST(COUNT(DISTINCT date) AS INTEGER) AS days,
+            COUNT(DISTINCT date) AS days,
             CAST(MIN(date) AS VARCHAR) AS first_date,
             CAST(MAX(date) AS VARCHAR) AS last_date,
-            CAST(COALESCE(SUM(distance_meters) FILTER (WHERE segment_type = 'moving'), 0) / 1000.0
-                AS DOUBLE) AS km,
-            CAST(COALESCE(SUM(duration_seconds) FILTER (WHERE segment_type = 'moving'), 0) / 3600.0
-                AS DOUBLE) AS moving_hours,
-            CAST(COUNT(heart_rate) AS INTEGER) AS with_heart,
-            CAST(COUNT(altitude_m) AS INTEGER) AS with_altitude
+            COALESCE(SUM(distance_meters) FILTER (WHERE segment_type = 'moving'), 0) / 1000.0 AS km,
+            COALESCE(SUM(duration_seconds) FILTER (WHERE segment_type = 'moving'), 0) / 3600.0 AS moving_hours,
+            COUNT(heart_rate) AS with_heart,
+            COUNT(altitude_m) AS with_altitude
         FROM ${tableWithin('location_segments', dateRange)}
         WHERE source = ?
     `;
     const outings = `
         WITH ${outingsCte(dateRange)}
-        SELECT CAST(COUNT(DISTINCT outing) AS INTEGER) AS outings FROM numbered
+        SELECT COUNT(DISTINCT outing) AS outings FROM numbered
     `;
-    try {
-        const [[row], [counted]] = await Promise.all([
-            query<{
-                points: SqlNumber;
-                visits: SqlNumber;
-                places: SqlNumber;
-                days: SqlNumber;
-                firstDate: SqlText;
-                lastDate: SqlText;
-                km: SqlNumber;
-                movingHours: SqlNumber;
-                withHeart: SqlNumber;
-                withAltitude: SqlNumber;
-            }>(totals, [source]),
-            query<{ outings: SqlNumber }>(outings, [source]),
-        ]);
-        if (!row) return EMPTY_TRACKS;
-        return {
-            points: Number(row.points ?? 0),
-            visits: Number(row.visits ?? 0),
-            places: Number(row.places ?? 0),
-            outings: Number(counted?.outings ?? 0),
-            days: Number(row.days ?? 0),
-            firstDate: row.firstDate ?? null,
-            lastDate: row.lastDate ?? null,
-            km: Number(row.km ?? 0),
-            movingHours: Number(row.movingHours ?? 0),
-            withHeart: Number(row.withHeart ?? 0),
-            withAltitude: Number(row.withAltitude ?? 0),
-        };
-    } catch (error) {
-        console.error('Error fetching the track summary:', error);
-        return EMPTY_TRACKS;
-    }
+    const [[row], [counted]] = await Promise.all([
+        query<Omit<TrackSummary, 'outings'>>(totals, [source]),
+        query<{ outings: number }>(outings, [source]),
+    ]);
+    return { ...row, outings: counted.outings };
 }
 
 export interface Outing {
@@ -395,39 +254,15 @@ export async function getOutings(source: TrackSource, dateRange?: DateRange): Pr
             CAST(MAX(end_timestamp) AS VARCHAR) AS "end",
             CAST(MIN(date) AS VARCHAR) AS date,
             ANY_VALUE(activity_type) AS sport,
-            CAST(COALESCE(SUM(distance_meters), 0) / 1000.0 AS DOUBLE) AS km,
+            COALESCE(SUM(distance_meters), 0) / 1000.0 AS km,
             CAST(COALESCE(SUM(duration_seconds), 0) AS DOUBLE) AS seconds,
-            CAST(COUNT(*) AS INTEGER) AS points,
+            COUNT(*) AS points,
             CAST(AVG(heart_rate) AS DOUBLE) AS heart
         FROM numbered
         GROUP BY outing
         ORDER BY start
     `;
-    try {
-        const rows = await query<{
-            start: string;
-            end: string;
-            date: string;
-            sport: SqlText;
-            km: SqlNumber;
-            seconds: SqlNumber;
-            points: SqlNumber;
-            heart: SqlNumber;
-        }>(sql, [source]);
-        return rows.map((row) => ({
-            start: row.start,
-            end: row.end,
-            date: row.date,
-            sport: row.sport ?? null,
-            km: Number(row.km ?? 0),
-            seconds: Number(row.seconds ?? 0),
-            points: Number(row.points ?? 0),
-            heart: row.heart == null ? null : Number(row.heart),
-        }));
-    } catch (error) {
-        console.error('Error fetching the outings:', error);
-        return [];
-    }
+    return query<Outing>(sql, [source]);
 }
 
 export interface TrackPoint extends DayPoint {
@@ -459,126 +294,22 @@ export async function getTrackDayPoints(source: TrackSource, date: string): Prom
         WHERE source = ? AND date = CAST(? AS DATE) AND lat IS NOT NULL AND lon IS NOT NULL
         ORDER BY timestamp
     `;
-    try {
-        const rows = await query<{
-            at: string;
-            minute: SqlNumber;
-            lat: SqlNumber;
-            lon: SqlNumber;
-            meters: SqlNumber;
-            seconds: SqlNumber;
-            kmh: SqlNumber;
-            heart: SqlNumber;
-            altitude: SqlNumber;
-            stationary: boolean | null;
-        }>(sql, [source, date]);
-        return rows.map((row) => ({
-            at: row.at,
-            minute: Number(row.minute ?? 0),
-            lat: Number(row.lat),
-            lon: Number(row.lon),
-            meters: row.meters == null ? null : Number(row.meters),
-            city: null,
-            seconds: Number(row.seconds ?? 0),
-            kmh: row.kmh == null ? null : Number(row.kmh),
-            heart: row.heart == null ? null : Number(row.heart),
-            altitude: row.altitude == null ? null : Number(row.altitude),
-            stationary: Boolean(row.stationary),
-        }));
-    } catch (error) {
-        console.error('Error fetching the day of fixes:', error);
-        return [];
-    }
+    const rows = await query<
+        Omit<TrackPoint, 'city' | 'stationary'> & { stationary: boolean | null }
+    >(sql, [source, date]);
+    return rows.map((row) => ({ ...row, city: null, stationary: Boolean(row.stationary) }));
 }
 
-/** Kilometres and fixes per day, for the day picker and the year strips. */
-export async function getTrackDays(
-    source: TrackSource
-): Promise<Array<{ date: string; km: number; points: number }>> {
+/** Kilometres per day, for the day picker and the year strips. */
+export async function getTrackDays(source: TrackSource): Promise<DayAmount[]> {
     const sql = `
         SELECT
             CAST(date AS VARCHAR) AS date,
-            CAST(COALESCE(SUM(distance_meters), 0) / 1000.0 AS DOUBLE) AS km,
-            CAST(COUNT(*) AS INTEGER) AS points
+            COALESCE(SUM(distance_meters), 0) / 1000.0 AS value
         FROM location_segments
-        WHERE source = ? AND date IS NOT NULL
+        WHERE source = ?
         GROUP BY date
         ORDER BY date
     `;
-    try {
-        const rows = await query<{ date: string; km: SqlNumber; points: SqlNumber }>(sql, [source]);
-        return rows.map((row) => ({
-            date: row.date,
-            km: Number(row.km ?? 0),
-            points: Number(row.points ?? 0),
-        }));
-    } catch (error) {
-        console.error('Error fetching the days of fixes:', error);
-        return [];
-    }
-}
-
-/**
- * One source's fixes by speed, in 1 km/h steps, as the Explorer's
- * distribution counts them: the fastest fold into the last step, the
- * impossible ones are left out as GPS noise.
- */
-export async function getTrackSpeeds(
-    source: TrackSource,
-    dateRange?: DateRange
-): Promise<SpeedDistribution | null> {
-    const moving = `
-        moving AS (
-            SELECT speed_kmh AS kmh
-            FROM ${tableWithin('location_segments', dateRange)}
-            WHERE source = ? AND speed_kmh IS NOT NULL
-              AND speed_kmh >= 0 AND speed_kmh <= ${SPEED_GLITCH_KMH}
-        )
-    `;
-    try {
-        const [rows, [stats]] = await Promise.all([
-            query<{ bin: SqlNumber; count: SqlNumber }>(
-                `WITH ${moving}
-                 SELECT CAST(LEAST(FLOOR(kmh), ${SPEED_MAX_KMH}) AS INTEGER) AS bin,
-                        CAST(COUNT(*) AS INTEGER) AS count
-                 FROM moving GROUP BY bin ORDER BY bin`,
-                [source]
-            ),
-            query<{ medianKmh: SqlNumber; total: SqlNumber }>(
-                `WITH ${moving}
-                 SELECT median(kmh) AS median_kmh, CAST(COUNT(*) AS INTEGER) AS total FROM moving`,
-                [source]
-            ),
-        ]);
-        const bins = new Array<number>(SPEED_MAX_KMH + 1).fill(0);
-        for (const row of rows) {
-            const index = Number(row.bin);
-            if (index >= 0 && index <= SPEED_MAX_KMH) bins[index] = Number(row.count ?? 0);
-        }
-        return {
-            bins,
-            maxKmh: SPEED_MAX_KMH,
-            medianKmh: Number(stats?.medianKmh ?? 0),
-            totalLegs: Number(stats?.total ?? 0),
-        };
-    } catch (error) {
-        console.error('Error fetching the speeds of fixes:', error);
-        return null;
-    }
-}
-
-/** Rows per source, for the guides' picker and for which guide opens first. */
-export async function getSegmentsBySource(): Promise<Array<{ source: string; rows: number }>> {
-    const sql = `
-        SELECT source, CAST(COUNT(*) AS INTEGER) AS rows
-        FROM location_segments
-        GROUP BY source
-    `;
-    try {
-        const rows = await query<{ source: string; rows: SqlNumber }>(sql);
-        return rows.map((row) => ({ source: row.source, rows: Number(row.rows ?? 0) }));
-    } catch (error) {
-        console.error('Error counting the positions by source:', error);
-        return [];
-    }
+    return query<DayAmount>(sql, [source]);
 }

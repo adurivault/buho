@@ -28,7 +28,6 @@ function binaryEntry(path: string, bytes: Uint8Array): ImportEntry {
     return {
         path,
         name: path.split('/').pop() ?? path,
-        binary: true,
         peek: async () => '',
         text: async () => '',
         bytes: async () => bytes,

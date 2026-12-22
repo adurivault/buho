@@ -7,7 +7,7 @@ import {
 import { markWorn, stepPacketsFromFiles } from '#lib/data/sources/garmin/stepPackets.ts';
 import { healthReadingsFromFiles } from '#lib/data/sources/garmin/healthReadings.ts';
 import { trackSegmentsFromFiles } from '#lib/data/sources/garmin/tracks.ts';
-import type { ImportEntry, MonitoringPayload, SourceParser } from '../types';
+import type { ImportEntry, ParsedRows, SourceParser } from '../types';
 
 /**
  * Garmin Connect's "Export Your Data" archive.
@@ -22,10 +22,8 @@ import type { ImportEntry, MonitoringPayload, SourceParser } from '../types';
  * all-day step counters. Sleep, HRV and respiration files are the majority by
  * count and are skipped.
  */
-export const garminFitParser: SourceParser<'monitoring'> = {
+export const garminFitParser: SourceParser = {
     id: 'garmin',
-    label: 'Garmin Connect',
-    dataset: 'monitoring',
 
     match(entry: ImportEntry): number {
         // The extension is proof on its own: no other export Buho reads ships
@@ -33,7 +31,7 @@ export const garminFitParser: SourceParser<'monitoring'> = {
         return /\.fit$/i.test(entry.name) ? 1 : 0;
     },
 
-    async parse(entries: ImportEntry[]): Promise<MonitoringPayload> {
+    async parse(entries: ImportEntry[]): Promise<ParsedRows> {
         const activities: DecodedFit[] = [];
         const monitoring: DecodedFit[] = [];
 
@@ -62,7 +60,6 @@ export const garminFitParser: SourceParser<'monitoring'> = {
             // derived once the whole export has been read. The pulse then says
             // which of them the watch was actually worn for.
             steps: markWorn(stepPacketsFromFiles(monitoring), health),
-            gait: [],
             health,
         };
     },

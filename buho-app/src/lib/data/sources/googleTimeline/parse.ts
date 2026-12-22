@@ -6,7 +6,7 @@ import type {
     RawVisitEntry,
 } from './types';
 import { haversineMeters, bearingDegrees } from '#lib/data/geo/haversine.ts';
-import { wallClock } from '#lib/utils/wallClock.ts';
+import { wallClock } from '#lib/utils/dates.ts';
 
 /** Parse a `"geo:lat,lon"` string. Returns null if malformed. */
 function parseGeo(geo: string | undefined | null): { lat: number; lon: number } | null {

@@ -9,7 +9,7 @@
 import type { ModuleId } from '#lib/data/modules.ts';
 import type { Coverage, YearDays } from './days';
 import type { YearData } from './yearData';
-import { fullDay, monthDay } from './dates';
+import { formatDayMonth, formatShortDay } from '#lib/utils/dates.ts';
 
 /** The row of month names above the lanes, in pixels. */
 export const LANE_HEAD = 30;
@@ -127,9 +127,10 @@ export function weekSpan(
 /** What the lane of a loaded module says in a year it holds nothing. */
 export function emptyNote(coverage: Coverage | undefined, year: number): string {
     if (coverage && coverage.first > `${year}-12-31`) {
-        return `Export starts ${fullDay(coverage.first)}`;
+        return `Export starts ${formatShortDay(coverage.first)}`;
     }
-    if (coverage && coverage.last < `${year}-01-01`) return `Export ends ${fullDay(coverage.last)}`;
+    if (coverage && coverage.last < `${year}-01-01`)
+        return `Export ends ${formatShortDay(coverage.last)}`;
     return `No record in ${year}`;
 }
 
@@ -148,5 +149,5 @@ export function leadIn(
         return null;
     }
     const share = dayIndex(coverage.first) / dayCount;
-    return { share, text: share > 0.09 ? `Export starts ${monthDay(coverage.first)}` : '' };
+    return { share, text: share > 0.09 ? `Export starts ${formatDayMonth(coverage.first)}` : '' };
 }

@@ -8,11 +8,9 @@
      * services without one). The marks stay where the event happened while the
      * dot moves on.
      */
+    import { clock, dayMs, formatMonth, pad } from '#lib/utils/dates.ts';
     import { onMount, onDestroy, untrack } from 'svelte';
-    import type { Map as MaplibreMap, IControl } from 'maplibre-gl';
-    import type { MapboxOverlay } from '@deck.gl/mapbox';
-    import { loadMaplibre } from '#lib/visualizations/maplibre.ts';
-    import { basemapStyle } from '#lib/visualizations/basemap.ts';
+    import { DeckMap, type LayerClasses } from '#lib/visualizations/deckMap.svelte.ts';
     import { interpolateTurbo, rgb } from 'd3';
     import {
         DAY_MINUTES,
@@ -49,10 +47,11 @@
         type ReplaySpeed,
     } from '#lib/calendar/replay.ts';
     import { moduleById } from '#lib/data/modules.ts';
-    import { themeStore, type Theme } from '#lib/stores/themeStore.svelte.ts';
+    import { themeStore } from '#lib/stores/themeStore.svelte.ts';
     import { hexToRgb, peakColor } from '#lib/visualizations/themeColors.ts';
     import { categoricalColor, sentColor } from '#lib/utils/dimensionColors.ts';
     import { trackControl } from '#lib/analytics.ts';
+    import ChipGroup from '#lib/components/visualizations/ChipGroup.svelte';
     import ShareMenu from '#lib/components/ShareMenu.svelte';
     import { clipDurationMs, type ShareSource } from '#lib/export/index.ts';
     import ReplayStrip from './ReplayStrip.svelte';
@@ -126,16 +125,14 @@
         activity: true,
     });
     let visible = $state(false);
-    let ready = $state(false);
 
     /** The layers drawn: loaded, and not switched off. */
     const drawn = $derived(REPLAY_LAYERS.filter((layer) => layers.includes(layer) && shown[layer]));
 
-    const pad = (n: number) => String(n).padStart(2, '0');
     // The seconds show only when they move slowly enough to read.
     const clockLabel = $derived.by(() => {
         const total = (4 * 3600 + Math.floor(clockMin * 60)) % (DAY_MINUTES * 60);
-        const hm = `${pad(Math.floor(total / 3600))}:${pad(Math.floor(total / 60) % 60)}`;
+        const hm = clock(total / 60);
         return speed <= 60 ? `${hm}:${pad(total % 60)}` : hm;
     });
 
@@ -178,64 +175,44 @@
      * it falls between the first day and the last.
      */
     type ColorMode = 'source' | 'flat' | 'doy' | 'date';
-    const COLOR_MODES: { id: ColorMode; label: string }[] = [
-        { id: 'source', label: 'Source' },
-        { id: 'flat', label: 'Flat' },
-        { id: 'doy', label: 'Day of year' },
-        { id: 'date', label: 'Date' },
+    const COLOR_MODES: { key: ColorMode; label: string }[] = [
+        { key: 'source', label: 'Source' },
+        { key: 'flat', label: 'Flat' },
+        { key: 'doy', label: 'Day of year' },
+        { key: 'date', label: 'Date' },
     ];
     let colorMode = $state<ColorMode>('source');
 
     // The watch in a categorical hue unrelated to the positions colour, so the
     // two recorders tell apart.
-    const garminRgb = $derived(hexToRgb(categoricalColor(6)));
+    const watchRgb = $derived(hexToRgb(categoricalColor(6)));
 
     /** Which recorders the days hold keyframes from. */
     const providers = $derived.by(() => {
-        let garmin = false;
+        let watch = false;
         let phone = false;
         for (const track of days.tracks) {
-            for (let i = 0; i < track.garmin.length; i++) {
-                if (track.garmin[i]) garmin = true;
+            for (let i = 0; i < track.watch.length; i++) {
+                if (track.watch[i]) watch = true;
                 else phone = true;
-                if (garmin && phone) return { garmin, phone };
+                if (watch && phone) return { watch, phone };
             }
         }
-        return { garmin, phone };
+        return { watch, phone };
     });
 
     /** Colouring by recorder says nothing when there is only one. */
-    const hasBothSources = $derived(providers.garmin && providers.phone);
+    const hasBothSources = $derived(providers.watch && providers.phone);
 
     /** The flat colour: whoever recorded the days, so a watch-only import isn't painted as the phone. */
-    const flatRgb = $derived(providers.garmin && !providers.phone ? garminRgb : colors.dot);
+    const flatRgb = $derived(providers.watch && !providers.phone ? watchRgb : colors.dot);
 
     /** Days the watch recorded any part of, for the source key. */
     const sourceCounts = $derived.by(() => {
-        let garmin = 0;
-        for (const track of days.tracks) if (track.garmin.some((g) => g === 1)) garmin += 1;
-        return { garmin, phone: days.tracks.length - garmin };
+        let watch = 0;
+        for (const track of days.tracks) if (track.watch.some((g) => g === 1)) watch += 1;
+        return { watch, phone: days.tracks.length - watch };
     });
-
-    const dayMs = (day: string) => {
-        const [y, m, d] = day.split('-').map(Number);
-        return Date.UTC(y, m - 1, d);
-    };
-    const MONTHS = [
-        'Jan',
-        'Feb',
-        'Mar',
-        'Apr',
-        'May',
-        'Jun',
-        'Jul',
-        'Aug',
-        'Sep',
-        'Oct',
-        'Nov',
-        'Dec',
-    ];
-    const monthYear = (day: string) => `${MONTHS[+day.slice(5, 7) - 1]} ${day.slice(0, 4)}`;
 
     /** The Turbo scale as a CSS gradient, for its key. */
     const TURBO_GRADIENT = (() => {
@@ -250,7 +227,10 @@
         const tracks = days.tracks;
         if (colorMode === 'doy') return { lo: 'Jan', hi: 'Dec' };
         if (colorMode === 'date' && tracks.length)
-            return { lo: monthYear(tracks[0].day), hi: monthYear(tracks[tracks.length - 1].day) };
+            return {
+                lo: formatMonth(tracks[0].day),
+                hi: formatMonth(tracks[tracks.length - 1].day),
+            };
         return null;
     });
 
@@ -283,14 +263,6 @@
     });
 
     let container = $state<HTMLDivElement | null>(null);
-    let map: MaplibreMap | null = null;
-    let overlay: MapboxOverlay | null = null;
-    let appliedTheme: Theme | null = null;
-    let destroyed = false;
-
-    let ScatterplotLayerCtor: (new (props: unknown) => unknown) | null = null;
-    let LineLayerCtor: (new (props: unknown) => unknown) | null = null;
-    let IconLayerCtor: (new (props: unknown) => unknown) | null = null;
     let iconAtlas: HTMLCanvasElement | null = null;
 
     // Per-frame deck.gl buffers. The dots are reallocated with the days; the
@@ -381,7 +353,7 @@
         const scale = turbo;
         const flat = flatRgb;
         const phone = colors.dot;
-        const watch = garminRgb;
+        const watch = watchRgb;
         if (mode === 'source') sampleSources(days.tracks, t, dotSources);
         for (let i = 0; i < n; i++) {
             let r: number, g: number, b: number;
@@ -409,7 +381,7 @@
         const life = markLife(minutesPerMs(speed));
         const [lo, hi] = eventWindow(events.minute, t - life, t);
         reserveMarks(hi - lo);
-        const perPixel = map ? degreesPerPixel(map.getZoom()) : 0;
+        const perPixel = deck.map ? degreesPerPixel(deck.map.getZoom()) : 0;
         // Read once: these are signals, and the loop below can run tens of
         // thousands of times a frame.
         const kindOn = KIND_LAYER.map((layer) => drawn.includes(layer));
@@ -452,8 +424,13 @@
     }
 
     /** One of the trail's two layers: its line, or the band under it. */
-    function trailLayer(id: string, look: TrailBuffers, additive: boolean) {
-        return new LineLayerCtor!({
+    function trailLayer(
+        LineLayer: LayerClasses['LineLayer'],
+        id: string,
+        look: TrailBuffers,
+        additive: boolean
+    ) {
+        return new LineLayer({
             id,
             data: {
                 length: days.tracks.length * TRAIL_MAX_SEG,
@@ -470,17 +447,16 @@
         });
     }
 
-    function makeLayers(): unknown[] {
-        if (!ScatterplotLayerCtor || !LineLayerCtor) return [];
+    function makeLayers({ IconLayer, LineLayer, ScatterplotLayer }: LayerClasses): unknown[] {
         const dark = themeStore.theme === 'dark';
         // A fresh `data` wrapper each frame makes deck.gl upload the mutated
         // buffers again. The trails go first, then the marks, then the dots, and
         // the halos over them light the moving ones up. On the dark theme the
         // band and the halos add their light.
         return [
-            trailLayer('replay-trail-glow', trailGlow, dark),
-            trailLayer('replay-trails', trailCore, false),
-            new LineLayerCtor({
+            trailLayer(LineLayer, 'replay-trail-glow', trailGlow, dark),
+            trailLayer(LineLayer, 'replay-trails', trailCore, false),
+            new LineLayer({
                 id: 'replay-strokes',
                 data: {
                     length: strokeCount,
@@ -494,30 +470,28 @@
                 widthUnits: 'pixels',
                 pickable: false,
             }),
-            iconAtlas &&
-                IconLayerCtor &&
-                new IconLayerCtor({
-                    id: 'replay-icons',
-                    data: {
-                        length: iconCount,
-                        attributes: {
-                            getPosition: { value: iconPositions, size: 2 },
-                            getSize: { value: iconSizes, size: 1 },
-                            getPixelOffset: { value: iconOffsets, size: 2 },
-                            getColor: { value: iconColors, size: 4 },
-                            // Written from the mapping, not looked up per icon. Under
-                            // the attribute's own name: given as `getIcon`, deck.gl
-                            // would run each value through its icon lookup.
-                            instanceIconDefs: { value: iconDefs, size: ICON_DEF_SIZE },
-                        },
+            new IconLayer({
+                id: 'replay-icons',
+                data: {
+                    length: iconCount,
+                    attributes: {
+                        getPosition: { value: iconPositions, size: 2 },
+                        getSize: { value: iconSizes, size: 1 },
+                        getPixelOffset: { value: iconOffsets, size: 2 },
+                        getColor: { value: iconColors, size: 4 },
+                        // Written from the mapping, not looked up per icon. Under
+                        // the attribute's own name: given as `getIcon`, deck.gl
+                        // would run each value through its icon lookup.
+                        instanceIconDefs: { value: iconDefs, size: ICON_DEF_SIZE },
                     },
-                    iconAtlas,
-                    iconMapping: REPLAY_ICON_MAPPING,
-                    sizeUnits: 'pixels',
-                    billboard: true,
-                    pickable: false,
-                }),
-            new ScatterplotLayerCtor({
+                },
+                iconAtlas,
+                iconMapping: REPLAY_ICON_MAPPING,
+                sizeUnits: 'pixels',
+                billboard: true,
+                pickable: false,
+            }),
+            new ScatterplotLayer({
                 id: 'replay-dots',
                 data: {
                     length: days.tracks.length,
@@ -531,10 +505,8 @@
                 radiusMinPixels: 1,
                 pickable: false,
             }),
-            iconAtlas &&
-                IconLayerCtor &&
-                dark &&
-                new IconLayerCtor({
+            dark &&
+                new IconLayer({
                     id: 'replay-halos',
                     data: {
                         length: days.tracks.length,
@@ -556,7 +528,7 @@
     }
 
     function renderFrame() {
-        if (!overlay) return;
+        if (!deck.map) return;
         if (days.tracks.length) {
             const t = clockMin;
             sampleDots(days.tracks, t, dotPositions);
@@ -566,24 +538,14 @@
             const theme = themeStore.theme;
             sampleTrails(days.tracks, t, trailSrc, trailDst, trailAges);
             paintTrails(trailAges, trackRgb, n, theme, trailCore, trailGlow);
-            const perPixel = map ? degreesPerPixel(map.getZoom()) : 0;
+            const perPixel = degreesPerPixel(deck.map.getZoom());
             paintHalos(trailSrc, trailDst, trailAges, trackRgb, n, perPixel, theme, haloColors);
             collectMarks(t);
         }
-        overlay.setProps({ layers: makeLayers() as never });
+        deck.draw();
     }
 
-    /**
-     * Whether the reader has moved the map. The days are rebuilt more than once
-     * while an export settles (and again when one comes or goes): each rebuild
-     * frames them anew only until the reader has taken the view over.
-     */
-    let moved = false;
-
-    function frameDays() {
-        if (!map || !days.bounds || moved) return;
-        map.fitBounds(days.bounds, { padding: 24, animate: false });
-    }
+    const frameDays = () => deck.frame(days.bounds);
 
     // New days: new dots, framed unless the reader has moved the map. The clock
     // keeps its time.
@@ -636,7 +598,7 @@
 
     // Off screen, the loop idles; scrolled back into view, it carries on.
     $effect(() => {
-        const go = playing && visible && ready && days.tracks.length > 0;
+        const go = playing && visible && deck.ready && days.tracks.length > 0;
         if (go && !rafId) {
             lastTs = 0;
             rafId = requestAnimationFrame(frame);
@@ -659,85 +621,39 @@
         );
         if (container) observer.observe(container);
 
-        void (async () => {
-            const [maplibre, deckMapbox, deckLayers] = await Promise.all([
-                loadMaplibre(),
-                import('@deck.gl/mapbox'),
-                import('@deck.gl/layers'),
-            ]);
-            if (destroyed || !container) return;
+        return () => observer.disconnect();
+    });
 
-            ScatterplotLayerCtor = deckLayers.ScatterplotLayer as unknown as new (
-                props: unknown
-            ) => unknown;
-            LineLayerCtor = deckLayers.LineLayer as unknown as new (props: unknown) => unknown;
-            IconLayerCtor = deckLayers.IconLayer as unknown as new (props: unknown) => unknown;
+    onDestroy(() => cancelAnimationFrame(rafId));
+
+    const deck = new DeckMap({
+        container: () => container,
+        options: {
+            // Kept for the share button: without it the basemap's pixels are
+            // gone by the time an export reads them.
+            canvasContextAttributes: {
+                antialias: false,
+                powerPreference: 'high-performance',
+                failIfMajorPerformanceCaveat: false,
+                desynchronized: false,
+                preserveDrawingBuffer: true,
+            },
+        },
+        zoomButtons: true,
+        layers: makeLayers,
+        onReady: (map) => {
             iconAtlas = drawReplayIconAtlas();
-
-            const theme = themeStore.theme;
-            appliedTheme = theme;
-            map = new maplibre.Map({
-                container,
-                style: basemapStyle(),
-                // Kept for the share button, as in the day race: without it the
-                // basemap's pixels are gone by the time an export reads them.
-                canvasContextAttributes: {
-                    antialias: false,
-                    powerPreference: 'high-performance',
-                    failIfMajorPerformanceCaveat: false,
-                    desynchronized: false,
-                    preserveDrawingBuffer: true,
-                },
-            });
-            map.dragRotate.disable();
-            map.touchZoomRotate.disableRotation();
-            const nav = new maplibre.NavigationControl({ showCompass: false });
-            map.addControl(nav, 'top-right');
-            (nav as unknown as { _container?: HTMLElement })._container?.setAttribute(
-                'data-export-hide',
-                ''
-            );
-            overlay = new deckMapbox.MapboxOverlay({
-                interleaved: false,
-                layers: makeLayers() as never,
-            });
-            map.addControl(overlay as unknown as IControl);
-            // The sparks are sized in pixels from the zoom: a still
-            // frame has to be redrawn as the reader zooms.
+            // The sparks are sized in pixels from the zoom: a still frame has to
+            // be redrawn as the reader zooms.
             map.on('zoom', () => {
                 if (!playing) renderFrame();
             });
-            // The reader takes the view over by touching the map: a wheel, a
-            // press (a drag, the zoom buttons) or a key. MapLibre's own move
-            // events do not say whether a wheel zoom was the reader's.
-            for (const type of ['wheel', 'pointerdown', 'keydown'] as const) {
-                container.addEventListener(type, () => (moved = true), { passive: true });
-            }
             map.on('load', () => {
                 frameDays();
                 renderFrame();
             });
-            ready = true;
             if (!reducedMotion) playing = true;
-        })();
-
-        return () => observer.disconnect();
-    });
-
-    onDestroy(() => {
-        destroyed = true;
-        if (rafId) cancelAnimationFrame(rafId);
-        map?.remove();
-        map = null;
-        overlay = null;
-    });
-
-    // Follow the app theme: reload the basemap, keeping camera and overlay.
-    $effect(() => {
-        const theme = themeStore.theme;
-        if (!ready || !map || theme === appliedTheme) return;
-        appliedTheme = theme;
-        map.setStyle(basemapStyle());
+        },
     });
 
     /* ---------------------------------------------------------------- export */
@@ -793,7 +709,7 @@
     <div class="controls">
         <button
             type="button"
-            class="btn"
+            class="chip-btn"
             aria-pressed={playing}
             onclick={() => {
                 trackControl(VIZ, 'playback', playing ? 'pause' : 'play');
@@ -864,21 +780,17 @@
     />
 
     <div class="dots">
-        <div class="modes" role="group" aria-label="Dot colour">
+        <div class="modes">
             <span class="modes-name" aria-hidden="true">Dots</span>
-            {#each COLOR_MODES.filter((m) => m.id !== 'source' || hasBothSources) as mode (mode.id)}
-                <button
-                    type="button"
-                    class="mode"
-                    aria-pressed={colorMode === mode.id}
-                    onclick={() => {
-                        trackControl(VIZ, 'color-mode', mode.id);
-                        colorMode = mode.id;
-                    }}
-                >
-                    {mode.label}
-                </button>
-            {/each}
+            <ChipGroup
+                label="Dot colour"
+                options={COLOR_MODES.filter((mode) => mode.key !== 'source' || hasBothSources)}
+                value={colorMode}
+                onPick={(key) => {
+                    trackControl(VIZ, 'color-mode', key);
+                    colorMode = key;
+                }}
+            />
         </div>
         {#if scaleLabels}
             <div class="scale">
@@ -888,8 +800,8 @@
             </div>
         {:else if colorMode === 'source' && hasBothSources}
             <div class="scale">
-                <span class="key" style:background="rgb({garminRgb.join(' ')})"></span>
-                <span>Garmin · {sourceCounts.garmin.toLocaleString()}</span>
+                <span class="key" style:background="rgb({watchRgb.join(' ')})"></span>
+                <span>Watch · {sourceCounts.watch.toLocaleString()}</span>
                 <span class="key" style:background="rgb({colors.dot.join(' ')})"></span>
                 <span>Phone · {sourceCounts.phone.toLocaleString()}</span>
             </div>
@@ -1087,7 +999,6 @@
         font-variant-numeric: tabular-nums;
     }
 
-    .btn,
     .layer {
         border: 1px solid hsl(var(--border));
         background: hsl(var(--secondary) / 0.45);
@@ -1163,23 +1074,6 @@
         margin-right: 0.2rem;
         font-size: var(--text-small);
         color: hsl(var(--muted-foreground));
-    }
-
-    .mode {
-        border: 1px solid hsl(var(--border));
-        background: transparent;
-        color: hsl(var(--muted-foreground));
-        border-radius: var(--radius-pill);
-        padding: 0.2rem 0.65rem;
-        font: inherit;
-        font-size: var(--text-small);
-        cursor: pointer;
-    }
-
-    .mode[aria-pressed='true'] {
-        border-color: hsl(var(--foreground) / 0.6);
-        background: hsl(var(--secondary));
-        color: hsl(var(--foreground));
     }
 
     .scale {

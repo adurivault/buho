@@ -1,3 +1,4 @@
+import { DAY_MS, isoDay } from '#lib/utils/dates.ts';
 import { haversineMeters } from './haversine';
 
 /**
@@ -52,25 +53,18 @@ export interface DaySegment {
     country: string;
 }
 
-const DAY_MS = 86_400_000;
 const ANCHOR_HOUR = 4; // the 04:00 night boundary
 const AWAY_RADIUS_M = 300; // how far from the sleep anchor counts as "left home"
 const NOVELTY_DECIMALS = 3; // lat/lon rounding for the novelty grid (~110 m cells)
-const pad = (n: number) => String(n).padStart(2, '0');
 
 /** Wall-clock fractional hour (0–24) of a naive-as-UTC instant. */
 function wallHour(ms: number): number {
     return (((ms % DAY_MS) + DAY_MS) % DAY_MS) / 3_600_000;
 }
 
-/** UTC calendar-day key of an epoch-ms instant (timestamps are naive-as-UTC). */
-function dayKey(ms: number): string {
-    const d = new Date(ms);
-    return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
-}
 /** Logical day a moment belongs to: the day of (instant − 04:00). */
 export function logicalDay(ms: number): string {
-    return dayKey(ms - ANCHOR_HOUR * 3_600_000);
+    return isoDay(ms - ANCHOR_HOUR * 3_600_000);
 }
 /** The 04:00 anchor instant (ms) of a 'YYYY-MM-DD' logical day. */
 export function anchorMs(day: string): number {
@@ -346,7 +340,7 @@ export function computeDays(segments: DaySegment[]): DayRow[] {
     const firstAnchor = anchorMs(logicalDay(segments[0].startMs));
     const lastAnchor = anchorMs(logicalDay(maxEnd));
     for (let a = firstAnchor; a <= lastAnchor; a += DAY_MS) {
-        const day = dayKey(a); // a is already the 04:00 instant, so its date is the logical day
+        const day = isoDay(a); // a is already the 04:00 instant, so its date is the logical day
         const start = resolveStart(a);
         if (!start) continue;
         const snap = findNearestPlace(start.lat, start.lon);

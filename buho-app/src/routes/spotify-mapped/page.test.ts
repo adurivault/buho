@@ -50,7 +50,7 @@ describe('Spotify Mapped page', () => {
     });
 
     test('asks for positions to place the plays', async () => {
-        dataStore.loadUserData('listening');
+        dataStore.loaded.listening = true;
         render(MappedPage);
 
         expect(await screen.findByRole('button', { name: 'Add positions' })).toBeInTheDocument();
@@ -63,7 +63,7 @@ describe('Spotify Mapped page', () => {
     });
 
     test('takes messages alone, without asking for listening', async () => {
-        dataStore.loadUserData('messages');
+        dataStore.loaded.messages = true;
         render(MappedPage);
 
         expect(await screen.findByRole('button', { name: 'Add positions' })).toBeInTheDocument();
@@ -72,7 +72,7 @@ describe('Spotify Mapped page', () => {
     });
 
     test('asks for something to place when only positions are loaded', async () => {
-        dataStore.loadUserData('positions');
+        dataStore.loaded.positions = true;
         render(MappedPage);
 
         expect(await screen.findByRole('button', { name: 'Add listening' })).toBeInTheDocument();

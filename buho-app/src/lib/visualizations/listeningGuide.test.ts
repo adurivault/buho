@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatLocalTimestamp } from '#lib/data/db/format.ts';
+import { localTimestamp } from '#lib/utils/dates.ts';
 import type { DayPlay, StoredSpotifyRow } from '#lib/data/queries/listeningGuideQueries.ts';
 import {
     EXAMPLE_ROW,
@@ -7,17 +7,17 @@ import {
     busiestLane,
     clockLength,
     countryName,
-    defaultPlay,
+    longestPlay,
     entryFromStoredRow,
     isThrownAway,
     monthsBetween,
-    percent,
-    playDays,
     playMarks,
     presenceLanes,
+    reasonShare,
     rowListing,
     summarisePlayLengths,
     utcStampOf,
+    yearsCovered,
     deezerRowListing,
     scrobbleListing,
     trackRows,
@@ -101,7 +101,7 @@ describe('utcStampOf', () => {
         // The import writes the browser's wall-clock time; reading it back in the
         // same zone, whatever that zone is, returns the instant the export wrote.
         const stamp = '2024-03-14T07:52:31Z';
-        expect(utcStampOf(formatLocalTimestamp(new Date(stamp)))).toBe(stamp);
+        expect(utcStampOf(localTimestamp(new Date(stamp)))).toBe(stamp);
     });
 
     it('leaves anything unreadable as it was', () => {
@@ -227,19 +227,28 @@ describe('one day of plays', () => {
             play({ playedAt: 'a', msPlayed: 20_000 }),
             play({ playedAt: 'b', msPlayed: 300_000 }),
         ];
-        expect(defaultPlay(plays)?.playedAt).toBe('b');
-        expect(defaultPlay([])).toBeNull();
+        expect(longestPlay(plays)).toBe(1);
+        expect(longestPlay([])).toBe(-1);
     });
+});
 
-    it('lists the days there are, in order', () => {
-        const point = (playedAt: string) => ({ x: 0, y: 0, matched: true, metadata: { playedAt } });
-        expect(
-            playDays([
-                point('2024-03-02 10:00:00'),
-                point('2024-03-01 09:00:00'),
-                point('2024-03-02 11:00:00'),
-            ])
-        ).toEqual(['2024-03-01', '2024-03-02']);
+describe('reasonShare', () => {
+    it('is a share of the plays that record a reason, and none without any', () => {
+        const counts = [
+            { reason: 'trackdone', plays: 60 },
+            { reason: 'clickrow', plays: 40 },
+        ];
+        expect(reasonShare(counts, 'trackdone')).toBe(0.6);
+        expect(reasonShare(counts, 'fwdbtn')).toBe(0);
+        expect(reasonShare([], 'trackdone')).toBeNull();
+    });
+});
+
+describe('yearsCovered', () => {
+    it('counts both ends, and the years between them without a play', () => {
+        const days = ['2015-03-13', '2015-04-01', '2019-03-14'].map((date) => ({ date, value: 1 }));
+        expect(yearsCovered(days)).toEqual({ span: 5, silent: 3 });
+        expect(yearsCovered([])).toEqual({ span: 0, silent: 0 });
     });
 });
 
@@ -247,12 +256,6 @@ describe('formatting', () => {
     it('reads milliseconds as minutes and seconds', () => {
         expect(clockLength(212_040)).toBe('3:32');
         expect(clockLength(4_000)).toBe('0:04');
-    });
-
-    it('rounds a share, keeping a decimal under ten percent', () => {
-        expect(percent(0.374)).toBe(`${(37).toLocaleString()}%`);
-        expect(percent(0.042)).toBe(`${(4.2).toLocaleString()}%`);
-        expect(percent(0)).toBe(`${(0).toLocaleString()}%`);
     });
 
     it('falls back to the code for a region it cannot name', () => {

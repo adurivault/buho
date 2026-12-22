@@ -1,15 +1,10 @@
-import type { DateRange } from '#lib/data/queries/common.ts';
+import { DAY_MS, dayMs, isoDay } from '#lib/utils/dates.ts';
+import type { DateRange, DayAmount } from '#lib/data/queries/common.ts';
 
 /**
  * The period a guide reads: the histogram at its top, and the window picked on
  * it. Dates are `YYYY-MM-DD` throughout, both ends of a range counted.
  */
-
-/** One day of the export, and how much of the guide's data it holds. */
-export interface DayAmount {
-    date: string;
-    value: number;
-}
 
 export type PeriodUnit = 'day' | 'week' | 'month';
 
@@ -26,13 +21,9 @@ export interface PeriodTick {
     label: string;
 }
 
-const DAY_MS = 86_400_000;
-const toMs = (date: string) => Date.parse(`${date}T00:00:00Z`);
-const toDate = (ms: number) => new Date(ms).toISOString().slice(0, 10);
-
 /** Few enough days are drawn one by one, a year or two by week, more by month. */
 export function periodUnit(first: string, last: string): PeriodUnit {
-    const days = (toMs(last) - toMs(first)) / DAY_MS + 1;
+    const days = (dayMs(last) - dayMs(first)) / DAY_MS + 1;
     if (days <= 92) return 'day';
     return days <= 800 ? 'week' : 'month';
 }
@@ -56,12 +47,12 @@ export function periodBins(days: DayAmount[]): PeriodBin[] {
     const unit = periodUnit(first, last);
     const bins: PeriodBin[] = [];
     let read = 0;
-    for (let ms = toMs(first); ms <= toMs(last);) {
+    for (let ms = dayMs(first); ms <= dayMs(last);) {
         const next = nextBin(ms, unit);
-        const end = toDate(Math.min(next - DAY_MS, toMs(last)));
+        const end = isoDay(Math.min(next - DAY_MS, dayMs(last)));
         let value = 0;
         while (read < days.length && days[read].date <= end) value += days[read++].value;
-        bins.push({ start: toDate(ms), end, value });
+        bins.push({ start: isoDay(ms), end, value });
         ms = next;
     }
     return bins;
@@ -97,7 +88,7 @@ export function daysWithin<T>(
 /** Where the years begin, or the months on a short export, eight labels at most. */
 export function periodTicks(bins: PeriodBin[], limit = 8): PeriodTick[] {
     if (bins.length === 0) return [];
-    const span = toMs(bins[bins.length - 1].end) - toMs(bins[0].start);
+    const span = dayMs(bins[bins.length - 1].end) - dayMs(bins[0].start);
     const byYear = span > 800 * DAY_MS;
     const length = byYear ? 4 : 7;
     const ticks: PeriodTick[] = [];
@@ -108,7 +99,7 @@ export function periodTicks(bins: PeriodBin[], limit = 8): PeriodTick[] {
         }
         const label = byYear
             ? bin.end.slice(0, 4)
-            : new Date(toMs(bin.end)).toLocaleDateString(undefined, {
+            : new Date(dayMs(bin.end)).toLocaleDateString(undefined, {
                   month: 'short',
                   year: 'numeric',
                   timeZone: 'UTC',

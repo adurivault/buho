@@ -9,7 +9,8 @@
         emptyTrackText,
         type FigureContext,
     } from '#lib/calendar/figures.ts';
-    import { clock, fullDay } from '#lib/calendar/dates.ts';
+    import { clock, formatShortDay } from '#lib/utils/dates.ts';
+    import { plural } from '#lib/utils/format.ts';
     import {
         DAY_MINUTES,
         SPEED_BIN_MINUTES,
@@ -55,39 +56,90 @@
 
     const GUTTER = 160;
     const HOURS = [0, 3, 6, 9, 12, 15, 18, 21];
-    /** Space above each module's first track. */
-    const GAP: Record<ModuleId, number> = {
-        positions: 0,
-        listening: 12,
-        messages: 14,
-        activity: 14,
-        steps: 14,
-        health: 12,
-        photos: 14,
-    };
 
-    type Track =
-        | {
-              kind: 'missing' | 'none';
-              module: ModuleId;
-              key: string;
-              gap: number;
-              note: string;
-              /** A note in a contact or service row, under the module's heading. */
-              small?: boolean;
-          }
-        | { kind: 'speed'; module: ModuleId; key: string; gap: number }
-        | { kind: 'plays'; module: ModuleId; key: string; gap: number }
-        | { kind: 'heading'; module: ModuleId; key: string; gap: number; unit: string }
-        | {
-              kind: 'ticks';
-              module: ModuleId;
-              key: string;
-              gap: number;
-              row: TickRow;
-              unit: string;
-          }
-        | { kind: 'steps' | 'heart'; module: ModuleId; key: string; gap: number };
+    /**
+     * The speed at the top of the positions track. Square-root scale, so a walk
+     * still shows beside a drive; a train or a plane runs off the top, and its
+     * tooltip gives the real figure.
+     */
+    const SPEED_TOP_KMH = 130;
+    const SPEED_HEIGHT = 30;
+
+    /** A chart over the whole day, for a module that has one row. */
+    type Chart = 'speed' | 'plays' | 'steps' | 'heart';
+
+    type Track = {
+        module: ModuleId;
+        key: string;
+        /** Space above it. */
+        gap: number;
+        height: number;
+        /** What a mark stands for, in the name's tooltip. */
+        unit?: string;
+    } & (
+        | { kind: Chart | 'missing' | 'heading' }
+        /** `small`: in a contact or service row, under the module's heading. */
+        | { kind: 'none'; note: string; small?: boolean }
+        | { kind: 'ticks'; row: TickRow }
+    );
+
+    /**
+     * How each module lays its day out: one chart, or a heading with a row per
+     * conversation, service or kind of picture under it.
+     */
+    type Layout = { gap: number; unit: () => string } & (
+        { chart: Chart; height: number; held: () => boolean } | { rows: () => TickRow[] }
+    );
+    const LAYOUTS: Record<ModuleId, Layout> = {
+        positions: {
+            gap: 0,
+            chart: 'speed',
+            height: SPEED_HEIGHT,
+            held: () => !!day.positions?.points.length,
+            unit: () =>
+                `Speed every ${SPEED_BIN_MINUTES} minutes, square-root scale up to ${SPEED_TOP_KMH} km/h`,
+        },
+        listening: {
+            gap: 12,
+            chart: 'plays',
+            height: 26,
+            held: () => plays.length > 0,
+            unit: () =>
+                `Each play · ${plays.length.toLocaleString()} ${plural(plays.length, 'play')}`,
+        },
+        messages: {
+            gap: 14,
+            rows: () => conversationRows(day.messages ?? []),
+            unit: () =>
+                'Each message, a row per conversation: sent in one colour, received in the other',
+        },
+        activity: {
+            gap: 14,
+            rows: () => serviceRows(day.activity ?? [], serviceLabel),
+            unit: () => 'Each entry, a row per service',
+        },
+        steps: {
+            gap: 14,
+            chart: 'steps',
+            height: 42,
+            held: () => steps.some((value) => value !== null),
+            unit: () => 'Steps per 15 minutes',
+        },
+        health: {
+            gap: 12,
+            chart: 'heart',
+            height: 26,
+            held: () => heartValues.length > 0,
+            unit: () =>
+                `Mean heart rate per 15 minutes · ${Math.round(Math.min(...heartValues))}–${Math.round(Math.max(...heartValues))} bpm`,
+        },
+        photos: {
+            gap: 14,
+            rows: () => photoRows(day.photos ?? []),
+            unit: () => 'Each photo or video, a row per kind',
+        },
+    };
+    const ROW_HEIGHT = 13;
 
     let width = $state(0);
 
@@ -139,89 +191,38 @@
 
     function noteFor(module: ModuleId): string {
         const span = coverage[module];
-        if (span && day.date < span.first) return `Export starts ${fullDay(span.first)}`;
-        if (span && day.date > span.last) return `Export ends ${fullDay(span.last)}`;
+        if (span && day.date < span.first) return `Export starts ${formatShortDay(span.first)}`;
+        if (span && day.date > span.last) return `Export ends ${formatShortDay(span.last)}`;
         return 'No record';
     }
 
-    const tracks = $derived.by(() => {
-        const list: Track[] = [];
-        const gap = (module: ModuleId) => (list.length === 0 ? 0 : GAP[module]);
-        for (const module of CALENDAR_ORDER) {
-            if (!loaded[module]) {
-                list.push({ kind: 'missing', module, key: module, gap: gap(module), note: '' });
-                continue;
+    const tracks = $derived(
+        CALENDAR_ORDER.flatMap((module, index): Track[] => {
+            const layout = LAYOUTS[module];
+            const track = { module, key: module, gap: index === 0 ? 0 : layout.gap };
+            if (!loaded[module]) return [{ ...track, kind: 'missing', height: 16 }];
+
+            if ('chart' in layout) {
+                const { chart, height } = layout;
+                // As tall empty as drawn, so nothing below it moves.
+                return layout.held()
+                    ? [{ ...track, kind: chart, height, unit: layout.unit() }]
+                    : [{ ...track, kind: 'none', height, note: noteFor(module) }];
             }
-            const none = () =>
-                list.push({
-                    kind: 'none',
-                    module,
-                    key: module,
-                    gap: gap(module),
-                    note: noteFor(module),
-                });
-            if (module === 'positions') {
-                if (day.positions?.points.length) {
-                    list.push({ kind: 'speed', module, key: module, gap: gap(module) });
-                } else none();
-            } else if (module === 'listening') {
-                if (day.listening?.plays.length)
-                    list.push({ kind: 'plays', module, key: module, gap: gap(module) });
-                else none();
-            } else if (module === 'messages' || module === 'activity' || module === 'photos') {
-                const rows =
-                    module === 'messages'
-                        ? conversationRows(day.messages ?? [])
-                        : module === 'photos'
-                          ? photoRows(day.photos ?? [])
-                          : serviceRows(day.activity ?? [], serviceLabel);
-                const unit =
-                    module === 'messages'
-                        ? 'Each message, a row per conversation: sent in one colour, received in the other'
-                        : module === 'photos'
-                          ? 'Each photo or video, a row per kind'
-                          : 'Each entry, a row per service';
-                // The heading is there on every day, so the name never moves;
-                // only the rows under it come and go.
-                list.push({
-                    kind: 'heading',
-                    module,
-                    key: `${module}-heading`,
-                    gap: gap(module),
-                    unit,
-                });
-                if (rows.length === 0) {
-                    list.push({
-                        kind: 'none',
-                        module,
-                        key: `${module}-none`,
-                        gap: 3,
-                        note: noteFor(module),
-                        small: true,
-                    });
-                    continue;
-                }
-                rows.forEach((row, i) =>
-                    list.push({
-                        kind: 'ticks',
-                        module,
-                        // By position: two services can read as the same name.
-                        key: `${module}-${i}`,
-                        gap: 3,
-                        row,
-                        unit,
-                    })
-                );
-            } else if (module === 'steps') {
-                if ((day.steps ?? []).some((v) => v !== null)) {
-                    list.push({ kind: 'steps', module, key: module, gap: gap(module) });
-                } else none();
-            } else if ((day.heartRate?.quarters ?? []).some((v) => v !== null)) {
-                list.push({ kind: 'heart', module, key: module, gap: gap(module) });
-            } else none();
-        }
-        return list;
-    });
+            // The heading is there on every day, so the name never moves; only
+            // the rows under it come and go.
+            const unit = layout.unit();
+            const heading: Track = { ...track, kind: 'heading', height: 18, unit };
+            const below = { module, gap: 3, height: ROW_HEIGHT };
+            const rows = layout.rows().map(
+                // By position: two services can read as the same name.
+                (row, i): Track => ({ ...below, key: `${module}-${i}`, kind: 'ticks', row, unit })
+            );
+            if (rows.length > 0) return [heading, ...rows];
+            const note = noteFor(module);
+            return [heading, { ...below, key: `${module}-none`, kind: 'none', note, small: true }];
+        })
+    );
 
     const plays = $derived(day.listening?.plays ?? []);
     const steps = $derived(day.steps ?? []);
@@ -236,14 +237,6 @@
 
     const share = (minute: number) =>
         (Math.max(0, Math.min(DAY_MINUTES, minute)) / DAY_MINUTES) * 100;
-
-    /**
-     * The speed at the top of the positions track. Square-root scale, so a walk
-     * still shows beside a drive; a train or a plane runs off the top, and its
-     * tooltip gives the real figure.
-     */
-    const SPEED_TOP_KMH = 130;
-    const SPEED_HEIGHT = 30;
 
     const bins = $derived(day.positions?.bins ?? []);
 
@@ -295,49 +288,6 @@
     function quarterTip(q: number, text: string): string {
         return `${clock(q * 15)}–${clock(q * 15 + 15)} · ${text}`;
     }
-
-    function unitOf(track: Track): string {
-        switch (track.kind) {
-            case 'speed':
-                return `Speed every ${SPEED_BIN_MINUTES} minutes, square-root scale up to ${SPEED_TOP_KMH} km/h`;
-            case 'plays':
-                return `Each play · ${plays.length.toLocaleString()} play${plays.length === 1 ? '' : 's'}`;
-            case 'heading':
-            case 'ticks':
-                return track.unit;
-            case 'steps':
-                return 'Steps per 15 minutes';
-            case 'heart':
-                return heartValues.length
-                    ? `Mean heart rate per 15 minutes · ${Math.round(Math.min(...heartValues))}–${Math.round(Math.max(...heartValues))} bpm`
-                    : 'Mean heart rate per 15 minutes';
-            default:
-                return '';
-        }
-    }
-
-    function heightOf(track: Track): number {
-        switch (track.kind) {
-            case 'missing':
-                return 16;
-            case 'none':
-                // As tall as the track it stands in for, so nothing below it moves.
-                if (track.small) return 13;
-                if (track.module === 'positions') return SPEED_HEIGHT;
-                if (track.module === 'steps') return 42;
-                return 26;
-            case 'speed':
-                return SPEED_HEIGHT;
-            case 'heading':
-                return 18;
-            case 'ticks':
-                return 13;
-            case 'steps':
-                return 42;
-            default:
-                return 26;
-        }
-    }
 </script>
 
 <div class="tracks" bind:clientWidth={width}>
@@ -372,11 +322,7 @@
                 style:margin-top="{track.gap}px"
                 data-module={module.id}
             >
-                <div
-                    class="gutter"
-                    style:height="{heightOf(track)}px"
-                    title={unitOf(track) || undefined}
-                >
+                <div class="gutter" style:height="{track.height}px" title={track.unit}>
                     {#if track.kind === 'ticks'}
                         <span class="indent"></span>
                         <span class="row-name">{track.row.label}</span>
@@ -402,7 +348,7 @@
                 <div
                     class="lane"
                     class:bare={track.kind === 'heading'}
-                    style:height="{heightOf(track)}px"
+                    style:height="{track.height}px"
                 >
                     {#if track.kind === 'heading'}
                         {#if track.module === 'messages'}

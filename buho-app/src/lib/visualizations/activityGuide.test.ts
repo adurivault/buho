@@ -4,11 +4,9 @@ import type { DayEntry } from '#lib/data/queries/activityGuideQueries.ts';
 import {
     EXAMPLE_SEARCH,
     EXAMPLE_VIDEO,
-    busiestDay,
     countRows,
     entryMarks,
     entryTitle,
-    focusDay,
     searchListing,
     serviceChoices,
     videoListing,
@@ -116,18 +114,5 @@ describe('entryMarks', () => {
         });
         expect(ad.faint).toBe(true);
         expect(ad.lines).toContain('An ad');
-    });
-});
-
-describe('days', () => {
-    const days = Array.from({ length: 21 }, (_, index) => ({
-        date: `2024-03-${String(index + 1).padStart(2, '0')}`,
-        entries: index === 20 ? 900 : index + 1,
-    }));
-
-    it('opens on a full day, not the record, and finds the record', () => {
-        expect(focusDay(days)).toBe('2024-03-18');
-        expect(busiestDay(days)).toEqual({ date: '2024-03-21', entries: 900 });
-        expect(focusDay([])).toBeNull();
     });
 });

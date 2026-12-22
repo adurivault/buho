@@ -3,7 +3,6 @@ import { generateWatchFiles } from './watch';
 import { buildAgenda } from './agenda';
 import { stepPacketsFromFiles } from '#lib/data/sources/garmin/stepPackets.ts';
 import { healthReadingsFromFiles } from '#lib/data/sources/garmin/healthReadings.ts';
-import { moduleById } from '#lib/data/modules.ts';
 
 /**
  * The watch sample, read through the same builders as a Garmin export.
@@ -51,11 +50,6 @@ describe('the watch sample goes through the Garmin builders', () => {
             longest = Math.max(longest, (dates[i] - dates[i - 1]) / 86_400_000);
         }
         expect(longest).toBeGreaterThan(14);
-    });
-
-    it('declares the modules it fills', () => {
-        expect(moduleById('steps').hasDemo).toBe(true);
-        expect(moduleById('health').hasDemo).toBe(true);
     });
 });
 

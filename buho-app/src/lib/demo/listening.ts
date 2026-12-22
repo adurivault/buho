@@ -1,3 +1,4 @@
+import { DAY_MS } from '#lib/utils/dates.ts';
 import type { RawSpotifyEntry } from '#lib/data/sources/spotify/types.ts';
 import { DEMO_ARTISTS, makeTailArtists, makeTitle, type DemoArtist, type Genre } from './catalog';
 import { Random, zipfWeights } from './random';
@@ -51,8 +52,6 @@ export interface ListeningOptions {
     /** Roughly how many plays to produce. */
     plays?: number;
 }
-
-const DAY_MS = 86_400_000;
 
 /** The share of a day's listening that falls in each hour, on a working day. */
 const WEEKDAY_HOURS = [

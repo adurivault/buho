@@ -20,6 +20,8 @@
 </script>
 
 <script lang="ts">
+    import { hourLabel } from '#lib/utils/dates.ts';
+
     /**
      * One day as a line, midnight to midnight, with a mark for every record in
      * it: a tick for an instant, a bar for something that lasted.
@@ -57,7 +59,6 @@
     const sorted = $derived([...marks].sort((a, b) => a.start - b.start));
 
     const HOURS = [0, 3, 6, 9, 12, 15, 18, 21, 24];
-    const hourLabel = (hour: number) => `${String(hour).padStart(2, '0')}:00`;
 
     /** The mark nearest the pointer, within reach of its extent. */
     function markAt(px: number): DayMark | null {

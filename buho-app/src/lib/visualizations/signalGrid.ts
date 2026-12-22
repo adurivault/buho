@@ -12,6 +12,7 @@
  * Stored in image order — row-major, rows are slots — so filling an ImageData
  * is a single walk over `values`.
  */
+import { DAY_MS } from '#lib/utils/dates.ts';
 export interface SignalGrid {
     /** Epoch ms of column 0, at the local date's midnight. */
     firstDay: number;
@@ -38,8 +39,6 @@ export interface SignalSlot {
     slot: number;
     value: number;
 }
-
-const DAY_MS = 86_400_000;
 
 export function buildSignalGrid(rows: SignalSlot[], slotMinutes: number): SignalGrid {
     const slotsPerDay = Math.max(1, Math.round((24 * 60) / slotMinutes));

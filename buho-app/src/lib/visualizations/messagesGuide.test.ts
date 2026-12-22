@@ -9,29 +9,23 @@ import {
 import { fixMojibake } from '#lib/data/import/text.ts';
 import type { ImportEntry } from '#lib/data/sources/types.ts';
 import {
-    EXAMPLE_CHAT,
-    GUIDE_SOURCES,
     SESSION_BIN,
-    busiestDay,
     chatListing,
     chatRows,
     excerpt,
     extraParts,
-    focusDay,
     formatGap,
     gapRows,
-    mainGuideSource,
     messageMarks,
     metaListing,
     reactionRows,
     shareUnder,
 } from './messagesGuide';
-import { percent } from './listeningGuide';
+import { percent } from '#lib/utils/format.ts';
 
 const entry = (name: string, text: string): ImportEntry => ({
     path: name,
     name,
-    binary: false,
     peek: async (length) => text.slice(0, length),
     text: async () => text,
     bytes: async () => new TextEncoder().encode(text),
@@ -40,7 +34,7 @@ const entry = (name: string, text: string): ImportEntry => ({
 const parse = (text: string) => parseWhatsappChat(text, entry('WhatsApp Chat with Sam.txt', text));
 
 describe('the example chat', () => {
-    const thread = parse(EXAMPLE_CHAT)!;
+    const thread = parse(chatListing.map((line) => line.value).join('\n'))!;
 
     it('is a chat the parser reads, the notice left out and the two lines kept as one', () => {
         expect(thread.threadName).toBe('Sam');
@@ -56,8 +50,7 @@ describe('the example chat', () => {
     });
 
     it('takes Alex, who wrote the most, for the one exporting', () => {
-        const { rows, self } = buildMessageRows([{ ...thread, sourceId: 'whatsapp-text' }]);
-        expect(self.whatsapp).toBe('Alex');
+        const rows = buildMessageRows([{ ...thread, sourceId: 'whatsapp-text' }]);
         expect(rows.map((row) => row.direction)).toEqual([
             'received',
             'sent',
@@ -100,22 +93,6 @@ describe('messageMarks', () => {
             faint: true,
         });
         expect(marks[1]).toMatchObject({ faint: false, lines: ['Alex'] });
-    });
-});
-
-describe('days', () => {
-    const days = Array.from({ length: 21 }, (_, index) => ({
-        date: `2024-03-${String(index + 1).padStart(2, '0')}`,
-        messages: index === 20 ? 900 : index + 1,
-    }));
-
-    it('opens on a full day, not on the record', () => {
-        expect(focusDay(days)).toBe('2024-03-18');
-        expect(focusDay([])).toBeNull();
-    });
-
-    it('finds the record', () => {
-        expect(busiestDay(days)).toEqual({ date: '2024-03-21', messages: 900 });
     });
 });
 
@@ -183,30 +160,6 @@ describe('chatRows', () => {
             ['Sam', `${percent(0.5)} yours`, 1],
             ['Climbing club', `group · ${percent(0.5)} yours`, 0.25],
         ]);
-    });
-});
-
-describe('the guides by service', () => {
-    it('has one guide per service, each with its own title', () => {
-        expect(GUIDE_SOURCES.map((source) => source.id)).toEqual([
-            'whatsapp',
-            'messenger',
-            'instagram',
-        ]);
-        expect(new Set(GUIDE_SOURCES.map((source) => source.title)).size).toBe(3);
-    });
-
-    it('opens on the service with the most messages loaded, WhatsApp before any', () => {
-        expect(mainGuideSource([])).toBe('whatsapp');
-        expect(
-            mainGuideSource([
-                { network: 'whatsapp', messages: 10 },
-                { network: 'instagram', messages: 400 },
-                // Meta JSON whose paths did not say which service: no guide is its.
-                { network: 'unknown', messages: 9000 },
-            ])
-        ).toBe('instagram');
-        expect(mainGuideSource([{ network: 'messenger', messages: 0 }])).toBe('whatsapp');
     });
 });
 

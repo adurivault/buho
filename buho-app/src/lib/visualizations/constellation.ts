@@ -3,37 +3,48 @@
  * charts, paint order and hit-testing. Pure functions over plain data, so they
  * are tested here; the component keeps the canvases, D3 behaviours and events.
  */
+import { DAY_MS } from '#lib/utils/dates.ts';
 import * as d3 from 'd3';
-import type { ConnectablePoint } from '#lib/data/queries/behaviorQueries.ts';
 
 export type Domain = [number, number];
 
-const DAY_MS = 86_400_000;
+/** A record on the plate: its day across, its hour up. */
+export interface TimePoint {
+    /** Midnight of its day, in epoch ms, read as UTC. */
+    x: number;
+    /** Hour of day, fractional. */
+    y: number;
+    /** Its local wall-clock time, `YYYY-MM-DD HH:MM:SS`. */
+    at: string;
+    /** Whether it satisfies the active filters. */
+    matched: boolean;
+}
+
+/** What a hovered point says for itself. */
+export interface TooltipInfo {
+    title?: string;
+    lines?: string[];
+    hint?: string;
+}
+
+/** A value of the dimension the points are painted by, and its colour. */
+export interface ColorCategory {
+    value: string;
+    color: string;
+}
 
 /** A point placed on the plate, in CSS px, with the data point it stands for. */
-export interface ScaledPoint {
+export interface ScaledPoint<P extends TimePoint = TimePoint> {
     x: number;
     y: number;
-    original: ConnectablePoint;
+    original: P;
 }
 
 /**
- * The time axis: the caller's domain when it is usable, else the extent of the
- * points, else the last day — an empty or single-instant axis has no width.
+ * The time axis: the extent of the points, or the last day where they have
+ * none — an empty or single-instant axis has no width.
  */
-export function resolveTimeDomain(
-    requested: Domain | null | undefined,
-    points: ConnectablePoint[],
-    now = Date.now()
-): Domain {
-    if (
-        requested &&
-        Number.isFinite(requested[0]) &&
-        Number.isFinite(requested[1]) &&
-        requested[0] < requested[1]
-    ) {
-        return requested;
-    }
+export function resolveTimeDomain(points: TimePoint[], now = Date.now()): Domain {
     let min = Number.POSITIVE_INFINITY;
     let max = Number.NEGATIVE_INFINITY;
     for (const point of points) {
@@ -76,14 +87,14 @@ export function clampHourDomain(domain: Domain): Domain {
 }
 
 /** How the satellite bars weigh and split the matched points. */
-export interface BarWeighting {
+export interface BarWeighting<P extends TimePoint = TimePoint> {
     /** A point's contribution — 1 to count, or its minutes, km… */
-    weight: (point: ConnectablePoint) => number;
+    weight: (point: P) => number;
     /**
      * Colour mode: how many categories, and which one a point falls in (-1 for
      * none). Null when the chart is not coloured by a dimension.
      */
-    segments: { count: number; of: (point: ConnectablePoint) => number } | null;
+    segments: { count: number; of: (point: P) => number } | null;
 }
 
 /** A label on the time axis, and the instant it marks. */
@@ -163,11 +174,11 @@ export function monthStarts([start, end]: Domain): number[] {
  * month directly costs a Date and three mutations per point, which on a large
  * source was the most expensive thing a filter change did after the plate.
  */
-export function monthlyBars(
-    points: ConnectablePoint[],
+export function monthlyBars<P extends TimePoint>(
+    points: P[],
     timeDomain: Domain,
     hourWindow: Domain,
-    { weight, segments }: BarWeighting
+    { weight, segments }: BarWeighting<P>
 ): MonthBar[] {
     const starts = monthStarts(timeDomain);
     if (starts.length === 0) return [];
@@ -203,10 +214,10 @@ export interface HourBar {
 }
 
 /** The side panel: matched points inside the time window, per `stepMinutes` of the day. */
-export function hourBars(
-    points: ConnectablePoint[],
+export function hourBars<P extends TimePoint>(
+    points: P[],
     timeWindow: Domain,
-    { weight, segments }: BarWeighting,
+    { weight, segments }: BarWeighting<P>,
     stepMinutes = 15
 ): HourBar[] {
     const binCount = Math.ceil((24 * 60) / stepMinutes);
@@ -238,12 +249,12 @@ export interface PointPass {
     points: ScaledPoint[];
 }
 
-export interface PassStyle {
+export interface PassStyle<P extends TimePoint = TimePoint> {
     unmatched: { color: string; alpha: number };
     /** The single colour of matched points when the chart is not coloured. */
     matched: { color: string; alpha: number };
     /** Colour mode: a matched point's colour, and the alpha of coloured passes. */
-    colorOf: ((point: ConnectablePoint) => string) | null;
+    colorOf: ((point: P) => string) | null;
     coloredAlpha: number;
 }
 
@@ -253,15 +264,15 @@ export interface PassStyle {
  * Matching points are grouped by colour so the fill changes once per category
  * rather than once per point. Points outside the plate are dropped.
  */
-export function pointPasses(
-    points: ScaledPoint[],
+export function pointPasses<P extends TimePoint>(
+    points: ScaledPoint<P>[],
     plate: { x: Domain; y: Domain },
-    style: PassStyle
+    style: PassStyle<P>
 ): PointPass[] {
     const [x0, x1] = plate.x;
     const [y0, y1] = plate.y;
-    const dimmed: ScaledPoint[] = [];
-    const matched: ScaledPoint[] = [];
+    const dimmed: ScaledPoint<P>[] = [];
+    const matched: ScaledPoint<P>[] = [];
     for (const point of points) {
         if (point.x < x0 || point.x > x1 || point.y < y0 || point.y > y1) continue;
         (point.original.matched ? matched : dimmed).push(point);
@@ -273,7 +284,7 @@ export function pointPasses(
         return passes;
     }
 
-    const buckets = new Map<string, ScaledPoint[]>();
+    const buckets = new Map<string, ScaledPoint<P>[]>();
     for (const point of matched) {
         const color = style.colorOf(point.original);
         let bucket = buckets.get(color);
@@ -289,10 +300,12 @@ export function pointPasses(
     return passes;
 }
 
-export function buildQuadtree(points: ScaledPoint[]): d3.Quadtree<ScaledPoint> | null {
+export function buildQuadtree<P extends TimePoint>(
+    points: ScaledPoint<P>[]
+): d3.Quadtree<ScaledPoint<P>> | null {
     if (!points.length) return null;
     return d3
-        .quadtree<ScaledPoint>()
+        .quadtree<ScaledPoint<P>>()
         .x((point) => point.x)
         .y((point) => point.y)
         .addAll(points);
@@ -308,14 +321,14 @@ export function buildQuadtree(points: ScaledPoint[]): d3.Quadtree<ScaledPoint> |
  * points, so dimmed ones own no hover area at all. `matched` is read live, so
  * an in-place filter change needs no rebuild of the tree.
  */
-export function nearestMatched(
-    tree: d3.Quadtree<ScaledPoint> | null,
+export function nearestMatched<P extends TimePoint>(
+    tree: d3.Quadtree<ScaledPoint<P>> | null,
     mx: number,
     my: number,
     radius: number
-): ScaledPoint | null {
+): ScaledPoint<P> | null {
     if (!tree) return null;
-    let best: ScaledPoint | null = null;
+    let best: ScaledPoint<P> | null = null;
     let bestDistance = radius * radius;
 
     tree.visit((node, x0, y0, x1, y1) => {

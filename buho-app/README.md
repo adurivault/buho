@@ -1,6 +1,6 @@
 # buho-app
 
-The Buho web application: SvelteKit 2 + Svelte 5, built as a static site. Every export is parsed and queried in the browser (DuckDB-WASM); nothing is uploaded.
+The Buho web application: SvelteKit 3 + Svelte 5, built as a static site. Every export is parsed and queried in the browser (DuckDB-WASM); nothing is uploaded.
 
 ```sh
 npm install

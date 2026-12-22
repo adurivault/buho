@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { generateMyActivity } from './activity';
 import { buildAgenda } from './agenda';
 import { parseActivityEntry } from '#lib/data/sources/googleActivity/parser.ts';
-import { moduleById } from '#lib/data/modules.ts';
 import type { ActivityRow } from '#lib/types/googleActivity.ts';
 
 /**
@@ -37,13 +36,14 @@ describe('the activity sample goes through the Takeout parser', () => {
         expect(parsed.filter((r) => r.lat !== null).length).toBeGreaterThan(10_000);
         expect(parsed.filter((r) => r.placeLat !== null).length).toBeGreaterThan(1_000);
     });
-
-    it('declares the module it fills', () => {
-        expect(moduleById('activity').hasDemo).toBe(true);
-    });
 });
 
 describe('the entries follow the life', () => {
+    it('stops with it', () => {
+        const last = parsed.reduce((max, row) => (row.date > max ? row.date : max), '');
+        expect(last <= life.at(-1)!.date).toBe(true);
+    });
+
     it('plans each trip before it starts', () => {
         const trips = [...new Set(life.map((day) => day.trip).filter((trip) => trip !== null))];
         const planned = trips.filter((trip) =>

@@ -1,4 +1,5 @@
-import type { DayRecord } from '#lib/data/queries/positionsQueries.ts';
+import { formatHoursMinutes } from '#lib/utils/duration.ts';
+import { formatKm } from '#lib/utils/format.ts';
 import type {
     DayPoint,
     Outing,
@@ -9,11 +10,13 @@ import type { RawTimelineEntry } from '#lib/data/sources/googleTimeline/types.ts
 import type { DayMark } from '#lib/components/guide/DayLine.svelte';
 import type { DayCurve } from '#lib/components/guide/DayCurves.svelte';
 import type { RankedRow } from '#lib/components/guide/RankedBars.svelte';
-import type { GuideSource } from '#lib/guideSources.ts';
-import type { LocationSource } from '#lib/types/positions.ts';
-import type { DayValue } from './d3/yearStrips';
 import { jsonLines, type RecordLine } from './jsonListing';
-import { buildPathHierarchy, type PathLevel, type SunburstNode } from './sunburstHierarchy';
+import {
+    buildPathHierarchy,
+    pathRows,
+    type FieldLevel,
+    type TreemapNode,
+} from './treemapHierarchy';
 
 /**
  * What the Timeline guide works out before drawing, as plain functions over
@@ -117,77 +120,27 @@ export function timelineListing(entries: RawTimelineEntry[]): RecordLine[] {
     return lines;
 }
 
-/**
- * The whole file, folded: one line per kind of entry, each counted when there
- * is an export, the visits and activities faded as everywhere in the guide.
- */
-export function fileOutline(
-    counts: { visits: number; activities: number; pathPoints: number } | null
-): RecordLine[] {
-    const n = (value: number) => value.toLocaleString();
-    return [
-        { value: '[' },
-        {
-            indent: 1,
-            value: '{ "startTime": "…", "endTime": "…", "visit": { … } },',
-            tone: 'plain',
-            muted: true,
-            note: counts ? `${n(counts.visits)} visits` : 'Visits',
-        },
-        {
-            indent: 1,
-            value: '{ "startTime": "…", "endTime": "…", "activity": { … } },',
-            tone: 'plain',
-            muted: true,
-            note: counts ? `${n(counts.activities)} activities` : 'Activities',
-        },
-        {
-            indent: 1,
-            value: '{ "startTime": "…", "endTime": "…", "timelinePath": [ … ] },',
-            tone: 'plain',
-            note: counts ? `${n(counts.pathPoints)} points, inside paths` : 'Paths of points',
-        },
-        { indent: 1, value: '…', tone: 'plain', note: 'And so on, in time order' },
-        { value: ']' },
-    ];
-}
+/** The levels zone attribution names, outermost first. Only three French cities have the last. */
+export const ZONE_LEVELS = [
+    { key: 'country', field: 'country', other: 'Other countries' },
+    { key: 'region', field: 'region', other: 'Other regions' },
+    { key: 'department', field: 'department', other: 'Other departments' },
+    { key: 'nearest_city', field: 'nearestCity', other: 'Other towns' },
+    { key: 'arrondissement', field: 'arrondissement', other: 'Other arrondissements' },
+] as const;
 
-/** Zone levels as the Explorer's sunburst keys them. */
-export const ZONE_KEY_BY_DEPTH: Record<number, string> = {
-    1: 'country',
-    2: 'region',
-    3: 'department',
-    4: 'nearest_city',
-};
-
-export const ZONE_OTHER_LABELS = [
-    'Other countries',
-    'Other regions',
-    'Other departments',
-    'Other towns',
-];
+/** The same, down to the town. */
+export const TOWN_LEVELS = ZONE_LEVELS.slice(0, 4) as readonly FieldLevel<ZoneHours>[];
 
 /**
- * The time per zone as the sunburst's tree: country, then region, department
- * and town where attribution found one. A missing level is skipped, so a town
- * abroad hangs straight under its country.
+ * The time per zone as the treemap's tree. A level attribution left empty is
+ * skipped, so a town abroad hangs straight under its country.
  */
-export function zoneTree(rows: ZoneHours[]): SunburstNode {
-    const known = (name: string | null) => (name && name !== 'Unknown' ? name : null);
-    return buildPathHierarchy(
-        rows.map((row) => {
-            const levels: PathLevel[] = [{ name: row.country, key: 'country' }];
-            const region = known(row.region);
-            const department = known(row.department);
-            const city = known(row.city);
-            if (region) levels.push({ name: region, key: 'region' });
-            if (department) levels.push({ name: department, key: 'department' });
-            if (city) levels.push({ name: city, key: 'nearest_city' });
-            return { levels, value: row.hours };
-        }),
+export const zoneTree = (rows: ZoneHours[]): TreemapNode =>
+    buildPathHierarchy(
+        pathRows(rows, TOWN_LEVELS, (row) => row.hours),
         'All places'
     );
-}
 
 /** Hours as a reader takes them in: "45 min", "6.5 h", "1,240 h". */
 export function formatHours(hours: number): string {
@@ -197,33 +150,6 @@ export function formatHours(hours: number): string {
 }
 
 /* --- days --------------------------------------------------------------- */
-
-/** Kilometres per day, for the year strips. */
-export function dailyKm(days: DayRecord[]): DayValue[] {
-    return days.map((day) => ({ date: day.day, value: day.kmTraveled }));
-}
-
-/** The day that covered the most ground. */
-export function longestDay(days: DayRecord[]): DayRecord | null {
-    return days.reduce<DayRecord | null>(
-        (best, day) => (!best || day.kmTraveled > best.kmTraveled ? day : best),
-        null
-    );
-}
-
-/**
- * The day the guide opens on: a full one, but not the record. The busiest day
- * of a history is usually a one-off (a flight, a road trip); one near the top
- * of the ordinary ones reads better and still has plenty to show.
- */
-export function focusDay(days: DayRecord[]): string | null {
-    const pool = days.filter((day) => day.segmentCount > 0 && day.kmTraveled > 0);
-    if (pool.length === 0) return days[days.length - 1]?.day ?? null;
-    const ranked = [...pool].sort(
-        (a, b) => a.segmentCount - b.segmentCount || (a.day < b.day ? -1 : 1)
-    );
-    return ranked[Math.round(0.85 * (ranked.length - 1))].day;
-}
 
 /** The day before or after, among the days there are. */
 export function stepDay(days: string[], current: string | null, step: 1 | -1): string | null {
@@ -266,54 +192,6 @@ export function pointMarks(points: DayPoint[]): DayMark[] {
 export function dayKm(points: DayPoint[]): number {
     return points.reduce((sum, point) => sum + (point.meters ?? 0), 0) / 1000;
 }
-
-/** Kilometres, rounded the way a distance is read. */
-export function formatKm(km: number): string {
-    if (km < 10) return `${(Math.round(km * 10) / 10).toLocaleString()} km`;
-    return `${Math.round(km).toLocaleString()} km`;
-}
-
-/* --- one guide per source -------------------------------------------------------- */
-
-/** The sources with a guide of their own, in the order the picker lists them. */
-export const POSITIONS_SOURCES: GuideSource<LocationSource>[] = [
-    {
-        id: 'google-timeline',
-        label: 'Google Timeline',
-        title: 'Inside a Google Timeline export',
-        seoTitle: 'Google Timeline export, explained point by point — Buho',
-        description:
-            'What a Google Maps Timeline export holds: visits, activities and the timelinePath points your phone recorded, read point by point, then day by day.',
-        about: 'Google Maps Timeline export',
-    },
-    {
-        id: 'garmin',
-        label: 'Garmin',
-        title: 'GPS tracks in a Garmin export',
-        seoTitle: 'Garmin GPS tracks, explained point by point — Buho',
-        description:
-            'What the activity files of a Garmin export hold: a position every second or two while an activity runs, with heart rate and altitude, read point by point, then outing by outing.',
-        about: 'Garmin Connect data export',
-    },
-    {
-        id: 'strava',
-        label: 'Strava',
-        title: 'Inside a Strava archive',
-        seoTitle: 'Strava archive, explained point by point — Buho',
-        description:
-            'What a Strava archive holds: one GPX, FIT or TCX file per activity, every point with its time, read point by point, then outing by outing.',
-        about: 'Strava archive',
-    },
-    {
-        id: 'arc',
-        label: 'Arc',
-        title: 'Inside an Arc Timeline export',
-        seoTitle: 'Arc Timeline export, explained visit by visit — Buho',
-        description:
-            'What an Arc Timeline export holds: the visits and trips of every day, a location every few seconds, read sample by sample, then day by day.',
-        about: 'Arc Timeline export',
-    },
-];
 
 /* --- the files of recorded tracks ---------------------------------------------- */
 
@@ -466,24 +344,6 @@ export function trackCurves(points: TrackPoint[]): DayCurve[] {
     ].filter((one) => one.points.length > 1);
 }
 
-/** Kilometres per day, for the year strips. */
-export const trackDailyKm = (days: Array<{ date: string; km: number }>): DayValue[] =>
-    days.map((day) => ({ date: day.date, value: day.km }));
-
-/** A day of fixes and visits: the one picked, or a full but ordinary one. */
-export function trackFocusDay(days: Array<{ date: string; points: number }>): string | null {
-    if (days.length === 0) return null;
-    const ranked = [...days].sort((a, b) => a.points - b.points || (a.date < b.date ? -1 : 1));
-    return ranked[Math.round(0.85 * (ranked.length - 1))].date;
-}
-
-/** Hours and minutes, the way a duration is read: "1 h 05", "42 min". */
-export function formatDuration(seconds: number): string {
-    const minutes = Math.round(seconds / 60);
-    if (minutes < 60) return `${minutes.toLocaleString()} min`;
-    return `${Math.floor(minutes / 60).toLocaleString()} h ${String(minutes % 60).padStart(2, '0')}`;
-}
-
 /**
  * A day of fixes and visits as marks on its line: a visit spans its stay, a
  * fix is a tick, each with what it was.
@@ -495,7 +355,7 @@ export function trackMarks(points: TrackPoint[]): DayMark[] {
         ...(point.stationary ? { end: Math.min(1440, point.minute + point.seconds / 60) } : {}),
         title: point.at.slice(11, 16),
         lines: point.stationary
-            ? [`A visit, ${formatDuration(point.seconds)}`, geoString(point)]
+            ? [`A visit, ${formatHoursMinutes(point.seconds)}`, geoString(point)]
             : [
                   geoString(point),
                   ...(point.kmh === null ? [] : [`${Math.round(point.kmh).toLocaleString()} km/h`]),

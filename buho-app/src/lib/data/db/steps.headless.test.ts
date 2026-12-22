@@ -2,125 +2,123 @@
 // walk, and every read of step counts goes through the rule that keeps one of
 // them per hour. Getting it wrong doubles a day, or loses the hours the watch
 // spent on its charger.
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import {
-    openHeadlessDuckDB,
-    type HeadlessConnection,
-    type HeadlessDuckDB,
-} from './headless.testutil';
-import { STEP_PACKETS_TABLE, STEPS_VIEW_SQL, supersedeStepsSql } from './steps';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { StepPacket } from '#lib/types/steps.ts';
+import { useHeadlessEngine } from './headless.testutil';
+import { STEP_PACKETS_TABLE, insertRows, query } from './index';
+import { removeSource } from '../queries/inventory';
 
-let db: HeadlessDuckDB;
-let conn: HeadlessConnection;
+useHeadlessEngine();
 
-beforeAll(async () => {
-    ({ db, conn } = await openHeadlessDuckDB());
+beforeEach(async () => {
+    await query('DROP TABLE IF EXISTS step_packets CASCADE');
 });
 
-afterAll(() => {
-    conn?.close();
-    db?.terminate?.();
+const packet = (
+    source: StepPacket['source'],
+    start: string,
+    end: string,
+    steps: number,
+    worn: boolean | null
+): StepPacket => ({
+    source,
+    startTimestamp: start,
+    timestamp: end,
+    date: end.slice(0, 10),
+    steps,
+    worn,
+    activeSeconds: null,
+    spanSeconds: 600,
+    distanceMeters: null,
+    calories: null,
+    cadenceSpm: null,
+    intensity: null,
+    runningSteps: 0,
+    runningActiveSeconds: null,
 });
-
-beforeEach(() => {
-    conn.query('DROP VIEW IF EXISTS steps');
-    conn.query('DROP TABLE IF EXISTS step_packets');
-    conn.query(`CREATE TABLE step_packets (${STEP_PACKETS_TABLE.schema})`);
-});
-
-const sql = (v: boolean | null) => (v === null ? 'NULL' : String(v));
 
 /** A watch packet: worn when it measured a pulse, null without a sensor. */
-function watch(start: string, end: string, steps: number, worn: boolean | null) {
-    conn.query(`INSERT INTO step_packets (source, start_timestamp, timestamp, date, steps, worn)
-        VALUES ('garmin', TIMESTAMP '${start}', TIMESTAMP '${end}', DATE '${end.slice(0, 10)}',
-                ${steps}, ${sql(worn)})`);
-}
+const watch = (start: string, end: string, steps: number, worn: boolean | null) =>
+    packet('garmin', start, end, steps, worn);
 
 /** A phone packet: it can never tell whether it was carried. */
-function phone(start: string, end: string, steps: number) {
-    conn.query(`INSERT INTO step_packets (source, start_timestamp, timestamp, date, steps, worn)
-        VALUES ('apple-health', TIMESTAMP '${start}', TIMESTAMP '${end}',
-                DATE '${end.slice(0, 10)}', ${steps}, NULL)`);
-}
+const phone = (start: string, end: string, steps: number) =>
+    packet('apple-health', start, end, steps, null);
 
-function resolve() {
-    conn.query(supersedeStepsSql());
-    conn.query(STEPS_VIEW_SQL);
-}
+const store = (...packets: StepPacket[]) => insertRows(STEP_PACKETS_TABLE, packets);
 
 /** What the view serves, hour by hour: `HH source steps`. */
-function held(): string[] {
-    return conn
-        .query(
-            `SELECT strftime(timestamp, '%H') || ' ' || source AS h, CAST(SUM(steps) AS INTEGER) AS n
-             FROM steps GROUP BY ALL ORDER BY h`
-        )
-        .toArray()
-        .map((r) => {
-            const row = r.toJSON();
-            return `${row.h} ${row.n}`;
-        });
+async function held(): Promise<string[]> {
+    const rows = await query<{ h: string; n: number }>(
+        `SELECT strftime(timestamp, '%H') || ' ' || source AS h, SUM(steps) AS n
+         FROM steps GROUP BY ALL ORDER BY h`
+    );
+    return rows.map(({ h, n }) => `${h} ${n}`);
 }
 
 const D = '2026-07-12';
 
 describe('the steps view', () => {
-    it('gives an hour the watch was worn to the watch, whatever the phone counted', () => {
-        watch(`${D} 08:00:00`, `${D} 08:20:00`, 900, true);
-        phone(`${D} 08:00:00`, `${D} 08:10:00`, 600);
-        phone(`${D} 08:10:00`, `${D} 08:20:00`, 400);
-        resolve();
+    it('gives an hour the watch was worn to the watch, whatever the phone counted', async () => {
+        await store(
+            watch(`${D} 08:00:00`, `${D} 08:20:00`, 900, true),
+            phone(`${D} 08:00:00`, `${D} 08:10:00`, 600),
+            phone(`${D} 08:10:00`, `${D} 08:20:00`, 400)
+        );
 
-        expect(held()).toEqual(['08 garmin 900']);
+        expect(await held()).toEqual(['08 garmin 900']);
     });
 
-    it('gives an hour the watch sat off the wrist to the phone', () => {
-        // 10:00: on the desk, still writing its counters. 12:00: nobody else.
-        watch(`${D} 10:00:00`, `${D} 10:50:00`, 30, false);
-        phone(`${D} 10:05:00`, `${D} 10:15:00`, 1500);
-        watch(`${D} 12:00:00`, `${D} 12:40:00`, 20, false);
-        resolve();
+    it('gives an hour the watch sat off the wrist to the phone', async () => {
+        await store(
+            // 10:00: on the desk, still writing its counters. 12:00: nobody else.
+            watch(`${D} 10:00:00`, `${D} 10:50:00`, 30, false),
+            phone(`${D} 10:05:00`, `${D} 10:15:00`, 1500),
+            watch(`${D} 12:00:00`, `${D} 12:40:00`, 20, false)
+        );
 
-        expect(held()).toEqual(['10 apple-health 1500', '12 garmin 20']);
+        expect(await held()).toEqual(['10 apple-health 1500', '12 garmin 20']);
     });
 
-    it('counts the watch worn for every hour a window with a pulse spans', () => {
-        // One packet at rest from 09:10 to 11:05, a pulse in it: worn at 10:00 too.
-        watch(`${D} 09:10:00`, `${D} 11:05:00`, 40, true);
-        phone(`${D} 10:20:00`, `${D} 10:30:00`, 300);
-        resolve();
+    it('counts the watch worn for every hour a window with a pulse spans', async () => {
+        await store(
+            // One packet at rest from 09:10 to 11:05, a pulse in it: worn at 10:00 too.
+            watch(`${D} 09:10:00`, `${D} 11:05:00`, 40, true),
+            phone(`${D} 10:20:00`, `${D} 10:30:00`, 300)
+        );
 
-        expect(held()).toEqual(['11 garmin 40']);
+        expect(await held()).toEqual(['11 garmin 40']);
     });
 
-    it('falls back on the watch when it cannot tell either', () => {
-        // A watch without a heart-rate sensor: no better than the phone, so the
-        // order between recorders decides.
-        watch(`${D} 08:00:00`, `${D} 08:20:00`, 700, null);
-        phone(`${D} 08:00:00`, `${D} 08:10:00`, 900);
-        resolve();
+    it('falls back on the watch when it cannot tell either', async () => {
+        await store(
+            // A watch without a heart-rate sensor: no better than the phone, so the
+            // order between recorders decides.
+            watch(`${D} 08:00:00`, `${D} 08:20:00`, 700, null),
+            phone(`${D} 08:00:00`, `${D} 08:10:00`, 900)
+        );
 
-        expect(held()).toEqual(['08 garmin 700']);
+        expect(await held()).toEqual(['08 garmin 700']);
     });
 
-    it('gives an hour back when the export holding it is removed', () => {
-        watch(`${D} 08:00:00`, `${D} 08:20:00`, 900, true);
-        phone(`${D} 08:00:00`, `${D} 08:10:00`, 600);
-        resolve();
-        expect(held()).toEqual(['08 garmin 900']);
+    it('gives an hour back when the export holding it is removed', async () => {
+        await store(
+            watch(`${D} 08:00:00`, `${D} 08:20:00`, 900, true),
+            phone(`${D} 08:00:00`, `${D} 08:10:00`, 600)
+        );
+        expect(await held()).toEqual(['08 garmin 900']);
 
-        conn.query("DELETE FROM step_packets WHERE source = 'garmin'");
-        resolve();
+        await removeSource('garmin');
 
-        expect(held()).toEqual(['08 apple-health 600']);
+        expect(await held()).toEqual(['08 apple-health 600']);
     });
 
-    it('serves a single recorder untouched', () => {
-        phone(`${D} 08:00:00`, `${D} 08:10:00`, 600);
-        phone(`${D} 08:10:00`, `${D} 08:20:00`, 200);
-        resolve();
+    it('serves a single recorder untouched', async () => {
+        await store(
+            phone(`${D} 08:00:00`, `${D} 08:10:00`, 600),
+            phone(`${D} 08:10:00`, `${D} 08:20:00`, 200)
+        );
 
-        expect(held()).toEqual(['08 apple-health 800']);
+        expect(await held()).toEqual(['08 apple-health 800']);
     });
 });

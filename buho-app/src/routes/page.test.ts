@@ -68,12 +68,7 @@ describe('the intro', () => {
         expect(screen.getByText(/about two minutes/i)).toBeInTheDocument();
     });
 
-    /**
-     * The list of every service Buho reads used to sit under the button, so a
-     * Spotify user would not read the funnel as "not supported". It was still a
-     * menu at the one moment nobody wants one; the footer link carries that job
-     * now.
-     */
+    /** A menu is one thing too many here; the footer link leads to the list. */
     test('does not lay out the whole catalog', () => {
         render(LandingPage);
 
@@ -291,7 +286,7 @@ describe('step three — dropping the file', () => {
 
 describe('once something is imported', () => {
     test('the funnel gives way to the loaded data', async () => {
-        dataStore.inventory = [
+        dataStore.sources = [
             {
                 id: 'whatsapp',
                 label: 'WhatsApp',
@@ -318,7 +313,8 @@ describe('once something is imported', () => {
     // `loaded.listening` is set by the demo too, and somebody who has only seen
     // the sample still needs the funnel.
     test('the demo alone does not count as having imported anything', () => {
-        dataStore.loadDemoData('listening');
+        dataStore.loaded.listening = true;
+        dataStore.demoModules.listening = true;
         render(LandingPage);
 
         expect(screen.getByRole('button', { name: /Start with WhatsApp/i })).toBeInTheDocument();

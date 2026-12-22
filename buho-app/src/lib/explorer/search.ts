@@ -24,6 +24,7 @@
  * only ever sends dimension keys to analytics, not values.
  */
 import type { FilterState } from '#lib/types/filters.ts';
+import { filterValue } from '#lib/utils/filters.ts';
 import type { CrossfilterTest } from './crossfilter';
 
 /** The filter-store key a search is kept under, in every Explorer. */
@@ -73,8 +74,6 @@ const APOSTROPHES = /[’‘ʼ]/g;
  * letters of their own, not a letter plus a mark. Each is written both ways in
  * the same language often enough that missing one would read as a bug. Final
  * sigma is here because lower-casing produces it: "ΣΟΦΟΣ" must find "σοφοσ".
- *
- * `sql/search.ts` folds the same way in DuckDB; the two lists must agree.
  */
 const LIGATURES: Record<string, string> = { œ: 'oe', æ: 'ae', ß: 'ss', ς: 'σ' };
 const LIGATURE_RE = /[œæßς]/g;
@@ -383,25 +382,16 @@ export class TextIndex<P extends SearchablePoint> {
     }
 }
 
-/** The cross-filter test for an active search: a point passes if `mark` found a term in it. */
-export function searchTest<P extends SearchablePoint>(): CrossfilterTest<P> {
-    return { key: SEARCH_KEY, pass: (point) => point.searchTerm !== '' };
-}
-
 /** The query an Explorer's filters hold, or '' when there is none. */
-export function searchQuery(filters: FilterState): string {
-    const value = filters[SEARCH_KEY];
-    return typeof value === 'string' ? value : '';
-}
+export const searchQuery = (filters: FilterState): string => filterValue(filters, SEARCH_KEY) ?? '';
 
 /**
  * One Explorer's search over its points: the index, and which query the points
  * are currently marked for.
  *
- * Plain state on purpose, like the `matched` flags it sits beside: the page
- * re-marks when its filter signature changes and redraws on its version bump,
- * so nothing here needs to be reactive — and a proxy over the index would cost
- * more than the search.
+ * Plain state on purpose, like the `matched` flags it sits beside: `Explorer`
+ * re-marks when its filters change, so nothing here needs to be reactive — and a
+ * proxy over the index would cost more than the search.
  */
 export class PointSearch<P extends SearchablePoint> {
     #textOf: (point: P) => string;
@@ -438,24 +428,17 @@ export class PointSearch<P extends SearchablePoint> {
 
     /** The search's cross-filter test while the points are marked for one. */
     tests(): CrossfilterTest<P>[] {
-        return this.terms.length ? [searchTest<P>()] : [];
+        if (this.terms.length === 0) return [];
+        return [{ key: SEARCH_KEY, value: this.terms, pass: (point) => point.searchTerm !== '' }];
     }
 
-    /**
-     * A tally of hits per term, for the legend: `add` each point the selection
-     * holds, then read `counts`, in query order. A point holding two terms
-     * counts for both.
-     */
-    tally(): { add: (point: P) => void; counts: number[] } {
+    /** How many of `points` hold each term, in query order. One holding two counts for both. */
+    count(points: readonly P[]): number[] {
         const counts = this.terms.map(() => 0);
-        return {
-            add: (point) => {
-                for (let t = 0; t < counts.length; t++) {
-                    if (point.searchMask & (1 << t)) counts[t] += 1;
-                }
-            },
-            counts,
-        };
+        for (const { searchMask } of points) {
+            for (let t = 0; t < counts.length; t++) if (searchMask & (1 << t)) counts[t] += 1;
+        }
+        return counts;
     }
 }
 

@@ -1,172 +1,62 @@
-// @vitest-environment node
-//
 // The photos table and every read of it, against the real engine: staging
 // with its dedupe on (source, uuid), the people list as a VARCHAR[], and the
 // explorer's and the calendar's queries over what was stored.
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PhotoFace, PhotoRow } from '#lib/types/photos.ts';
-import {
-    headlessQuery,
-    openHeadlessDuckDB,
-    type HeadlessConnection,
-    type HeadlessDuckDB,
-} from './headless.testutil';
-import { PHOTO_FACES_TABLE, PHOTOS_TABLE } from './photos';
-import { stageAndMerge } from './staging';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { scalar, useHeadlessEngine } from './headless.testutil';
+import { PHOTO_FACES_TABLE, PHOTOS_TABLE, dropTable, insertRows, query } from './index';
+import { face, photo } from './photos.testutil';
 import {
     getFaceCount,
-    getFaceGuesses,
     getFlipFaces,
     getFrames,
-    getGuessedAttributes,
     getPeopleTraits,
     getPrintedFaces,
-    getGuessesOverTime,
-    getLibraryFacts,
     getPeople,
     getPhotoBasePoints,
     getPhotoDetail,
-    getPhotoTimeDomain,
     getScoreCounts,
     getScoreField,
     getSeenOnceCount,
-    floats,
 } from '../queries/photosQueries';
 import { getDayTimeline, getYearData, type LoadedModules } from '../queries/calendarQueries';
 
-const runQuery = vi.hoisted(() => vi.fn());
-vi.mock('#lib/data/db/index.ts', async (importOriginal) => ({
-    ...(await importOriginal<typeof import('#lib/data/db/index.ts')>()),
-    query: runQuery,
-}));
-vi.mock('../db', async (importOriginal) => ({
-    ...(await importOriginal<typeof import('../db')>()),
-    query: runQuery,
-}));
+useHeadlessEngine();
 
-let db: HeadlessDuckDB;
-let conn: HeadlessConnection;
-
-beforeAll(async () => {
-    ({ db, conn } = await openHeadlessDuckDB());
-    runQuery.mockImplementation(headlessQuery(conn));
+beforeEach(async () => {
+    await dropTable('photos');
+    await dropTable('photo_faces');
 });
 
-afterAll(() => {
-    conn?.close();
-    db?.terminate?.();
-});
-
-beforeEach(() => {
-    conn.query('DROP TABLE IF EXISTS photos');
-    conn.query(`CREATE TABLE photos (${PHOTOS_TABLE.schema})`);
-    conn.query('DROP TABLE IF EXISTS photo_faces');
-});
-
-const store = (rows: PhotoRow[]) =>
-    stageAndMerge(
-        {
-            query: (sql) => conn.query(sql),
-            registerFileText: (name, text) => db.registerFileText(name, text),
-        },
-        PHOTOS_TABLE,
-        rows
-    );
-
-function photo(uuid: string, timestamp: string, extra: Partial<PhotoRow> = {}): PhotoRow {
-    return {
-        source: 'apple-photos',
-        uuid,
-        timestamp,
-        date: timestamp.slice(0, 10),
-        utcOffsetMinutes: 60,
-        kind: 'photo',
-        subtype: null,
-        filename: `${uuid}.HEIC`,
-        width: 4032,
-        height: 3024,
-        lat: null,
-        lon: null,
-        favorite: false,
-        selfie: false,
-        portrait: false,
-        burst: false,
-        burstFrames: null,
-        orientation: 1,
-        edited: false,
-        durationSeconds: null,
-        cameraMake: null,
-        cameraModel: null,
-        lens: null,
-        importedByApp: null,
-        importedByName: null,
-        importedBy: null,
-        views: null,
-        plays: null,
-        shares: null,
-        faces: 0,
-        people: [],
-        scores: {},
-        ...extra,
-    };
-}
-
-const storeFaces = (faces: PhotoFace[]) => {
-    conn.query(`CREATE TABLE IF NOT EXISTS photo_faces (${PHOTO_FACES_TABLE.schema})`);
-    return stageAndMerge(
-        {
-            query: (sql) => conn.query(sql),
-            registerFileText: (name, text) => db.registerFileText(name, text),
-        },
-        PHOTO_FACES_TABLE,
-        faces
-    );
-};
-
-function face(uuid: string, asset: string, extra: Partial<PhotoFace> = {}): PhotoFace {
-    return {
-        source: 'apple-photos',
-        uuid,
-        asset,
-        personKey: null,
-        person: null,
-        keyFace: false,
-        centerX: 0.5,
-        centerY: 0.5,
-        size: 0.1,
-        roll: null,
-        yaw: null,
-        quality: null,
-        blur: null,
-        print: null,
-        attributes: {},
-        ...extra,
-    };
-}
-
-const count = () => Number(conn.query('SELECT COUNT(*) AS n FROM photos').toArray()[0].toJSON().n);
+const count = () => scalar('SELECT COUNT(*) FROM photos');
 
 describe('storing photos', () => {
     it('stores a batch where nobody is named yet', async () => {
-        await store([photo('A', '2024-01-05 10:00:00'), photo('B', '2024-01-05 11:00:00')]);
-        expect(count()).toBe(2);
+        await insertRows(PHOTOS_TABLE, [
+            photo('A', '2024-01-05 10:00:00'),
+            photo('B', '2024-01-05 11:00:00'),
+        ]);
+        expect(await count()).toBe(2);
         // A batch of empty lists gives JSON nothing to infer a type from.
-        const [row] = conn
-            .query(`SELECT CAST(len(people) AS INTEGER) AS n, typeof(people) AS t FROM photos`)
-            .toArray();
-        expect(row.toJSON()).toEqual({ n: 0, t: 'VARCHAR[]' });
+        const [row] = await query('SELECT people, typeof(people) AS t FROM photos');
+        expect(row).toEqual({ people: [], t: 'VARCHAR[]' });
     });
 
     it('keeps each photo once, across drops and within one', async () => {
-        await store([photo('A', '2024-01-05 10:00:00'), photo('A', '2024-01-05 10:00:00')]);
-        await store([photo('A', '2024-01-05 10:00:00'), photo('B', '2024-01-06 10:00:00')]);
-        expect(count()).toBe(2);
+        await insertRows(PHOTOS_TABLE, [
+            photo('A', '2024-01-05 10:00:00'),
+            photo('A', '2024-01-05 10:00:00'),
+        ]);
+        await insertRows(PHOTOS_TABLE, [
+            photo('A', '2024-01-05 10:00:00'),
+            photo('B', '2024-01-06 10:00:00'),
+        ]);
+        expect(await count()).toBe(2);
     });
 });
 
 describe('the explorer’s reads', () => {
     beforeEach(async () => {
-        await store([
+        await insertRows(PHOTOS_TABLE, [
             photo('A', '2024-01-05 10:15:00', {
                 people: ['Alex Example', 'Sam'],
                 faces: 2,
@@ -200,12 +90,11 @@ describe('the explorer’s reads', () => {
         expect(Number.isNaN(points[0].scores[1])).toBe(true);
         expect(points[2]).toMatchObject({ fKind: 'Video', fOrigin: 'Unknown', people: [] });
         expect(points[3].fKind).toBe('Screenshot');
-        expect(await getPhotoTimeDomain()).toEqual([Date.UTC(2024, 0, 5), Date.UTC(2024, 2, 3)]);
     });
 
     it('lists the people, named or met often enough, with Photos’ own face for each', async () => {
         expect(await getPeople()).toEqual([]);
-        await storeFaces([
+        await insertRows(PHOTO_FACES_TABLE, [
             face('F1', 'A', { personKey: 'P-ALEX', person: 'Alex Example', size: 0.2 }),
             face('F2', 'B', { personKey: 'P-ALEX', person: 'Alex Example', keyFace: true }),
             face('F3', 'A', { personKey: 'P-SAM', person: 'Sam', size: 0.3 }),
@@ -246,7 +135,7 @@ describe('the explorer’s reads', () => {
 
 describe('the scores page’s reads', () => {
     beforeEach(async () => {
-        await store([
+        await insertRows(PHOTOS_TABLE, [
             photo('LOW', '2024-01-01 10:00:00', { scores: { overall: 0.1, noise: -0.5 } }),
             photo('MID', '2024-01-02 10:00:00', { scores: { overall: 0.5, noise: -0.1 } }),
             photo('HIGH', '2024-01-03 10:00:00', { scores: { overall: 0.9 } }),
@@ -284,7 +173,7 @@ describe('the scores page’s reads', () => {
 
 describe('the guide’s reads', () => {
     beforeEach(async () => {
-        await store([
+        await insertRows(PHOTOS_TABLE, [
             photo('A', '2019-05-01 10:00:00', { cameraModel: 'iPhone 7', favorite: true }),
             photo('B', '2019-06-01 10:00:00', {
                 cameraModel: 'iPhone 7',
@@ -301,7 +190,7 @@ describe('the guide’s reads', () => {
                 edited: true,
             }),
         ]);
-        await storeFaces([
+        await insertRows(PHOTO_FACES_TABLE, [
             face('F1', 'A', {
                 personKey: 'P-ALEX',
                 person: 'Alex Example',
@@ -321,24 +210,9 @@ describe('the guide’s reads', () => {
         ]);
     });
 
-    it('sums the library up', async () => {
-        expect(await getLibraryFacts()).toMatchObject({
-            photos: 4,
-            videos: 0,
-            screenshots: 1,
-            favorites: 1,
-            edited: 1,
-            bursts: 1,
-            burstFrames: 9,
-            firstDay: '2019-05-01',
-            lastDay: '2022-02-02',
-            withViews: 0,
-        });
-    });
-
     it('names who added each picture, from the app, the shot or Photos’ code', async () => {
-        conn.query('DELETE FROM photos');
-        await store([
+        await query('DELETE FROM photos');
+        await insertRows(PHOTOS_TABLE, [
             photo('APP', '2024-01-01 10:00:00', {
                 importedByApp: 'com.apple.springboard',
                 importedByName: 'SpringBoard',
@@ -366,8 +240,8 @@ describe('the guide’s reads', () => {
     });
 
     it('keeps how often each picture was opened', async () => {
-        conn.query('DELETE FROM photos');
-        await store([
+        await query('DELETE FROM photos');
+        await insertRows(PHOTOS_TABLE, [
             photo('ONCE', '2024-01-01 10:00:00', { views: 1 }),
             photo('OFTEN', '2024-01-02 10:00:00', { views: 61 }),
             photo('UNCOUNTED', '2024-01-03 10:00:00', { views: null }),
@@ -379,31 +253,16 @@ describe('the guide’s reads', () => {
         expect(views.OFTEN).toBe(61);
         expect(Number.isNaN(views.UNCOUNTED)).toBe(true);
     });
-
-    it('tallies Photos’ guesses per person, and follows one person’s over time', async () => {
-        expect(await getGuessedAttributes()).toEqual(['age', 'gender']);
-        const gender = await getFaceGuesses('gender');
-        expect(gender.map((g) => [g.name, g.faces, Object.fromEntries(g.codes)])).toEqual([
-            ['Alex Example', 3, { '1': 2, '2': 1 }],
-            ['Sam', 1, { '2': 1 }],
-        ]);
-        const spot = (asset: string) => ({ asset, centerX: 0.5, centerY: 0.5, size: 0.1 });
-        expect(await getGuessesOverTime('P-ALEX', 'age')).toEqual([
-            { date: '2019-05-01', code: 3, asset: 'A', face: spot('A') },
-            { date: '2019-06-01', code: 4, asset: 'B', face: spot('B') },
-            { date: '2022-02-01', code: 4, asset: 'C', face: spot('C') },
-        ]);
-    });
 });
 
 describe('the faces page’s reads', () => {
     beforeEach(async () => {
-        await store([
+        await insertRows(PHOTOS_TABLE, [
             photo('A', '2019-05-01 10:00:00'),
             photo('B', '2019-06-01 10:00:00'),
             photo('C', '2022-02-01 10:00:00'),
         ]);
-        await storeFaces([
+        await insertRows(PHOTO_FACES_TABLE, [
             face('F1', 'A', {
                 personKey: 'P-ALEX',
                 person: 'Alex Example',
@@ -543,30 +402,13 @@ describe('the faces page’s reads', () => {
     });
 
     it('reads nothing before a library with faces is dropped', async () => {
-        conn.query('DROP TABLE photo_faces');
+        await query('DROP TABLE photo_faces');
         expect(await getFlipFaces({ personKey: 'P-ALEX' }, 0.07)).toEqual({ faces: [], total: 0 });
         expect((await getFrames({ seenOnce: true })).size).toBe(0);
         expect(await getSeenOnceCount()).toBe(0);
         expect(await getFaceCount()).toBe(0);
         expect(await getPeopleTraits()).toEqual([]);
         expect(await getPrintedFaces()).toEqual([]);
-    });
-});
-
-describe('reading a list column', () => {
-    it('reads an Arrow vector by index, whatever its iterator yields', () => {
-        // The browser build's vectors: get(i) gives the numbers, iterating does not.
-        const vector = {
-            length: 3,
-            get: (i: number) => [0.5, -0.25, 1][i],
-            *[Symbol.iterator]() {
-                yield null;
-            },
-        };
-        expect(Array.from(floats(vector)!)).toEqual([0.5, -0.25, 1]);
-        expect(Array.from(floats([1, 2])!)).toEqual([1, 2]);
-        expect(floats(null)).toBeNull();
-        expect(floats('0.5,1')).toBeNull();
     });
 });
 
@@ -582,7 +424,7 @@ describe('the calendar’s reads', () => {
     };
 
     beforeEach(async () => {
-        await store([
+        await insertRows(PHOTOS_TABLE, [
             photo('A', '2024-01-05 10:15:00'),
             photo('B', '2024-01-05 18:30:00', { kind: 'video' }),
             photo('C', '2024-01-06 09:00:00', { subtype: 'screenshot' }),

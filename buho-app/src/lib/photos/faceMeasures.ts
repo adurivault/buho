@@ -1,3 +1,4 @@
+import { percent } from '#lib/utils/format.ts';
 import type { FlipFace, PersonTraitId, PersonTraits } from '#lib/data/queries/photosQueries.ts';
 
 /**
@@ -26,7 +27,6 @@ export interface FaceMeasure {
 }
 
 const degrees = (radians: number) => Math.round((radians * 180) / Math.PI);
-const percent = (share: number) => `${Math.round(share * 100).toLocaleString()}%`;
 const time = (taken: string) => new Date(taken.replace(' ', 'T')).getTime();
 
 /**
@@ -41,7 +41,7 @@ const side = (value: number) => {
     return `${Math.abs(d).toLocaleString()}° ${d > 0 ? 'right' : 'left'}`;
 };
 
-export const FACE_MEASURES: FaceMeasure[] = [
+const FACE_MEASURES: FaceMeasure[] = [
     {
         id: 'turn',
         short: 'Turn',
@@ -273,7 +273,7 @@ export const TRAITS: PersonTrait[] = [
 ];
 
 /** How many faces a person needs carrying a trait to be placed on its row. */
-export const TRAIT_MIN_FACES = 5;
+const TRAIT_MIN_FACES = 5;
 
 /** The people on a trait's row, with their value; those with too few faces left out. */
 export function traitRow(

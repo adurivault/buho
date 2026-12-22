@@ -15,7 +15,7 @@ import {
     type ColorStop,
     type SignalSlot,
 } from '#lib/visualizations/signalGrid.ts';
-import { isoDay } from './days';
+import { isoDay } from '#lib/utils/dates.ts';
 
 /** One day's heart rate, split by band. */
 export interface ZoneDay {

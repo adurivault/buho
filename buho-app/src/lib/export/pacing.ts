@@ -23,7 +23,7 @@ export const MAX_CLIP_MS = 20_000;
 
 /** The rate at 1×, and the ceiling every player and codec still takes happily. */
 export const BASE_FPS = 30;
-export const MAX_FPS = 60;
+const MAX_FPS = 60;
 
 /**
  * How long a clip runs, at the pace the reader picked.

@@ -7,7 +7,7 @@
         type CadenceSeries,
         type CadenceSpan as Span,
     } from '#lib/visualizations/cadenceDistribution.ts';
-    import type { NumericRangeFilterValue } from '#lib/types/filters.ts';
+    import type { NumericRange } from '#lib/types/filters.ts';
     import { trackControl } from '#lib/analytics.ts';
 
     interface Props {
@@ -17,29 +17,20 @@
          * current measure.
          */
         series: CadenceSeries[];
-        /** Series key → colour; anything unlisted takes the module's fill. */
-        colors?: Record<string, string>;
+        /** Series key → colour. */
+        colors: Record<string, string>;
         /** The cadence selection in force, or null. */
-        range?: NumericRangeFilterValue | null;
-        onSelect?: (range: NumericRangeFilterValue | null) => void;
+        range: NumericRange | null;
+        onSelect: (range: NumericRange | null) => void;
         /** Renders a weight in the current measure's own words. */
-        formatValue?: (value: number) => string;
+        formatValue: (value: number) => string;
         /** Is the constellation currently coloured by cadence band? */
-        colorByActive?: boolean;
-        onToggleColorBy?: () => void;
-        testId?: string;
+        colorByActive: boolean;
+        onToggleColorBy: () => void;
     }
 
-    let {
-        series,
-        colors = {},
-        range = null,
-        onSelect,
-        formatValue = (v: number) => Math.round(v).toLocaleString(),
-        colorByActive = false,
-        onToggleColorBy,
-        testId,
-    }: Props = $props();
+    let { series, colors, range, onSelect, formatValue, colorByActive, onToggleColorBy }: Props =
+        $props();
 
     const MARGIN = { top: 8, right: 10, bottom: 26, left: 10 };
     /** Grab zone on each edge of the selection, in px. */
@@ -196,11 +187,11 @@
     function commit(span: Span | null, origin: string) {
         if (!span) {
             trackControl('cadence-distribution', origin, 'clear');
-            onSelect?.(null);
+            onSelect(null);
             return;
         }
         trackControl('cadence-distribution', origin, 'set');
-        onSelect?.({
+        onSelect({
             min: Math.max(dist.domain[0], Math.round(span.from)),
             // Reaching the last bar means "and everything faster": the fast tail
             // lives beyond the axis, and stopping at the edge would silently
@@ -336,25 +327,23 @@
     });
 </script>
 
-<div class="distribution" bind:this={hostEl} data-testid={testId}>
+<div class="distribution" bind:this={hostEl}>
     <header class="head">
         <div class="titles">
             <h3>
-                {#if onToggleColorBy}
-                    <button
-                        class="color-by"
-                        class:active={colorByActive}
-                        type="button"
-                        role="radio"
-                        aria-checked={colorByActive}
-                        aria-label="Color the constellation by cadence band"
-                        title="Color the constellation by cadence band"
-                        onclick={() => {
-                            trackControl('cadence-distribution', 'color-by', 'cadence');
-                            onToggleColorBy?.();
-                        }}
-                    ></button>
-                {/if}
+                <button
+                    class="color-by"
+                    class:active={colorByActive}
+                    type="button"
+                    role="radio"
+                    aria-checked={colorByActive}
+                    aria-label="Color the constellation by cadence band"
+                    title="Color the constellation by cadence band"
+                    onclick={() => {
+                        trackControl('cadence-distribution', 'color-by', 'cadence');
+                        onToggleColorBy();
+                    }}
+                ></button>
                 Cadence
             </h3>
         </div>

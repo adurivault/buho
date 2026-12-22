@@ -480,6 +480,59 @@
         color: hsl(var(--muted-foreground));
     }
 
+    /* The buttons of a chart's own controls, alone or in a `ChipGroup`. */
+    .chip-btn {
+        border: 1px solid hsl(var(--border));
+        border-radius: var(--radius-pill);
+        padding: 0.35rem 0.85rem;
+        font-size: var(--text-body);
+        line-height: 1.2;
+        cursor: pointer;
+        color: hsl(var(--foreground));
+        background: hsl(var(--secondary) / 0.45);
+        transition:
+            border-color 0.15s,
+            background-color 0.15s,
+            opacity 0.15s;
+    }
+
+    .chip-btn:hover:not(:disabled) {
+        border-color: hsl(var(--foreground) / 0.4);
+    }
+
+    .chip-btn:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+    }
+
+    .chip-btn.primary {
+        min-width: 5.25rem;
+        border-color: transparent;
+        color: hsl(var(--primary-foreground));
+        background: hsl(var(--primary));
+        font-weight: 600;
+    }
+
+    .chip-btn.small {
+        padding: 0.3rem 0.65rem;
+        font-size: var(--text-small);
+        font-variant-numeric: tabular-nums;
+        color: hsl(var(--muted-foreground));
+    }
+
+    .chip-btn.small[aria-pressed='true'] {
+        border-color: hsl(var(--foreground) / 0.45);
+        color: hsl(var(--foreground));
+        background: hsl(var(--secondary));
+        font-weight: 600;
+    }
+
+    .chips {
+        display: inline-flex;
+        flex-wrap: wrap;
+        gap: 0.3rem;
+    }
+
     .chart-empty {
         display: flex;
         align-items: center;

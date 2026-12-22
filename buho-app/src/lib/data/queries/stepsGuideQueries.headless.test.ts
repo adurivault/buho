@@ -1,16 +1,9 @@
-// @vitest-environment node
-//
 // The steps guide's queries against the real DuckDB engine. Packets go in as
 // the importer stores them, through the table's own staging spec: a watch's,
 // one of them across midnight, and a phone's that every query must leave out.
-import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
-import {
-    headlessQuery,
-    openHeadlessDuckDB,
-    type HeadlessConnection,
-    type HeadlessDuckDB,
-} from '../db/headless.testutil';
-import { STEP_PACKETS_TABLE } from '../db/steps';
+import { describe, it, expect, beforeAll } from 'vitest';
+import { useHeadlessEngine } from '../db/headless.testutil';
+import { STEP_PACKETS_TABLE, insertRows } from '../db';
 import type { StepPacket } from '#lib/types/steps.ts';
 import {
     getCadenceBands,
@@ -21,14 +14,7 @@ import {
     getStepsSummary,
 } from './stepsGuideQueries';
 
-const runQuery = vi.hoisted(() => vi.fn());
-vi.mock('#lib/data/db/index.ts', async (importOriginal) => ({
-    ...(await importOriginal<typeof import('#lib/data/db/index.ts')>()),
-    query: runQuery,
-}));
-
-let db: HeadlessDuckDB;
-let conn: HeadlessConnection;
+useHeadlessEngine();
 
 const packet = (
     start: string,
@@ -87,33 +73,7 @@ const PACKETS: StepPacket[] = [
     }),
 ];
 
-const literal = (value: unknown) =>
-    value === null || value === undefined
-        ? 'NULL'
-        : typeof value === 'string'
-          ? `'${value.replace(/'/g, "''")}'`
-          : typeof value === 'boolean'
-            ? String(value).toUpperCase()
-            : String(value);
-
-beforeAll(async () => {
-    ({ db, conn } = await openHeadlessDuckDB());
-    runQuery.mockImplementation(headlessQuery(conn));
-
-    conn.query(`CREATE TABLE step_packets (${STEP_PACKETS_TABLE.schema})`);
-    const records = PACKETS.map((p) => STEP_PACKETS_TABLE.toRecord(p) as Record<string, unknown>);
-    const columns = Object.keys(records[0]);
-    conn.query(
-        `INSERT INTO step_packets (${columns.join(', ')}) VALUES ${records
-            .map((record) => `(${columns.map((column) => literal(record[column])).join(', ')})`)
-            .join(', ')}`
-    );
-});
-
-afterAll(() => {
-    conn?.close();
-    db?.terminate?.();
-});
+beforeAll(() => insertRows(STEP_PACKETS_TABLE, PACKETS));
 
 describe('getStepsSummary', () => {
     it("adds up the watch's packets, and names the other exports", async () => {
@@ -123,14 +83,11 @@ describe('getStepsSummary', () => {
             runningSteps: 4620,
             activeSeconds: 2250,
             distanceMeters: 4630,
-            days: 2,
-            spanDays: 2,
             firstDate: '2024-03-01',
             lastDate: '2024-03-02',
             // Only the run was active for half its window.
             movingSpanSeconds: 1800,
             restingSpanSeconds: 1200,
-            otherSources: ['apple-health'],
         });
     });
 });
@@ -138,8 +95,8 @@ describe('getStepsSummary', () => {
 describe('getStepDays', () => {
     it('counts the steps of each day, the phone left out', async () => {
         expect(await getStepDays()).toEqual([
-            { date: '2024-03-01', steps: 5600 },
-            { date: '2024-03-02', steps: 50 },
+            { date: '2024-03-01', value: 5600 },
+            { date: '2024-03-02', value: 50 },
         ]);
     });
 });
@@ -167,7 +124,9 @@ describe('getStepPoints', () => {
         expect(points[1]).toMatchObject({
             x: Date.UTC(2024, 2, 1),
             y: 7.5,
-            metadata: { steps: 4800, runningSteps: 4620, started: '2024-03-01 07:00:00' },
+            steps: 4800,
+            runningSteps: 4620,
+            started: '2024-03-01 07:00:00',
         });
     });
 });
@@ -186,10 +145,10 @@ describe('getStepWeekHours', () => {
         // 1 March 2024 was a Friday. The window across midnight has its middle
         // on the stroke of it, on the Saturday.
         expect(await getStepWeekHours()).toEqual([
-            { dow: 5, hour: 6, steps: 600 },
-            { dow: 5, hour: 7, steps: 4800 },
-            { dow: 5, hour: 9, steps: 200 },
-            { dow: 6, hour: 0, steps: 50 },
+            { dow: 5, hour: 6, value: 600 },
+            { dow: 5, hour: 7, value: 4800 },
+            { dow: 5, hour: 9, value: 200 },
+            { dow: 6, hour: 0, value: 50 },
         ]);
     });
 });
@@ -201,15 +160,15 @@ describe('a window', () => {
         const cut = days[0].date;
         const range = { startDate: cut, endDate: cut };
         const one = await getStepsSummary(range);
-        expect(one).toMatchObject({ steps: days[0].steps, days: 1, firstDate: cut, lastDate: cut });
+        expect(one).toMatchObject({ steps: days[0].value, firstDate: cut, lastDate: cut });
         expect(one.steps).toBeLessThan(all.steps);
 
         const points = await getStepPoints(range);
         expect(points.length).toBeGreaterThan(0);
-        expect(points.every((point) => String(point.metadata.at).startsWith(cut))).toBe(true);
+        expect(points.every((point) => point.at.startsWith(cut))).toBe(true);
         const week = await getStepWeekHours(range);
-        expect(week.reduce((sum, cell) => sum + cell.steps, 0)).toBe(days[0].steps);
+        expect(week.reduce((sum, cell) => sum + cell.value, 0)).toBe(days[0].value);
         const bands = await getCadenceBands(range);
-        expect(bands.reduce((sum, band) => sum + band.steps, 0)).toBeLessThanOrEqual(days[0].steps);
+        expect(bands.reduce((sum, band) => sum + band.steps, 0)).toBeLessThanOrEqual(days[0].value);
     });
 });

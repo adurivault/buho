@@ -12,7 +12,7 @@ import {
 } from './traceShapes';
 import type { RelativeTrack } from './relativeTraces';
 import { ACTIVITY_KINDS, ACTIVITY_OTHER } from '#lib/data/queries/positionsQueries.ts';
-import { weekdayName } from '#lib/calendar/dates.ts';
+import { weekdayName } from '#lib/utils/dates.ts';
 
 const RUNNING = ACTIVITY_KINDS.indexOf('Running');
 const CYCLING = ACTIVITY_KINDS.indexOf('Cycling');

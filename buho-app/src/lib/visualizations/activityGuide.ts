@@ -1,14 +1,8 @@
 import type { DayMark } from '#lib/components/guide/DayLine.svelte';
 import type { RankedRow } from '#lib/components/guide/RankedBars.svelte';
-import type {
-    ActivityDay,
-    DayEntry,
-    NamedCount,
-    ServiceCount,
-} from '#lib/data/queries/activityGuideQueries.ts';
+import type { DayEntry, NamedCount, ServiceCount } from '#lib/data/queries/activityGuideQueries.ts';
 import type { RawMyActivityEntry } from '#lib/types/googleActivity.ts';
 import { serviceLabel } from '#lib/data/queries/activityQueries.ts';
-import type { DayValue } from './d3/yearStrips';
 import { jsonLines, type RecordLine } from './jsonListing';
 
 /**
@@ -176,22 +170,4 @@ export function entryMarks(entries: DayEntry[]): DayMark[] {
         ],
         faint: entry.isAd,
     }));
-}
-
-/** A full day, but not the record: the record is usually a one-off. */
-export function focusDay(days: ActivityDay[]): string | null {
-    if (days.length === 0) return null;
-    const ranked = [...days].sort((a, b) => a.entries - b.entries || (a.date < b.date ? -1 : 1));
-    return ranked[Math.round(0.85 * (ranked.length - 1))].date;
-}
-
-/** The busiest day there is. */
-export function busiestDay(days: ActivityDay[]): ActivityDay | null {
-    let best: ActivityDay | null = null;
-    for (const day of days) if (!best || day.entries > best.entries) best = day;
-    return best;
-}
-
-export function dailyEntries(days: ActivityDay[]): DayValue[] {
-    return days.map((day) => ({ date: day.date, value: day.entries }));
 }

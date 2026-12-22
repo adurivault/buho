@@ -1,3 +1,4 @@
+import { pad } from '#lib/utils/dates.ts';
 import type {
     FaceCard,
     ScoredPhoto,
@@ -25,7 +26,7 @@ import type { JsonTone, RecordLine } from './jsonListing';
 export const CORE_DATA_EPOCH = 978_307_200;
 
 /** The app's code for each kind of shot, `ZKINDSUBTYPE`; 0 is a plain photo or video. */
-export const SUBTYPE_CODES: Record<PhotoSubtype, number> = {
+const SUBTYPE_CODES: Record<PhotoSubtype, number> = {
     panorama: 1,
     live: 2,
     screenshot: 10,
@@ -39,7 +40,7 @@ export const SHOWN = { badge: 'Shown', badgeTone: 'muted' } as const;
 export const HIDDEN = { badge: 'Hidden', badgeTone: 'accent' } as const;
 
 /** The UTC instant of a local wall-clock time taken at `offsetMinutes` from UTC, in ms. */
-export function instantOf(timestamp: string, offsetMinutes: number | null): number {
+function instantOf(timestamp: string, offsetMinutes: number | null): number {
     const local = Date.parse(`${timestamp.slice(0, 19).replace(' ', 'T')}Z`);
     return local - (offsetMinutes ?? 0) * 60_000;
 }
@@ -64,7 +65,7 @@ export function sqlScalar(value: string | number | boolean | null | undefined): 
 export function offsetLabel(offsetMinutes: number): string {
     const sign = offsetMinutes < 0 ? '−' : '+';
     const abs = Math.abs(offsetMinutes);
-    return `${sign}${String(Math.floor(abs / 60)).padStart(2, '0')}:${String(abs % 60).padStart(2, '0')}`;
+    return `${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`;
 }
 
 /** An instant as "2023-07-14 16:42 UTC": the same in every locale, like the row itself. */
@@ -251,13 +252,6 @@ export function rankBy(sample: ScoredPhoto[], id: PhotoScoreId): ScoredPhoto[] {
     const unscored = sample.filter((photo) => photo.scores[id] === undefined);
     scored.sort((a, b) => b.scores[id]! - a.scores[id]! || a.date.localeCompare(b.date));
     return [...scored, ...unscored];
-}
-
-/** A share as "12%"; "<1%" for one that rounds to nothing. */
-export function percent(share: number): string {
-    if (!Number.isFinite(share) || share <= 0) return '0%';
-    const value = Math.round(share * 100);
-    return value === 0 ? '<1%' : `${value.toLocaleString()}%`;
 }
 
 /** "1st", "2nd", "23rd": a rank, in English like the rest of the page. */

@@ -65,8 +65,8 @@ export interface GuideDownload {
  * phone), drop it into Buho.
  *
  * Lives on the catalog row rather than in the import dialog because the dialog
- * shows whichever guide you ask for — there is one drop zone for all eight
- * sources now, so there is no per-service dialog left to hold the prose.
+ * shows whichever guide you ask for — there is one drop zone for every
+ * source, so no per-service dialog to hold the prose.
  *
  * `steps`, `warning`, `dropNote`, the `body` fields and the `note` fields are
  * rendered with `{@html}` for their inline emphasis, so they must stay
@@ -105,8 +105,8 @@ export interface SourceGuide {
     downloads?: GuideDownload[];
     /** The one mistake made while asking for it, said under the first stage. */
     warning?: string;
-    /** The second stage: what stands between the request and the file in hand. */
     /**
+     * The second stage: what stands between the request and the file in hand.
      * The title says how long, since that is all most readers need of it; the
      * body only what the title leaves out. Absent when nothing stands between:
      * a library already on the disk goes from found to dropped.
@@ -133,9 +133,8 @@ export interface CatalogSource {
      * The registered parsers that claim this source's files.
      *
      * Not one-to-one either way: Messenger and Instagram share a parser (their
-     * archives are byte-for-byte the same schema), Messenger has a second one for
-     * converted exports, and Spotify has none at all — its import predates the
-     * registry and reads the dropped files directly.
+     * archives are byte-for-byte the same schema), and Messenger has a second one
+     * for converted exports.
      */
     parserIds: string[];
     /** The glyph standing for this source on /sources and in the import dialog. */
@@ -626,6 +625,10 @@ export const CATALOG_SOURCES: CatalogSource[] = [
 export function sourceLabel(id: string): string {
     return CATALOG_SOURCES.find((source) => source.id === id)?.label ?? id;
 }
+
+/** A messaging service's name: its export's, or a word for an archive that names none. */
+export const networkLabel = (network: string): string =>
+    network === 'unknown' ? 'Unknown' : sourceLabel(network);
 
 /** The modules a source feeds, in sidebar order. */
 export function modulesFilledBy(source: CatalogSource): DataModule[] {

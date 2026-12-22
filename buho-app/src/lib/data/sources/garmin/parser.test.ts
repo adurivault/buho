@@ -9,7 +9,6 @@ function fitEntry(path: string, bytes: Uint8Array = new Uint8Array([0, 0, 0, 0])
     return {
         path,
         name: path.split('/').pop() ?? path,
-        binary: true,
         peek: async () => {
             throw new Error('a binary entry must never be peeked');
         },

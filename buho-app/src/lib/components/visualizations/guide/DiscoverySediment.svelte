@@ -1,6 +1,6 @@
 <script lang="ts">
     import { onMount } from 'svelte';
-    import type { MonthlyCohortPoint } from '#lib/data/queries/discoveryQueries.ts';
+    import type { DiscoveryCohort } from '#lib/data/queries/listeningGuideQueries.ts';
     import {
         createDiscoverySediment,
         type SedimentChart,
@@ -14,7 +14,7 @@
      * and fresh ones pile on top rather than reading a finished picture.
      */
     interface Props {
-        data: MonthlyCohortPoint[];
+        data: DiscoveryCohort[];
         /** Plays itself once when it first has data; set false to wait for a click. */
         autoplay?: boolean;
     }

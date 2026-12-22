@@ -1,10 +1,11 @@
+import type { DayAmount } from '#lib/data/queries/common.ts';
 import type { DayMark } from '#lib/components/guide/DayLine.svelte';
 import type { RankedRow } from '#lib/components/guide/RankedBars.svelte';
-import type { CadenceCount, DayPacket, StepDay } from '#lib/data/queries/stepsGuideQueries.ts';
+import type { CadenceCount, DayPacket } from '#lib/data/queries/stepsGuideQueries.ts';
 import { CADENCE_BANDS } from '#lib/data/queries/stepsQueries.ts';
-import type { DayValue } from './d3/yearStrips';
 import type { RecordLine } from './jsonListing';
-import { percent } from './listeningGuide';
+import { percent } from '#lib/utils/format.ts';
+import { clock } from '#lib/utils/dates.ts';
 
 /**
  * What the steps guide works out before drawing, as plain functions over
@@ -16,7 +17,7 @@ import { percent } from './listeningGuide';
  * around a run. Invented, but in the watch's own shapes: `cycles` counts
  * strides, two steps each, from midnight.
  */
-export const COUNTER_READINGS = [
+const COUNTER_READINGS = [
     { at: '07:00:00', type: 'walking', cycles: 310 },
     { at: '07:00:00', type: 'running', cycles: 0 },
     { at: '07:30:00', type: 'walking', cycles: 402 },
@@ -40,12 +41,6 @@ export function counterListing(): RecordLine[] {
         tone: 'plain' as const,
         note: notes[index],
     }));
-}
-
-/** Minutes after midnight on a clock: "07:30". */
-export function clock(minute: number): string {
-    const whole = Math.round(minute);
-    return `${String(Math.floor(whole / 60) % 24).padStart(2, '0')}:${String(whole % 60).padStart(2, '0')}`;
 }
 
 /** Steps a minute across a window, spread evenly: the watch says no more than that. */
@@ -75,29 +70,12 @@ export function packetMarks(packets: DayPacket[]): DayMark[] {
     }));
 }
 
-/** A full day, but not the record. */
-export function focusDay(days: StepDay[]): string | null {
-    if (days.length === 0) return null;
-    const ranked = [...days].sort((a, b) => a.steps - b.steps || (a.date < b.date ? -1 : 1));
-    return ranked[Math.round(0.85 * (ranked.length - 1))].date;
-}
-
-export function busiestDay(days: StepDay[]): StepDay | null {
-    let best: StepDay | null = null;
-    for (const day of days) if (!best || day.steps > best.steps) best = day;
-    return best;
-}
-
 /** The middle day: half the days below it, half above. */
-export function medianSteps(days: StepDay[]): number | null {
+export function medianSteps(days: DayAmount[]): number | null {
     if (days.length === 0) return null;
-    const sorted = days.map((day) => day.steps).sort((a, b) => a - b);
+    const sorted = days.map((day) => day.value).sort((a, b) => a - b);
     const middle = Math.floor(sorted.length / 2);
     return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
-}
-
-export function dailySteps(days: StepDay[]): DayValue[] {
-    return days.map((day) => ({ date: day.date, value: day.steps }));
 }
 
 /** The cadence bands in words, in order, each with its share of the steps. */
@@ -127,11 +105,4 @@ export function formatSpan(seconds: number): string {
     if (seconds < 5_400) return `${Math.round(seconds / 60).toLocaleString()} minutes`;
     const hours = Math.round(seconds / 3_600);
     return `${hours.toLocaleString()} ${hours === 1 ? 'hour' : 'hours'}`;
-}
-
-/** Kilometres, rounded the way a distance is read. */
-export function formatKm(meters: number): string {
-    const km = meters / 1000;
-    if (km < 10) return `${(Math.round(km * 10) / 10).toLocaleString()} km`;
-    return `${Math.round(km).toLocaleString()} km`;
 }

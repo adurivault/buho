@@ -1,6 +1,6 @@
 import { openSqlite } from '#lib/data/formats/sqlite.ts';
 import type { PhotoLibrary } from '#lib/types/photos.ts';
-import type { ImportEntry, SourceParser } from '../types';
+import type { ImportEntry, SourceParser, ParsedRows } from '../types';
 import { readPhotosLibrary } from './library';
 
 /**
@@ -21,16 +21,14 @@ const LOG = /^Photos\.sqlite-wal$/i;
 const folderOf = (path: string) =>
     path.slice(0, path.length - (path.split('/').pop() ?? '').length);
 
-export const applePhotosParser: SourceParser<'photos'> = {
+export const applePhotosParser: SourceParser = {
     id: 'apple-photos',
-    label: 'Apple Photos',
-    dataset: 'photos',
 
     match(entry: ImportEntry): number {
         return DATABASE.test(entry.name) || LOG.test(entry.name) ? 1 : 0;
     },
 
-    async parse(entries: ImportEntry[]): Promise<PhotoLibrary> {
+    async parse(entries: ImportEntry[]): Promise<ParsedRows> {
         const read: PhotoLibrary = { photos: [], faces: [] };
         // One drop can hold several libraries; each database reads with its own log.
         for (const database of entries.filter((entry) => DATABASE.test(entry.name))) {
@@ -49,6 +47,6 @@ export const applePhotosParser: SourceParser<'photos'> = {
                 db.close();
             }
         }
-        return read;
+        return { photos: read.photos, photoFaces: read.faces };
     },
 };

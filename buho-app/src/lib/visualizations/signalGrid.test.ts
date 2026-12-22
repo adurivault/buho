@@ -54,12 +54,9 @@ describe('buildSignalGrid', () => {
     });
 
     it('gives every slot of a day its own row', () => {
-        // The regression this exists for: the slot used to arrive as a
-        // fractional hour and be turned back into an index with `× 60`. Seven
-        // of these 288 — 04:05, 08:10, 08:25 and four in the afternoon — are
-        // not exactly representable, came back a hair under, and floored onto
-        // the row above. Their own row was then empty for every day of the
-        // export, which is what the raster showed as clean horizontal stripes.
+        // A slot turned into a fractional hour and back with `× 60` loses some:
+        // seven of these 288 — 04:05, 08:10… — come back a hair under and floor
+        // into the slot before.
         const rows = Array.from({ length: 288 }, (_, slot) => ({
             x: day(0),
             slot,
@@ -147,9 +144,9 @@ describe('bandStacks', () => {
     });
 
     it('cuts the bands where the ramp is, not at even fractions', () => {
-        // A tail stop set far past the others: 60 and 90 both used to fall in
-        // the top half of an even split and stack as one colour, which is what
-        // hid every effort inside a heart rate's red end.
+        // A tail stop set far past the others: 60 and 90 would both fall in
+        // the top half of an even split and stack as one colour, which would
+        // hide every effort inside a heart rate's red end.
         const tailed = buildSignalGrid(
             [
                 { x: day(0), slot: 0, value: 60 },

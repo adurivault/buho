@@ -7,7 +7,7 @@
  */
 import type { ModuleId } from '#lib/data/modules.ts';
 import type { ColorStop } from '#lib/visualizations/signalGrid.ts';
-import type { DayValue } from './days';
+import type { DayAmount } from '#lib/data/queries/common.ts';
 import type { DayBeats, ZoneDay } from './zones';
 
 /** A day of positions: how far you went, and where you woke up. */
@@ -36,17 +36,17 @@ export interface HealthZones {
 export interface YearData {
     year: number;
     /** Minutes played a day — plays, under the plays measure. */
-    listening: DayValue[] | null;
+    listening: DayAmount[] | null;
     positions: PositionDay[] | null;
     /** Messages sent and received a day. */
-    messages: DayValue[] | null;
+    messages: DayAmount[] | null;
     /** Google activity entries a day. */
-    activity: DayValue[] | null;
+    activity: DayAmount[] | null;
     /** Steps a day. */
-    steps: DayValue[] | null;
+    steps: DayAmount[] | null;
     health: HealthZones | null;
     /** Photos and videos taken a day. */
-    photos: DayValue[] | null;
+    photos: DayAmount[] | null;
 }
 
 /**
@@ -70,8 +70,8 @@ export function cityRanks(positions: PositionDay[]): Map<string, number> {
  * its year: time listened, kilometres, messages, entries, steps, and
  * heartbeats, the hours without the watch filled in (see `dayBeats`).
  */
-export function dailyFigures(data: YearData): Partial<Record<ModuleId, DayValue[]>> {
-    const figures: Partial<Record<ModuleId, DayValue[]>> = {};
+export function dailyFigures(data: YearData): Partial<Record<ModuleId, DayAmount[]>> {
+    const figures: Partial<Record<ModuleId, DayAmount[]>> = {};
     if (data.listening) figures.listening = data.listening;
     if (data.positions) {
         figures.positions = data.positions.map((day) => ({ date: day.date, value: day.km }));

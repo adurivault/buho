@@ -1,24 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import type { DayRecord } from '#lib/data/queries/positionsQueries.ts';
 import type { DayPoint } from '#lib/data/queries/positionsGuideQueries.ts';
 import { parseTimelineData } from '#lib/data/sources/googleTimeline/parse.ts';
 import {
     EXAMPLE_ENTRIES,
-    dailyKm,
     dayKm,
-    fileOutline,
-    focusDay,
     formatHours,
-    formatKm,
     geoString,
-    longestDay,
     pointMarks,
     runningKm,
     stepDay,
     timelineListing,
     zoneTree,
     arcItemListing,
-    formatDuration,
     garminRecordListing,
     longestOuting,
     semicircles,
@@ -72,29 +65,6 @@ describe('timelineListing', () => {
 });
 
 describe('days', () => {
-    const day = (date: string, km: number, segmentCount = 10) =>
-        ({ day: date, kmTraveled: km, segmentCount }) as DayRecord;
-
-    it('give one value per day, and the one that went furthest', () => {
-        const days = [day('2024-03-01', 12), day('2024-03-02', 340), day('2024-03-03', 0)];
-        expect(dailyKm(days)).toEqual([
-            { date: '2024-03-01', value: 12 },
-            { date: '2024-03-02', value: 340 },
-            { date: '2024-03-03', value: 0 },
-        ]);
-        expect(longestDay(days)?.day).toBe('2024-03-02');
-        expect(longestDay([])).toBeNull();
-    });
-
-    it('open on a full day, short of the record', () => {
-        const days = Array.from({ length: 21 }, (_, i) =>
-            day(`2024-03-${String(i + 1).padStart(2, '0')}`, 5, i * 10)
-        );
-        // 85% of the way up the ranking, not the busiest of all.
-        expect(focusDay(days)).toBe('2024-03-18');
-        expect(focusDay([])).toBeNull();
-    });
-
     it('step back and forth among the days there are', () => {
         const list = ['2024-03-01', '2024-03-04', '2024-03-09'];
         expect(stepDay(list, '2024-03-04', 1)).toBe('2024-03-09');
@@ -135,31 +105,6 @@ describe('one day of points', () => {
         ]);
         expect(geoString({ lat: -1.5, lon: 2 })).toBe('geo:-1.500000,2.000000');
     });
-
-    it('read kilometres at the scale they come in', () => {
-        expect(formatKm(3.26)).toBe(`${(3.3).toLocaleString()} km`);
-        expect(formatKm(38_981.2)).toBe(`${(38_981).toLocaleString()} km`);
-    });
-});
-
-describe('fileOutline', () => {
-    it('folds the file to one line per kind of entry, counted once there is an export', () => {
-        const lines = fileOutline({ visits: 1_200, activities: 800, pathPoints: 40_000 });
-        expect(lines[0].value).toBe('[');
-        expect(lines[lines.length - 1].value).toBe(']');
-        expect(lines.map((line) => line.note).filter(Boolean)).toEqual([
-            `${(1_200).toLocaleString()} visits`,
-            `${(800).toLocaleString()} activities`,
-            `${(40_000).toLocaleString()} points, inside paths`,
-            'And so on, in time order',
-        ]);
-        // Google's readings are faded here as everywhere in the guide.
-        expect(lines.filter((line) => line.muted)).toHaveLength(2);
-    });
-
-    it('names the kinds without counting before any export', () => {
-        expect(fileOutline(null)[1].note).toBe('Visits');
-    });
 });
 
 describe('zoneTree', () => {
@@ -169,18 +114,18 @@ describe('zoneTree', () => {
                 country: 'France',
                 region: 'Rhône',
                 department: 'Métropole',
-                city: 'Lyon',
+                nearestCity: 'Lyon',
                 hours: 30,
             },
             {
                 country: 'France',
                 region: 'Rhône',
                 department: null,
-                city: 'Villeurbanne',
+                nearestCity: 'Villeurbanne',
                 hours: 10,
             },
-            { country: 'Japan', region: null, department: null, city: 'Kyoto', hours: 5 },
-            { country: 'Spain', region: 'Unknown', department: null, city: null, hours: 2 },
+            { country: 'Japan', region: null, department: null, nearestCity: 'Kyoto', hours: 5 },
+            { country: 'Spain', region: 'Unknown', department: null, nearestCity: null, hours: 2 },
         ]);
         const names = (node: { name: string; children?: unknown[] }) =>
             (node.children as { name: string }[] | undefined)?.map((child) => child.name) ?? [];
@@ -278,6 +223,5 @@ describe('the guides of recorded tracks', () => {
         expect(marks[0]).toMatchObject({ start: 480, end: 545 });
         expect(marks[0].lines?.[0]).toBe('A visit, 1 h 05');
         expect(marks[1].end).toBeUndefined();
-        expect(formatDuration(42 * 60)).toBe('42 min');
     });
 });

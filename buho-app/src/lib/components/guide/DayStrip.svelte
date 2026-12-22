@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { clock, pad } from '#lib/utils/dates.ts';
     import { colorAt } from '#lib/visualizations/healthRamp.ts';
     import type { ColorStop } from '#lib/visualizations/signalGrid.ts';
 
@@ -34,9 +35,6 @@
     const low = $derived(stops[0]?.value ?? 0);
     const high = $derived(stops[stops.length - 1]?.value ?? 1);
     const gradientId = `strip-ramp-${Math.random().toString(36).slice(2, 8)}`;
-
-    const clock = (minute: number) =>
-        `${String(Math.floor(minute / 60) % 24).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
 </script>
 
 <div class="strip" bind:clientWidth={width}>
@@ -66,7 +64,7 @@
             {/each}
             {#each HOURS as hour (hour)}
                 <text class="hour" x={xOf(hour * 60)} y={STRIP + 16}>
-                    {String(hour).padStart(2, '0')}
+                    {pad(hour)}
                 </text>
             {/each}
             <rect

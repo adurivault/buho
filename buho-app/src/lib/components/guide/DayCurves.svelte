@@ -9,6 +9,8 @@
 </script>
 
 <script lang="ts">
+    import { clock, hourLabel } from '#lib/utils/dates.ts';
+
     /**
      * One day of a few signals, each on its own band, midnight to midnight on
      * one shared clock: the readings a watch took that day, joined where they
@@ -93,11 +95,6 @@
         });
     });
 
-    const clock = (minute: number) => {
-        const whole = Math.round(minute);
-        return `${String(Math.floor(whole / 60) % 24).padStart(2, '0')}:${String(whole % 60).padStart(2, '0')}`;
-    };
-
     function onPointerMove(event: PointerEvent) {
         const box = (event.currentTarget as SVGElement).getBoundingClientRect();
         const x = event.clientX - box.left - MARGIN_LEFT;
@@ -156,7 +153,7 @@
                 y={height - 6}
                 text-anchor={hour === 0 ? 'start' : hour === 24 ? 'end' : 'middle'}
             >
-                {String(hour).padStart(2, '0')}:00
+                {hourLabel(hour)}
             </text>
         {/each}
         {#if pointer !== null}
