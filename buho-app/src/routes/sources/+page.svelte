@@ -14,6 +14,7 @@
     import { SITE_URL } from '#lib/seo.ts';
     import { DATA_MODULES } from '#lib/data/modules.ts';
     import { dataStore } from '#lib/stores/dataStore.svelte.ts';
+    import { VIEWERS } from '#lib/viewer/viewers.ts';
 
     /**
      * Which export feeds which dataset, read from the dataset's side.
@@ -149,6 +150,9 @@
         <a href={resolve('faq')}>
             Your data stays in your browser: how to check, and other questions →
         </a>
+        {#each VIEWERS as viewer (viewer.id)}
+            <a href={resolve('/viewer/[source]', { source: viewer.id })}>{viewer.title} →</a>
+        {/each}
     </footer>
 </div>
 
@@ -378,6 +382,9 @@
     }
 
     footer {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem 1.5rem;
         padding-top: 1.5rem;
         border-top: 1px solid hsl(var(--border));
         font-size: var(--text-small);

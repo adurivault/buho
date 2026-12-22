@@ -138,7 +138,10 @@ export const FAQ_GROUPS: FaqGroup[] = [
                 answer: [
                     'Spotify, Deezer and Last.fm for music. Google Timeline, Arc, Dawarich, Garmin and Strava for places. Garmin and Apple Health for steps, Garmin for heart rate and stress too. Google Takeout for your activity on YouTube, Search, Maps and the rest. WhatsApp, iMessage, Telegram, Messenger and Instagram for messages. Apple Photos for pictures.',
                 ],
-                links: [{ href: 'sources', label: 'Every export, and how to get it' }],
+                links: [
+                    { href: 'sources', label: 'Every export, and how to get it' },
+                    { href: 'viewer/garmin', label: 'Garmin data viewer' },
+                ],
             },
             {
                 id: 'how-long',

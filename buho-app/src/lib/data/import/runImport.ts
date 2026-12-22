@@ -247,7 +247,14 @@ export async function runImport(
  */
 export type ImportPick = 'drop' | 'file' | 'folder';
 export type ImportSurface =
-    'window' | 'dialog' | 'onboarding' | 'source-page' | 'module' | 'calendar' | 'unknown';
+    | 'window'
+    | 'dialog'
+    | 'onboarding'
+    | 'source-page'
+    | 'viewer'
+    | 'module'
+    | 'calendar'
+    | 'unknown';
 
 export interface ImportOrigin {
     pick?: ImportPick;

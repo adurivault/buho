@@ -136,6 +136,9 @@ describe('pageContext', () => {
     it('keeps a deeper route inside its section', () => {
         setPath('/sources/lastfm');
         expect(pageContext()).toEqual({ page: 'sources', mode: 'none' });
+
+        setPath('/viewer/garmin');
+        expect(pageContext()).toEqual({ page: 'viewer', mode: 'none' });
     });
 });
 
