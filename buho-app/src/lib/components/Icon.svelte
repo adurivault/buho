@@ -4,6 +4,7 @@
     import Calendar from '@lucide/svelte/icons/calendar';
     import ChartNoAxesColumn from '@lucide/svelte/icons/chart-no-axes-column';
     import CirclePlay from '@lucide/svelte/icons/circle-play';
+    import FastForward from '@lucide/svelte/icons/fast-forward';
     import FoldedMap from '@lucide/svelte/icons/map';
     import Flower from '@lucide/svelte/icons/flower';
     import Footprints from '@lucide/svelte/icons/footprints';
@@ -59,6 +60,9 @@
 {:else if name === 'circle-play'}
     <!-- The replay: the days played back. -->
     <CirclePlay {size} />
+{:else if name === 'fast-forward'}
+    <!-- The timelapse: the whole history, played quickly. -->
+    <FastForward {size} />
 {:else if name === 'folded-map'}
     <!-- Spotify Mapped: the plays laid out on the map. -->
     <FoldedMap {size} />

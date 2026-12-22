@@ -50,13 +50,20 @@ export const ACROSS_MODULES: NavGroup = {
     id: 'across',
     label: 'Across modules',
     icon: 'circles-overlap',
-    sections: ['/calendar', '/replay', '/spotify-mapped'],
+    sections: ['/calendar', '/timelapse', '/replay', '/spotify-mapped'],
     pages: [
         {
             label: 'Calendar',
             href: 'calendar',
             icon: 'calendar',
             description: 'All modules on one calendar',
+        },
+        {
+            label: 'Timelapse',
+            href: 'timelapse',
+            icon: 'fast-forward',
+            wide: true,
+            description: 'Your whole history played day after day on one dashboard',
         },
         {
             label: 'Replay',

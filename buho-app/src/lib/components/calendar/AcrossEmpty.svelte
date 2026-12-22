@@ -3,12 +3,18 @@
     import DropZone from '#lib/components/DropZone.svelte';
     import Welcome from '#lib/components/Welcome.svelte';
     import BigScreenNote from '#lib/components/handheld/BigScreenNote.svelte';
-    import { CALENDAR_SHOTS, MAPPED_SHOTS, REPLAY_SHOTS, type Preview } from '#lib/shots.ts';
+    import {
+        CALENDAR_SHOTS,
+        MAPPED_SHOTS,
+        REPLAY_SHOTS,
+        TIMELAPSE_SHOTS,
+        type Preview,
+    } from '#lib/shots.ts';
     import { deviceStore } from '#lib/stores/deviceStore.svelte.ts';
 
     /**
      * The welcome of a page that works across modules — the calendar, the
-     * replay, Spotify Mapped — while nothing is loaded: what the page draws,
+     * timelapse, the replay, Spotify Mapped — while nothing is loaded: what the page draws,
      * the questions it answers, the exports it needs, and the samples, which
      * are one person and so line up from one module to the next.
      *
@@ -17,7 +23,7 @@
      * says how. None of them takes a module's colour: they hold no data of
      * their own.
      *
-     * The calendar takes any export. The replay needs positions to place
+     * The calendar and the timelapse take any export. The replay needs positions to place
      * anything, and Spotify Mapped needs something to place on them as well
      * (listening, messages or Google activity), so their welcomes say so before
      * the visitor has gone to fetch the wrong export.
@@ -26,7 +32,7 @@
      * wide screen, so on a phone the welcome also offers the link to open it on
      * a computer, as an Explorer's poster does.
      */
-    type AcrossPage = 'calendar' | 'replay' | 'mapped';
+    type AcrossPage = 'calendar' | 'timelapse' | 'replay' | 'mapped';
 
     interface Props {
         page: AcrossPage;
@@ -64,6 +70,19 @@
             ],
             preview: CALENDAR_SHOTS,
             previewName: 'Calendar',
+            drop: ANY_EXPORT,
+        },
+        timelapse: {
+            subject: 'Your history',
+            rest: 'day after day',
+            summary:
+                'It plays from the first day of your data to the last, on one dashboard. The map fills in, conversations swell and drift away, artists overtake one another.',
+            questions: [
+                'When were you in touch with the most people?',
+                'Which months did you travel the furthest?',
+            ],
+            preview: TIMELAPSE_SHOTS,
+            previewName: 'Timelapse',
             drop: ANY_EXPORT,
         },
         replay: {
@@ -122,7 +141,7 @@
     {/snippet}
 
     {#snippet feeds()}
-        {#if page === 'calendar'}
+        {#if page === 'calendar' || page === 'timelapse'}
             <p>
                 Works with any export Buho reads.
                 <a href={resolve('sources')}>See which ones</a>

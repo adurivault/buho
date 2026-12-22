@@ -112,8 +112,8 @@
                 {#each ACROSS_MODULES.pages as navPage, index (navPage.href)}
                     {@const current = isCurrent(navPage)}
                     <!-- On a phone the bottom bar has room for one of them:
-                         the calendar stands for the three, and the page header
-                         carries the other two as tabs. -->
+                         the calendar stands for them all, and the page header
+                         carries the others as tabs. -->
                     <li class="across" class:extra={index > 0}>
                         <a
                             href={resolvePage(navPage.href)}

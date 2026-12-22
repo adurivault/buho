@@ -1,7 +1,7 @@
 <script lang="ts">
     /**
-     * The header of the pages across modules (the calendar, the replay and
-     * Spotify Mapped): the page's title, the group's pages as tabs on a phone,
+     * The header of the pages across modules (the calendar, the timelapse, the
+     * replay and Spotify Mapped): the page's title, the group's pages as tabs on a phone,
      * the page's own controls (the calendar's year picker), and what is loaded.
      */
     import type { Snippet } from 'svelte';

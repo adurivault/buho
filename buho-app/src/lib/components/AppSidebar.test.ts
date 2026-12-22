@@ -55,6 +55,7 @@ describe('AppSidebar', () => {
         expect(home()).toHaveAttribute('href', '/');
         // The pages across modules each by name, not behind one glyph.
         expect(link('Calendar')).toHaveAttribute('href', '/calendar');
+        expect(link('Timelapse')).toHaveAttribute('href', '/timelapse');
         expect(link('Replay')).toHaveAttribute('href', '/replay');
         expect(link('Spotify Mapped')).toHaveAttribute('href', '/spotify-mapped');
         // A module holding nothing opens on its guide.
@@ -145,6 +146,7 @@ describe('AppSidebar', () => {
         const groups = [...container.querySelectorAll<HTMLElement>('nav a.nav-link')];
         expect(groups.map(tooltip)).toEqual([
             'All modules on one calendar',
+            'Your whole history played day after day on one dashboard',
             'Your routes by time of day, with messages, music and searches',
             'Your plays, messages and searches on the map',
             'From Last.fm, Spotify or Deezer',
@@ -268,7 +270,7 @@ describe('AppSidebar', () => {
             expect(replay).toHaveClass('active');
             expect(replay.querySelector('.lucide-circle-play')).toBeTruthy();
             expect(link('Calendar')).not.toHaveAttribute('aria-current');
-            // On a phone the calendar stands for the three: it is marked while
+            // On a phone the calendar stands for them all: it is marked while
             // you are on any of them.
             expect(link('Calendar')).toHaveClass('in-group');
             expect(screen.queryByRole('list', { name: 'Across modules pages' })).toBeNull();

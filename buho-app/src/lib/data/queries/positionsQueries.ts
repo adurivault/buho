@@ -72,7 +72,7 @@ export const ACTIVITY_OTHER = ACTIVITY_KINDS.length - 1;
  * The bucketing, over a lowercased `a`. Order matters: `in passenger vehicle`
  * has to be claimed by Driving before the generic `in %` sweeps it into Transit.
  */
-const ACTIVITY_KIND_SQL = `
+export const ACTIVITY_KIND_SQL = `
     CASE
         WHEN a = '' THEN ${ACTIVITY_OTHER}
         WHEN a IN ('walking', 'walk', 'on foot', 'hiking', 'hike') THEN 0
