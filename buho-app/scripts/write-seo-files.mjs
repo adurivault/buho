@@ -160,7 +160,7 @@ writeFileSync(
     join(BUILD, 'llms.txt'),
     `# Buho
 
-> Buho charts personal-data exports — Spotify, Last.fm, Deezer, Google Timeline, Google Activity, Garmin, Strava, WhatsApp, Messenger, Instagram — entirely inside the visitor's browser.
+> Buho charts personal-data exports — Spotify, Last.fm, Deezer, Google Timeline, Arc, Dawarich, Google Activity, Garmin, Strava, Apple Health, WhatsApp, iMessage, Telegram, Messenger, Instagram, Apple Photos — entirely inside the visitor's browser.
 
 Drop an archive on the page and it is parsed, loaded into an in-browser database and charted there. There is no account, no server to send anything to, and nothing is written to disk or to browser storage: closing the tab is how you delete your data. That constraint is the product, not an implementation detail.
 

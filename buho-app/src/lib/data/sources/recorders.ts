@@ -13,8 +13,10 @@
  * twice over: the watch writes the file, Strava receives a copy and normalises
  * it to UTC, so only the watch's own file knows what time of day it was. Both
  * are ahead of a phone, which samples once a minute where they sample once a
- * second. Arc and Google Timeline are both that phone, and Arc the finer of the
- * two: a point every thirty seconds, where Google keeps one every minute or two.
+ * second. Arc, Dawarich and Google Timeline are all that phone, Google the
+ * coarsest of the three: a point every minute or two, where the others keep one
+ * every thirty seconds. Arc comes first for knowing a visit from a trip, which
+ * Dawarich leaves to its silences.
  *
  * `continuous`: a phone logs a life, so a stretch with no point is a stretch
  * where nothing moved. A watch records an activity and nothing else: the hours
@@ -26,6 +28,7 @@ const POSITION_RECORDERS = [
     { source: 'garmin', continuous: false },
     { source: 'strava', continuous: false },
     { source: 'arc', continuous: true },
+    { source: 'dawarich', continuous: true },
     { source: 'google-timeline', continuous: true },
 ];
 

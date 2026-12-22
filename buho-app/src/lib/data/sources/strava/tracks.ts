@@ -1,11 +1,11 @@
 import { decodeFit, FIT_ACTIVITY } from '#lib/data/formats/fit/decode.ts';
 import { readFixes, sportOf } from '#lib/data/sources/garmin/tracks.ts';
 import { localOffsetMinutes } from '#lib/data/formats/fit/units.ts';
+import { inferredOffsetMinutes } from '#lib/data/geo/localOffset.ts';
 import { trackSegments } from '#lib/data/geo/trackSegments.ts';
 import type { ImportEntry } from '#lib/data/sources/types.ts';
 import type { LocationSegment } from '#lib/types/positions.ts';
 import { gunzip } from '#lib/data/formats/gunzip.ts';
-import { inferredOffsetMinutes } from './localOffset';
 import { normaliseSport, parseGpx, parseTcx, type ParsedTrack } from './xml';
 
 /**

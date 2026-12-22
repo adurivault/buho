@@ -37,7 +37,7 @@ export interface LoadedSource {
     id: string;
     label: string;
     icon: IconName;
-    /** Set for the three messaging services, which share one glyph. */
+    /** Set for the messaging services, which share one glyph. */
     network?: Network;
     /** What it holds, per module it feeds. Never empty. */
     holdings: SourceHolding[];

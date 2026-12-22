@@ -147,6 +147,19 @@ describe('provider precedence', () => {
         expect(await active()).toEqual(['arc', 'garmin', 'google-timeline']);
     });
 
+    /** Three histories of one phone, and one minute of it each time. */
+    it('ranks Dawarich between Arc and Google Timeline', async () => {
+        await importSegments([
+            segment('google-timeline', '2026-07-12 18:00:10', 48.85, 2.35),
+            segment('dawarich', '2026-07-12 18:00:40', 48.851, 2.351),
+            segment('dawarich', '2026-07-12 18:29:10', 48.86, 2.36),
+            segment('arc', '2026-07-12 18:29:40', 48.861, 2.361),
+            segment('google-timeline', '2026-07-12 19:00:00', 48.87, 2.37),
+        ]);
+
+        expect(await active()).toEqual(['dawarich', 'arc', 'google-timeline']);
+    });
+
     it('changes nothing at all without a watch import', async () => {
         await importSegments(TIMELINE);
 

@@ -41,6 +41,19 @@
             fill="currentColor"
             stroke="none"
         />
+    {:else if network === 'telegram'}
+        <!-- Round badge with a solid paper plane flying up to the right. -->
+        <circle cx="12" cy="12" r="9.2" />
+        <path
+            d="M6.2 11.7 17.3 7.3l-1.9 9.5-3.6-2.6-1.7 1.6-.3-2.9z"
+            fill="currentColor"
+            stroke="none"
+        />
+    {:else if network === 'imessage'}
+        <!-- Oval bubble with a curled tail at the bottom left. -->
+        <path
+            d="M12 3.5c-5 0-9 3.3-9 7.4 0 2.4 1.3 4.5 3.4 5.9-.2 1.3-.9 2.5-2 3.4 2 0 3.7-.7 4.9-1.8.9.2 1.8.3 2.7.3 5 0 9-3.3 9-7.5S17 3.5 12 3.5z"
+        />
     {:else if network === 'messenger'}
         <!-- Rounded bubble with the pointed tail, and the filled bolt inside. -->
         <path

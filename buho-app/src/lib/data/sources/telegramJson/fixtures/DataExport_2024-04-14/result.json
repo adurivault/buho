@@ -1,0 +1,423 @@
+{
+    "about": "An invented Telegram export for Buho's tests. Every name in it is made up.",
+    "personal_information": {
+        "user_id": 1000001,
+        "first_name": "Robin",
+        "last_name": "Example",
+        "username": "@robin_example",
+        "bio": ""
+    },
+    "contacts": {
+        "about": "Invented contact list.",
+        "list": [
+            {
+                "first_name": "Sam",
+                "last_name": "Sample",
+                "date": "2023-01-05T10:00:00",
+                "date_unixtime": "1672905600"
+            },
+            {
+                "first_name": "Kim",
+                "last_name": "Placeholder",
+                "date": "2023-02-11T12:00:00",
+                "date_unixtime": "1676109600"
+            }
+        ]
+    },
+    "chats": {
+        "about": "Invented chats.",
+        "list": [
+            {
+                "name": "Sam Sample",
+                "type": "personal_chat",
+                "id": 1000002,
+                "messages": [
+                    {
+                        "id": 101,
+                        "type": "message",
+                        "date": "2024-04-12T19:30:05",
+                        "date_unixtime": "1712943005",
+                        "from": "Sam Sample",
+                        "from_id": "user1000002",
+                        "text": "Are we still on for Saturday?",
+                        "text_entities": [
+                            {
+                                "type": "plain",
+                                "text": "Are we still on for Saturday?"
+                            }
+                        ]
+                    },
+                    {
+                        "id": 102,
+                        "type": "message",
+                        "date": "2024-04-12T19:34:40",
+                        "date_unixtime": "1712943280",
+                        "from": "Robin Example",
+                        "from_id": "user1000001",
+                        "reactions": [
+                            {
+                                "type": "emoji",
+                                "count": 1,
+                                "emoji": "👍",
+                                "recent": [
+                                    {
+                                        "from": "Sam Sample",
+                                        "from_id": "user1000002",
+                                        "date": "2024-04-12T19:35:00"
+                                    }
+                                ]
+                            }
+                        ],
+                        "text": "Yes! I'll bring the new game",
+                        "text_entities": [
+                            {
+                                "type": "plain",
+                                "text": "Yes! I'll bring the new game"
+                            }
+                        ]
+                    },
+                    {
+                        "id": 103,
+                        "type": "message",
+                        "date": "2024-04-12T19:36:12",
+                        "date_unixtime": "1712943372",
+                        "from": "Sam Sample",
+                        "from_id": "user1000002",
+                        "text": [
+                            "Rules are here: ",
+                            {
+                                "type": "link",
+                                "text": "https://example.org/rules"
+                            }
+                        ],
+                        "text_entities": [
+                            {
+                                "type": "plain",
+                                "text": "Rules are here: "
+                            },
+                            {
+                                "type": "link",
+                                "text": "https://example.org/rules"
+                            }
+                        ]
+                    },
+                    {
+                        "id": 104,
+                        "type": "service",
+                        "date": "2024-04-12T21:02:00",
+                        "date_unixtime": "1712948520",
+                        "actor": "Robin Example",
+                        "actor_id": "user1000001",
+                        "action": "phone_call",
+                        "duration_seconds": 312,
+                        "discard_reason": "hangup",
+                        "text": "",
+                        "text_entities": []
+                    },
+                    {
+                        "id": 105,
+                        "type": "message",
+                        "date": "2024-04-13T09:15:31",
+                        "date_unixtime": "1712992531",
+                        "from": "Robin Example",
+                        "from_id": "user1000001",
+                        "photo": "(File not included. Change data exporting settings to download.)",
+                        "width": 1280,
+                        "height": 960,
+                        "text": "",
+                        "text_entities": []
+                    },
+                    {
+                        "id": 106,
+                        "type": "message",
+                        "date": "2024-04-13T09:16:02",
+                        "date_unixtime": "1712992562",
+                        "from": "Sam Sample",
+                        "from_id": "user1000002",
+                        "file": "(File not included. Change data exporting settings to download.)",
+                        "media_type": "voice_message",
+                        "mime_type": "audio/ogg",
+                        "duration_seconds": 7,
+                        "text": "",
+                        "text_entities": []
+                    },
+                    {
+                        "id": 107,
+                        "type": "message",
+                        "date": "2024-04-13T09:20:44",
+                        "date_unixtime": "1712992844",
+                        "from": "Robin Example",
+                        "from_id": "user1000001",
+                        "edited": "2024-04-13T09:21:10",
+                        "edited_unixtime": "1712992870",
+                        "text": [
+                            "See you at ",
+                            {
+                                "type": "bold",
+                                "text": "seven"
+                            },
+                            " then"
+                        ],
+                        "text_entities": [
+                            {
+                                "type": "plain",
+                                "text": "See you at "
+                            },
+                            {
+                                "type": "bold",
+                                "text": "seven"
+                            },
+                            {
+                                "type": "plain",
+                                "text": " then"
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "Board Game Night",
+                "type": "private_supergroup",
+                "id": 2000001,
+                "messages": [
+                    {
+                        "id": 201,
+                        "type": "service",
+                        "date": "2024-04-01T18:00:00",
+                        "date_unixtime": "1711987200",
+                        "actor": "Robin Example",
+                        "actor_id": "user1000001",
+                        "action": "create_group",
+                        "title": "Board Game Night",
+                        "members": ["Robin Example", "Sam Sample", "Kim Placeholder"],
+                        "text": "",
+                        "text_entities": []
+                    },
+                    {
+                        "id": 202,
+                        "type": "message",
+                        "date": "2024-04-01T18:01:10",
+                        "date_unixtime": "1711987270",
+                        "from": "Robin Example",
+                        "from_id": "user1000001",
+                        "text": "Welcome everyone",
+                        "text_entities": [
+                            {
+                                "type": "plain",
+                                "text": "Welcome everyone"
+                            }
+                        ]
+                    },
+                    {
+                        "id": 203,
+                        "type": "message",
+                        "date": "2024-04-01T18:05:33",
+                        "date_unixtime": "1711987533",
+                        "from": "Kim Placeholder",
+                        "from_id": "user1000003",
+                        "file": "(File not included. Change data exporting settings to download.)",
+                        "media_type": "sticker",
+                        "sticker_emoji": "🎲",
+                        "mime_type": "image/webp",
+                        "text": "",
+                        "text_entities": []
+                    },
+                    {
+                        "id": 204,
+                        "type": "message",
+                        "date": "2024-04-01T18:07:02",
+                        "date_unixtime": "1711987622",
+                        "from": "Sam Sample",
+                        "from_id": "user1000002",
+                        "reply_to_message_id": 202,
+                        "reactions": [
+                            {
+                                "type": "emoji",
+                                "count": 2,
+                                "emoji": "😂"
+                            },
+                            {
+                                "type": "custom_emoji",
+                                "count": 1,
+                                "document_id": "(File not included. Change data exporting settings to download.)"
+                            }
+                        ],
+                        "text": "Who has the expansion?",
+                        "text_entities": [
+                            {
+                                "type": "plain",
+                                "text": "Who has the expansion?"
+                            }
+                        ]
+                    },
+                    {
+                        "id": 205,
+                        "type": "message",
+                        "date": "2024-04-01T18:09:48",
+                        "date_unixtime": "1711987788",
+                        "from": null,
+                        "from_id": "user1000009",
+                        "text": "I do, bringing it",
+                        "text_entities": [
+                            {
+                                "type": "plain",
+                                "text": "I do, bringing it"
+                            }
+                        ]
+                    },
+                    {
+                        "id": 206,
+                        "type": "message",
+                        "date": "2024-04-02T08:30:00",
+                        "date_unixtime": "1712039400",
+                        "from": "Kim Placeholder",
+                        "from_id": "user1000003",
+                        "file": "(File not included. Change data exporting settings to download.)",
+                        "media_type": "animation",
+                        "mime_type": "video/mp4",
+                        "text": "",
+                        "text_entities": []
+                    },
+                    {
+                        "id": 207,
+                        "type": "message",
+                        "date": "2024-04-02T08:31:15",
+                        "date_unixtime": "1712039475",
+                        "from": "Robin Example",
+                        "from_id": "user1000001",
+                        "forwarded_from": "Alex Fictional",
+                        "text": "Forwarding the venue",
+                        "text_entities": [
+                            {
+                                "type": "plain",
+                                "text": "Forwarding the venue"
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "Example Daily News",
+                "type": "public_channel",
+                "id": 3000001,
+                "messages": [
+                    {
+                        "id": 301,
+                        "type": "message",
+                        "date": "2024-04-03T07:00:00",
+                        "date_unixtime": "1712120400",
+                        "from": "Example Daily News",
+                        "from_id": "channel3000001",
+                        "text": "Morning headlines",
+                        "text_entities": [
+                            {
+                                "type": "plain",
+                                "text": "Morning headlines"
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "Weather Bot",
+                "type": "bot_chat",
+                "id": 4000001,
+                "messages": [
+                    {
+                        "id": 401,
+                        "type": "message",
+                        "date": "2024-04-03T07:10:00",
+                        "date_unixtime": "1712121000",
+                        "from": "Robin Example",
+                        "from_id": "user1000001",
+                        "text": "/forecast",
+                        "text_entities": [
+                            {
+                                "type": "plain",
+                                "text": "/forecast"
+                            }
+                        ]
+                    },
+                    {
+                        "id": 402,
+                        "type": "message",
+                        "date": "2024-04-03T07:10:01",
+                        "date_unixtime": "1712121001",
+                        "from": "Weather Bot",
+                        "from_id": "user4000001",
+                        "text": "Sunny, 18°",
+                        "text_entities": [
+                            {
+                                "type": "plain",
+                                "text": "Sunny, 18°"
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "type": "saved_messages",
+                "id": 1000001,
+                "messages": [
+                    {
+                        "id": 501,
+                        "type": "message",
+                        "date": "2024-04-04T22:00:00",
+                        "date_unixtime": "1712260800",
+                        "from": "Robin Example",
+                        "from_id": "user1000001",
+                        "text": "buy dice",
+                        "text_entities": [
+                            {
+                                "type": "plain",
+                                "text": "buy dice"
+                            }
+                        ]
+                    }
+                ]
+            }
+        ]
+    },
+    "left_chats": {
+        "about": "Invented left chats.",
+        "list": [
+            {
+                "name": "Old Flatmates",
+                "type": "private_group",
+                "id": 2000002,
+                "messages": [
+                    {
+                        "id": 601,
+                        "type": "message",
+                        "date": "2023-09-30T20:00:00",
+                        "date_unixtime": "1696096800",
+                        "from": "Alex Fictional",
+                        "from_id": "user1000004",
+                        "text": "Last rent transfer done",
+                        "text_entities": [
+                            {
+                                "type": "plain",
+                                "text": "Last rent transfer done"
+                            }
+                        ]
+                    },
+                    {
+                        "id": 602,
+                        "type": "message",
+                        "date": "2023-09-30T20:12:41",
+                        "date_unixtime": "1696097561",
+                        "from": "Robin Example",
+                        "from_id": "user1000001",
+                        "text": "Thanks, leaving the group now 👋",
+                        "text_entities": [
+                            {
+                                "type": "plain",
+                                "text": "Thanks, leaving the group now 👋"
+                            }
+                        ]
+                    }
+                ]
+            }
+        ]
+    }
+}

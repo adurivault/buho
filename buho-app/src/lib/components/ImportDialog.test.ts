@@ -48,7 +48,9 @@ describe('ImportDialog', () => {
         const inputs = container.querySelectorAll('input[type="file"]');
 
         expect(inputs).toHaveLength(2);
-        expect((inputs[0] as HTMLInputElement).accept).toBe('.json,.txt,.zip,.xlsx,.fit');
+        expect((inputs[0] as HTMLInputElement).accept).toBe(
+            '.json,.txt,.zip,.xlsx,.fit,.db,.db-wal'
+        );
         expect((inputs[0] as HTMLInputElement).multiple).toBe(true);
         // Folder picking needs its own control: `webkitdirectory` turns the
         // native chooser into a directory-only one.

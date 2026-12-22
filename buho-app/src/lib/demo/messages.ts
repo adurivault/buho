@@ -1,5 +1,5 @@
 import { DAY_MS } from '#lib/utils/dates.ts';
-import type { MediaKind, Network, ParsedMessage, ParsedThread } from '#lib/types/messages.ts';
+import type { MediaKind, ParsedMessage, ParsedThread } from '#lib/types/messages.ts';
 import {
     DEMO_GROUPS,
     DEMO_PEOPLE,
@@ -8,6 +8,7 @@ import {
     SELF,
     makeLink,
     makeText,
+    type DemoNetwork,
 } from './people';
 import { Random, zipfWeights } from './random';
 
@@ -99,7 +100,7 @@ const WEEKEND_START_HOURS = [
  * three services run evenly for eight years describes nobody. This is also the
  * only thing that makes the Network pie worth a click.
  */
-const NETWORK_ERAS: Record<Exclude<Network, 'unknown'>, [number, number]> = {
+const NETWORK_ERAS: Record<DemoNetwork, [number, number]> = {
     messenger: [0, 0.55],
     instagram: [0.25, 0.85],
     whatsapp: [0.3, 1],
@@ -108,7 +109,7 @@ const NETWORK_ERAS: Record<Exclude<Network, 'unknown'>, [number, number]> = {
 /** One correspondent, with everything about them that varies. */
 interface Correspondent {
     thread: string;
-    network: Exclude<Network, 'unknown'>;
+    network: DemoNetwork;
     isGroup: boolean;
     /** Everybody who speaks in the thread, excluding me. */
     others: string[];

@@ -15,7 +15,7 @@ import { rememberLibrary } from '../sources/applePhotos/previews';
  */
 
 /** Text files worth opening. Everything else in an export is an attachment. */
-const READABLE = /\.(json|txt|gpx|tcx)$/i;
+const READABLE = /\.(json|jsonl|txt|gpx|tcx)$/i;
 /**
  * Binary formats a parser can read: Garmin ships its raw data as `.fit`, Deezer
  * its whole export as one `.xlsx`, Strava gzips every track file it hands back
@@ -32,10 +32,12 @@ const READABLE = /\.(json|txt|gpx|tcx)$/i;
  * and its parser decodes it a slice at a time instead.
  *
  * Apple Photos' `Photos.sqlite` is a database file, opened whole by SQLite,
- * along with the write-ahead log Photos keeps beside it.
+ * along with the write-ahead log Photos keeps beside it. Apple's Messages keeps
+ * its own the same way: `chat.db` on a Mac, and in an iPhone backup a file named
+ * after the hash of its path.
  */
 const BINARY =
-    /\.(fit|xlsx)$|\.(fit|gpx|tcx|json)\.gz$|(^|\/)export\.xml$|(^|\/)Photos\.sqlite(-wal)?$/i;
+    /\.(fit|xlsx)$|\.(fit|gpx|tcx|json)\.gz$|(^|\/)export\.xml$|(^|\/)Photos\.sqlite(-wal)?$|(\.db|(^|\/)3d0d7e5fb2ce288813306e4d4636395e047a3d28)(-wal)?$/i;
 const ZIP = /\.zip$/i;
 
 const isOpenable = (name: string) => READABLE.test(name) || BINARY.test(name);

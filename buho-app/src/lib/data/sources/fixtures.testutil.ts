@@ -4,7 +4,7 @@
  * eventually end-to-end runs. Each lives in `<source>/fixtures/`, laid out the
  * way the service ships it, since routing reads the path as well as the content.
  *
- * Binary formats (Deezer's .xlsx, Garmin's .fit) have none on purpose: their
+ * Binary formats (Deezer's .xlsx, Garmin's .fit, Apple's chat.db) have none on purpose: their
  * tests build the bytes in code, so a reader can see what is being exercised.
  *
  * Test-only (Node): nothing in the app imports this.
@@ -21,10 +21,12 @@ export const FIXTURE_SOURCES = [
     'lastfm',
     'googleTimeline',
     'arc',
+    'dawarich',
     'googleActivity',
     'metaJson',
     'normalizedJson',
     'whatsappText',
+    'telegramJson',
     'strava',
     'appleHealth',
 ] as const;

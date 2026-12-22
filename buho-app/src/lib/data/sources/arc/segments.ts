@@ -1,7 +1,6 @@
 import type { LocationSegment } from '#lib/types/positions.ts';
-import { haversineMeters } from '#lib/data/geo/haversine.ts';
-import { trackSegments, type TrackFix } from '#lib/data/geo/trackSegments.ts';
-import { wallClock } from '#lib/utils/dates.ts';
+import { MAX_ACCURACY_METERS, thinFixes } from '#lib/data/geo/phoneFixes.ts';
+import { staySegment, trackSegments, type TrackFix } from '#lib/data/geo/trackSegments.ts';
 import type { RawArcCoordinate, RawArcItem, RawArcSample } from './types';
 
 /**
@@ -14,17 +13,6 @@ import type { RawArcCoordinate, RawArcItem, RawArcSample } from './types';
  * a few years of Arc is millions of rows, more than the explorer can hold, and
  * a point every thirty seconds draws the same route.
  */
-
-/**
- * The widest error a fix can claim and still be drawn. Past it the phone is
- * guessing from cell towers, and the point lands blocks away from the road.
- */
-export const MAX_ACCURACY_METERS = 100;
-
-/** A trip keeps a fix when this long has passed since the last one kept… */
-export const THIN_SECONDS = 30;
-/** …or when it has moved this far from it, so fast trips keep their bends. */
-const THIN_METERS = 200;
 
 /**
  * Arc's activity names, in the vocabulary the `activity_type` column already
@@ -116,25 +104,6 @@ export function readFixes(samples: RawArcSample[], fallbackOffset: number): Trac
     return fixes;
 }
 
-/**
- * One fix per {@link THIN_SECONDS} or per {@link THIN_METERS}, whichever comes
- * first, plus the trip's two ends — so it still starts where the last visit
- * ended and stops where the next one begins.
- */
-function thinFixes(fixes: TrackFix[]): TrackFix[] {
-    if (fixes.length <= 2) return fixes;
-    const kept = [fixes[0]];
-    for (let i = 1; i < fixes.length - 1; i++) {
-        const fix = fixes[i];
-        const last = kept[kept.length - 1];
-        if (fix.ms - last.ms >= THIN_SECONDS * 1000 || haversineMeters(last, fix) >= THIN_METERS) {
-            kept.push(fix);
-        }
-    }
-    kept.push(fixes[fixes.length - 1]);
-    return kept;
-}
-
 /** Where a visit was: Arc's own centre for it, else its place's, else the fixes' mean. */
 function visitPoint(item: RawArcItem, fixes: TrackFix[]): { lat: number; lon: number } | null {
     const settled = coordinate(item.center) ?? coordinate(item.place?.center);
@@ -181,27 +150,15 @@ export function itemSegments(raw: unknown, cursor: OffsetCursor): LocationSegmen
     if (item.isVisit === true) {
         const point = visitPoint(item, fixes);
         if (!point) return [];
-        const timestamp = wallClock(startMs, offset);
         return [
-            {
+            staySegment({
                 source: 'arc',
-                timestamp,
-                date: timestamp.slice(0, 10),
-                endTimestamp: wallClock(endMs, offset),
-                durationSeconds: (endMs - startMs) / 1000,
-                lat: point.lat,
-                lon: point.lon,
-                segmentType: 'stationary',
-                activityType: null,
-                semanticType: null,
+                startMs,
+                endMs,
+                offsetMinutes: offset,
+                ...point,
                 placeId: item.placeId ?? item.place?.placeId ?? null,
-                distanceMeters: null,
-                speedKmh: null,
-                azimuthDegrees: null,
-                altitudeMeters: null,
-                heartRate: null,
-                cadenceSpm: null,
-            },
+            }),
         ];
     }
 

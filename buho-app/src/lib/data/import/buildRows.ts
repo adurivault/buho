@@ -86,7 +86,7 @@ export function buildMessageRows(threads: ParsedThread[]): MessageRow[] {
     const selves = new Set<string>();
 
     for (const groupThreads of byGroup.values()) {
-        const me = detectSelf(groupThreads);
+        const me = groupThreads.find((thread) => thread.self)?.self ?? detectSelf(groupThreads);
         if (me !== null) selves.add(me);
     }
 

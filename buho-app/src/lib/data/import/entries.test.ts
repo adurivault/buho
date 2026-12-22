@@ -80,6 +80,23 @@ describe('entriesFromZip — oversized archives', () => {
         expect(Array.from(await entries[0].bytes())).toEqual([0x0e, 0x10, 0x9c, 0x08]);
     });
 
+    it('opens JSON lines and the Messages database, by either of its names', async () => {
+        const backup = '3d0d7e5fb2ce288813306e4d4636395e047a3d28';
+        const zip = new JSZip();
+        zip.file('points/2025/2025-04.jsonl', '{"timestamp":1743609600}');
+        zip.file('Messages/chat.db', new Uint8Array([0x53, 0x51]));
+        zip.file('Messages/chat.db-wal', new Uint8Array([0x37, 0x7f]));
+        zip.file(`Backup/3d/${backup}`, new Uint8Array([0x53, 0x51]));
+        zip.file('Backup/3d/3d1a0f', 'some other file of the phone');
+        const bytes = await zip.generateAsync({ type: 'uint8array' });
+
+        const entries = await entriesFromZip(fakeZip('all.zip', bytes.length, bytes));
+
+        expect(entries.map((e) => e.name).sort()).toEqual(
+            ['2025-04.jsonl', 'chat.db', 'chat.db-wal', backup].sort()
+        );
+    });
+
     /**
      * A Garmin export is a zip whose entire raw payload is a second zip of ~10k
      * `.fit` files. Stopping at the outer archive yields no entries at all, which
