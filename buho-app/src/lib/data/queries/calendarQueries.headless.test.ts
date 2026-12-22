@@ -1,5 +1,3 @@
-// @vitest-environment node
-//
 // Headless test of the calendar's SQL against the real engine.
 //
 // Every table is created from its own staging spec and positions are read
@@ -9,24 +7,16 @@
 //
 // The fixtures are invented and written as wall-clock strings, the way the app
 // stores them, so nothing here depends on the machine's timezone.
-import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
-import {
-    headlessQuery,
-    openHeadlessDuckDB,
-    type HeadlessConnection,
-    type HeadlessDuckDB,
-} from '../db/headless.testutil';
+import { describe, it, expect, beforeEach } from 'vitest';
+import { storeColumns, useHeadlessEngine } from '../db/headless.testutil';
 import {
     GOOGLE_ACTIVITY_TABLE,
     HEALTH_READINGS_TABLE,
     LOCATION_SEGMENTS_TABLE,
     MESSAGES_TABLE,
     PLAYS_TABLE,
-    POSITIONS_VIEW_SQL,
     STEP_PACKETS_TABLE,
-    STEPS_VIEW_SQL,
-    supersedeSql,
-    supersedeStepsSql,
+    query,
 } from '../db';
 import type { ModuleId } from '#lib/data/modules.ts';
 import { rampFor } from '#lib/visualizations/healthRamp.ts';
@@ -39,16 +29,7 @@ import {
     type LoadedModules,
 } from './calendarQueries';
 
-const runQuery = vi.hoisted(() => vi.fn());
-const tableExists = vi.hoisted(() => vi.fn());
-vi.mock('../db', async (importOriginal) => ({
-    ...(await importOriginal<typeof import('../db')>()),
-    query: runQuery,
-    tableExists,
-}));
-
-let db: HeadlessDuckDB;
-let conn: HeadlessConnection;
+const engine = useHeadlessEngine();
 
 const ALL: LoadedModules = {
     listening: true,
@@ -57,7 +38,7 @@ const ALL: LoadedModules = {
     activity: true,
     steps: true,
     health: true,
-    photos: true,
+    photos: false,
 };
 
 const only = (...modules: ModuleId[]): LoadedModules => ({
@@ -69,24 +50,6 @@ const only = (...modules: ModuleId[]): LoadedModules => ({
     health: modules.includes('health'),
     photos: modules.includes('photos'),
 });
-
-const literal = (v: unknown) =>
-    v === null || v === undefined
-        ? 'NULL'
-        : typeof v === 'string'
-          ? `'${v.replace(/'/g, "''")}'`
-          : typeof v === 'boolean'
-            ? String(v).toUpperCase()
-            : String(v);
-
-/** Insert rows naming their columns, so a column the schema lost fails loudly. */
-function insert(table: string, rows: Record<string, unknown>[]): void {
-    const columns = Object.keys(rows[0]);
-    const values = rows
-        .map((row) => `(${columns.map((column) => literal(row[column])).join(', ')})`)
-        .join(',\n');
-    conn.query(`INSERT INTO ${table} (${columns.join(', ')}) VALUES ${values}`);
-}
 
 const play = (at: string, source: string, msPlayed: number | null, track = 'Low Light') => ({
     source,
@@ -153,36 +116,17 @@ const reading = (at: string, value: number, metric = 'heart_rate') => ({
     value,
 });
 
-beforeAll(async () => {
-    ({ db, conn } = await openHeadlessDuckDB());
-    runQuery.mockImplementation(headlessQuery(conn));
-    tableExists.mockImplementation(
-        async (name: string) =>
-            conn.query(`SELECT 1 FROM duckdb_tables() WHERE table_name = '${name}'`).toArray()
-                .length > 0
-    );
-});
+const STEPS = [
+    packet('2025-03-10 08:00:00', '2025-03-10 08:14:00', 1200),
+    packet('2025-03-10 08:14:00', '2025-03-10 08:20:00', 800),
+    packet('2025-03-10 17:50:00', '2025-03-10 18:10:00', 2000),
+    // A day's closing reading, one second before midnight.
+    packet('2025-03-10 23:30:00', '2025-03-10 23:59:59', 100),
+    packet('2025-03-11 07:00:00', '2025-03-11 07:20:00', 3000),
+];
 
-afterAll(() => {
-    conn?.close();
-    db?.terminate?.();
-});
-
-beforeEach(() => {
-    runQuery.mockClear();
-    for (const spec of [
-        PLAYS_TABLE,
-        LOCATION_SEGMENTS_TABLE,
-        MESSAGES_TABLE,
-        GOOGLE_ACTIVITY_TABLE,
-        STEP_PACKETS_TABLE,
-        HEALTH_READINGS_TABLE,
-    ]) {
-        conn.query(`DROP TABLE IF EXISTS ${spec.table} CASCADE`);
-        conn.query(`CREATE TABLE ${spec.table} (${spec.schema})`);
-    }
-
-    insert('plays', [
+beforeEach(async () => {
+    await storeColumns(PLAYS_TABLE, [
         play('2024-12-31 23:50:00', 'spotify', 240_000),
         play('2025-03-10 08:00:00', 'spotify', 180_000, 'Northbound'),
         play('2025-03-10 08:04:00', 'spotify', 120_000, 'Paper Moon'),
@@ -192,7 +136,7 @@ beforeEach(() => {
         play('2025-06-01 10:00:00', 'deezer', 600_000),
     ]);
 
-    insert('location_segments', [
+    await storeColumns(LOCATION_SEGMENTS_TABLE, [
         segment('google-timeline', '2024-07-14 09:00:00', '2024-07-14 18:00:00', 'stationary'),
         // The night before, running on into the 10th.
         segment('google-timeline', '2025-03-09 22:00:00', '2025-03-10 08:00:00', 'stationary', {
@@ -240,10 +184,8 @@ beforeEach(() => {
             distance_meters: 5000,
         }),
     ]);
-    conn.query(supersedeSql());
-    conn.query(POSITIONS_VIEW_SQL);
 
-    insert('messages', [
+    await storeColumns(MESSAGES_TABLE, [
         message('2024-11-20 12:00:00', 'Hugo', 'sent'),
         message('2025-03-10 09:00:00', 'Léa', 'received'),
         message('2025-03-10 09:05:00', 'Léa', 'sent'),
@@ -252,24 +194,15 @@ beforeEach(() => {
         message('2025-03-12 10:00:00', 'Climbing group', 'received'),
     ]);
 
-    insert('google_activity', [
+    await storeColumns(GOOGLE_ACTIVITY_TABLE, [
         entry('2025-03-10 07:30:00', 'search', 'searched', 'weather tomorrow'),
         entry('2025-03-10 22:15:00', 'youtube', 'watched', 'Ten-minute stretch'),
         entry('2026-01-02 09:00:00', 'search', 'searched', 'train times'),
     ]);
 
-    insert('step_packets', [
-        packet('2025-03-10 08:00:00', '2025-03-10 08:14:00', 1200),
-        packet('2025-03-10 08:14:00', '2025-03-10 08:20:00', 800),
-        packet('2025-03-10 17:50:00', '2025-03-10 18:10:00', 2000),
-        // A day's closing reading, one second before midnight.
-        packet('2025-03-10 23:30:00', '2025-03-10 23:59:59', 100),
-        packet('2025-03-11 07:00:00', '2025-03-11 07:20:00', 3000),
-    ]);
-    conn.query(supersedeStepsSql());
-    conn.query(STEPS_VIEW_SQL);
+    await storeColumns(STEP_PACKETS_TABLE, STEPS);
 
-    insert('health_readings', [
+    await storeColumns(HEALTH_READINGS_TABLE, [
         reading('2025-03-10 08:00:00', 60),
         reading('2025-03-10 08:01:00', 62),
         reading('2025-03-10 18:05:00', 150),
@@ -278,10 +211,11 @@ beforeEach(() => {
         reading('2025-03-10 08:00:00', 30, 'stress'),
         reading('2025-03-11 03:00:00', 52),
     ]);
+    engine.sent.length = 0;
 });
 
 /** Every statement sent to the engine since the last `beforeEach`. */
-const sent = () => runQuery.mock.calls.map(([sql]) => String(sql));
+const sent = () => engine.sent;
 
 describe('getYearSummaries', () => {
     it('totals every module per year, in its own unit, with the days it covers', async () => {
@@ -416,7 +350,7 @@ describe('getYearData', () => {
     });
 
     it('names no town before the points have been located', async () => {
-        conn.query('UPDATE location_segments SET nearest_city = NULL');
+        await query('UPDATE location_segments SET nearest_city = NULL');
         const { positions } = await getYearData(2025, only('positions'));
         expect(positions?.map((d) => [d.date, d.km, d.city])).toEqual([
             ['2025-03-09', 0, null],
@@ -471,7 +405,10 @@ describe('getYearData', () => {
 
 describe('getYearQuarters', () => {
     it('counts each module quarter-hour by quarter-hour, in its own unit', async () => {
-        insert('step_packets', [packet('2025-03-11 12:00:00', '2025-03-11 12:10:00', 40)]);
+        await storeColumns(STEP_PACKETS_TABLE, [
+            ...STEPS,
+            packet('2025-03-11 12:00:00', '2025-03-11 12:10:00', 40),
+        ]);
         const quarters = await getYearQuarters(2025, only('listening', 'positions', 'steps'));
 
         // 08:00 and 08:04 share the quarter-hour from 08:00.

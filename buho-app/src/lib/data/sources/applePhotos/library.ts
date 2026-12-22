@@ -7,7 +7,7 @@ import {
     type PhotoRow,
     type PhotoSubtype,
 } from '#lib/types/photos.ts';
-import { wallClock, wallClockDate } from '#lib/utils/wallClock.ts';
+import { wallClock, wallClockDate } from '#lib/utils/dates.ts';
 import { decodeFaceprint } from './faceprint';
 
 /**

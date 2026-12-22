@@ -45,7 +45,7 @@ describe('replay page', () => {
     });
 
     test('asks for positions before it can place anything', async () => {
-        dataStore.loadUserData('messages');
+        dataStore.loaded.messages = true;
         render(ReplayPage);
 
         expect(await screen.findByRole('button', { name: 'Add positions' })).toBeInTheDocument();

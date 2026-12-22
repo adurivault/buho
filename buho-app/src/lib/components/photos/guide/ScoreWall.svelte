@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { formatDay } from '#lib/utils/dates.ts';
     import { flip } from 'svelte/animate';
     import { cubicInOut } from 'svelte/easing';
     import type { ScoredPhoto } from '#lib/data/queries/photosGuideQueries.ts';
@@ -90,13 +91,6 @@
         picked = next;
         peek = null;
     }
-    const formatDay = (date: string) =>
-        new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined, {
-            day: 'numeric',
-            month: 'long',
-            year: 'numeric',
-            timeZone: 'UTC',
-        });
     const formatScore = (value: number | undefined) =>
         value === undefined
             ? 'not scored'

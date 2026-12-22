@@ -1,6 +1,6 @@
 <script lang="ts">
     import Icon from '#lib/components/Icon.svelte';
-    import { moduleById, type ModuleId } from '#lib/data/modules.ts';
+    import { moduleById, shortLabel, type ModuleId } from '#lib/data/modules.ts';
     import type { YearDays } from '#lib/calendar/days.ts';
     import { CALENDAR_ORDER, axisTopText, type FigureContext } from '#lib/calendar/figures.ts';
     import { fillColor, hexToRgb, peakColor, themeHsl } from '#lib/visualizations/themeColors.ts';
@@ -75,7 +75,7 @@
                 live,
                 top: live ? axisTopText(id, days.tops[id] ?? 0, context.measure) : '',
                 share: (30 + (k * 940) / (CALENDAR_ORDER.length - 1)) / 1000,
-                label: id === 'activity' ? 'Activity' : moduleById(id).label,
+                label: shortLabel(id),
                 tip: !loaded[id] ? 'Not imported' : live ? '' : `No data in ${year}`,
             };
         })

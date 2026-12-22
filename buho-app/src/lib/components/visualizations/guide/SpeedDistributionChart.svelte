@@ -1,21 +1,14 @@
 <script lang="ts">
     import * as d3 from 'd3';
+    import type { SpeedDistribution } from '#lib/data/queries/positionsQueries.ts';
     import { CHART, MARK, styleAxis, verticalBar } from '#lib/visualizations/d3/chart.ts';
 
-    // bins[i] = count in [i, i+1) km/h; the last index (maxKmh) is the '300+'
-    // overflow bin.
-    let {
-        bins,
-        maxKmh,
-        medianKmh,
-        width = 720,
-    }: {
-        bins: number[];
-        maxKmh: number;
-        medianKmh: number;
-        width?: number;
-    } = $props();
+    /** Every stretch by its speed: a bar per km/h, the last one everything above. */
+    let { speeds }: { speeds: SpeedDistribution } = $props();
 
+    let available = $state(0);
+    /** Drawn no narrower than its bars can be told apart; on a phone it is scaled down. */
+    const width = $derived(Math.max(560, available));
     let svgEl: SVGSVGElement;
 
     const FILL = 'var(--module-fill)';
@@ -23,7 +16,7 @@
     const margin = { top: 16, right: 16, bottom: 44, left: 52 };
 
     $effect(() => {
-        const data = bins;
+        const { bins: data, maxKmh, medianKmh } = speeds;
         const innerW = width - margin.left - margin.right;
         const innerH = height - margin.top - margin.bottom;
 
@@ -110,8 +103,10 @@
     });
 </script>
 
-<svg
-    bind:this={svgEl}
-    class="chart-svg"
-    aria-label="Distribution of derived travel speed, in 1 km/h bins"
-></svg>
+<div bind:clientWidth={available}>
+    <svg
+        bind:this={svgEl}
+        class="chart-svg"
+        aria-label="Distribution of derived travel speed, in 1 km/h bins"
+    ></svg>
+</div>

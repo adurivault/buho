@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { formatShortDay } from '#lib/utils/dates.ts';
     import { onDestroy } from 'svelte';
     import { drawCut, onCuts, peekCut, wantCut, type CutFace } from '#lib/photos/faceCuts.ts';
     import { photoPreviews } from '#lib/stores/photoPreviewsStore.svelte.ts';
@@ -52,14 +53,6 @@
         const cut = peekCut(face.uuid, 'large') ?? peekCut(face.uuid, 'small');
         if (cut) drawCut(context, cut, 0, 0, SIDE, 0.5);
     });
-
-    const when = $derived(
-        new Date(taken.replace(' ', 'T')).toLocaleDateString(undefined, {
-            day: 'numeric',
-            month: 'short',
-            year: 'numeric',
-        })
-    );
 </script>
 
 <svelte:window bind:innerWidth={viewport.width} bind:innerHeight={viewport.height} />
@@ -68,7 +61,7 @@
     <canvas bind:this={canvas} style:width="{SIDE}px" style:height="{SIDE}px" aria-hidden="true"
     ></canvas>
     {#if text}<div class="text">{text}</div>{/if}
-    <div class="when">{when}</div>
+    <div class="when">{formatShortDay(taken)}</div>
 </div>
 
 <style>

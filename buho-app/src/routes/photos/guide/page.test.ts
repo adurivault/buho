@@ -1,26 +1,10 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { loadRows, useGuidePage } from '#lib/guide/page.testutil.ts';
 import Page from './+page.svelte';
 import { EXAMPLE_PHOTO } from '#lib/visualizations/photosGuide.ts';
 
 // An invented library: no real picture, place or person.
-
-const state = vi.hoisted(() => ({ loaded: false }));
-
-vi.mock('#lib/stores/dataStore.svelte.ts', () => ({
-    dataStore: {
-        get loaded() {
-            return { photos: state.loaded };
-        },
-        get isLoading() {
-            return false;
-        },
-        get inventory() {
-            return state.loaded ? [{ holdings: [{ module: 'photos', rows: 5 }] }] : [];
-        },
-        files: [],
-    },
-}));
 
 vi.mock('#lib/stores/photoPreviewsStore.svelte.ts', () => ({
     photoPreviews: { available: false, url: async () => null, forget: () => {} },
@@ -28,6 +12,7 @@ vi.mock('#lib/stores/photoPreviewsStore.svelte.ts', () => ({
 
 vi.mock('#lib/data/queries/photosGuideQueries.ts', () => ({
     getPhotoGuideSummary: vi.fn(),
+    getPhotoDays: vi.fn(),
     getStoredPhotoRow: vi.fn(),
     getTopPhotoUuid: vi.fn(),
     getRandomPhotoUuid: vi.fn(),
@@ -44,14 +29,18 @@ import * as queries from '#lib/data/queries/photosGuideQueries.ts';
 
 const STEP_TITLES = ['One picture', 'Views and faces', 'Scores'];
 
+useGuidePage();
 beforeEach(() => {
-    state.loaded = false;
     vi.mocked(queries.getPhotoGuideSummary).mockResolvedValue({
         photos: 4,
         videos: 1,
         firstDate: '2024-01-05',
         lastDate: '2024-03-02',
     });
+    vi.mocked(queries.getPhotoDays).mockResolvedValue([
+        { date: '2024-01-05', value: 2 },
+        { date: '2024-03-02', value: 3 },
+    ]);
     vi.mocked(queries.getTopPhotoUuid).mockResolvedValue('TOP');
     vi.mocked(queries.getRandomPhotoUuid).mockResolvedValue('RND');
     vi.mocked(queries.getStoredPhotoRow).mockImplementation(async (uuid) => ({
@@ -133,35 +122,34 @@ describe('Photos guide, before a library is dropped', () => {
         expect(queries.getPhotoGuideSummary).not.toHaveBeenCalled();
     });
 
-    it('never names the site in its text', () => {
-        const { container } = render(Page);
-        expect(container.querySelector('.guide-article')?.textContent).not.toMatch(/Buho/);
-    });
-
     it('prints no value as if it came from a library, only places for them', () => {
         const { container } = render(Page);
         expect(container.querySelectorAll('.guide-value:not(.placeholder)')).toHaveLength(0);
-        const lede = container.querySelector('.lede')!;
-        expect(lede.querySelectorAll('.guide-value.placeholder')).toHaveLength(4);
-        expect(lede).toHaveTextContent(/Yours has … photos and … videos, taken between … and …\./);
+        const line = container.querySelector('.period .live')!;
+        expect(line.querySelectorAll('.guide-value.placeholder')).toHaveLength(6);
+        expect(line).toHaveTextContent(
+            /covers … pictures\s\(… photos and … videos\) over … days, between … and …\./
+        );
     });
 });
 
 describe('Photos guide, with a library', () => {
     beforeEach(() => {
-        state.loaded = true;
+        loadRows('photos', { 'apple-photos': 5 });
     });
 
-    it("says what the library has in the lede, the library's values set apart", async () => {
+    it("says what the library has at the top, the library's values set apart", async () => {
         const { container } = render(Page);
-        const lede = container.querySelector('.lede')!;
+        const line = container.querySelector('.period .live')!;
         await waitFor(() =>
-            expect(lede).toHaveTextContent(/Yours has 4 photos and 1 video, taken between/)
+            expect(line).toHaveTextContent(
+                /covers 5 pictures\s\(4 photos and 1 video\) over 2 days, between/
+            )
         );
         expect(
-            [...lede.querySelectorAll('.guide-value')].map((value) => value.textContent)
-        ).toHaveLength(4);
-        expect(lede.querySelectorAll('.placeholder')).toHaveLength(0);
+            [...line.querySelectorAll('.guide-value')].map((value) => value.textContent)
+        ).toHaveLength(6);
+        expect(line.querySelectorAll('.placeholder')).toHaveLength(0);
         expect(screen.getByText(/Only the database was dropped/)).toBeInTheDocument();
     });
 

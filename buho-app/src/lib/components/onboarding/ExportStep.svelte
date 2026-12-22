@@ -33,10 +33,8 @@
     );
 </script>
 
-<!-- Uncoloured, like every other screen whose subject is an export. This wore
-     the accent of the module the export feeds, which made step two green for
-     Spotify and Deezer and red for Instagram — the colour of a dataset the
-     visitor has not met yet, mistakable for the service's own. -->
+<!-- Uncoloured, like every other screen whose subject is an export: an accent stands for a module,
+     which the visitor has not met yet, and would read as the service's own colour. -->
 <div class="wrap">
     <SourceHowTo {source} />
 

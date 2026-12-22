@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { emptyNote, LANE_SPECS, layoutLanes, layoutYear, leadIn, weekSpan } from './lanes';
 import { CALENDAR_ORDER } from './figures';
-import { dayOfYear, fullDay, monthDay } from './dates';
+import { dayOfYear } from './dates';
+import { formatDayMonth, formatShortDay } from '#lib/utils/dates.ts';
 import { buildYearDays } from './days';
 import type { YearData } from './yearData';
 
@@ -73,10 +74,10 @@ describe('layoutLanes', () => {
 describe('emptyNote and leadIn', () => {
     it('says when the export starts or ends rather than "nothing"', () => {
         expect(emptyNote({ first: '2024-03-10', last: '2026-11-02' }, 2023)).toBe(
-            `Export starts ${fullDay('2024-03-10')}`
+            `Export starts ${formatShortDay('2024-03-10')}`
         );
         expect(emptyNote({ first: '2019-01-01', last: '2021-06-30' }, 2023)).toBe(
-            `Export ends ${fullDay('2021-06-30')}`
+            `Export ends ${formatShortDay('2021-06-30')}`
         );
         expect(emptyNote({ first: '2019-01-01', last: '2026-06-30' }, 2023)).toBe(
             'No record in 2023'
@@ -87,7 +88,7 @@ describe('emptyNote and leadIn', () => {
         const cover = { first: '2024-03-10', last: '2026-11-02' };
         expect(leadIn(cover, 2024, 366, dayOfYear)).toEqual({
             share: 69 / 366,
-            text: `Export starts ${monthDay('2024-03-10')}`,
+            text: `Export starts ${formatDayMonth('2024-03-10')}`,
         });
         expect(leadIn({ ...cover, first: '2024-01-12' }, 2024, 366, dayOfYear)?.text).toBe('');
         expect(leadIn(cover, 2025, 365, dayOfYear)).toBeNull();

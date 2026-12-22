@@ -32,8 +32,7 @@ export async function getMappedPlays(): Promise<MappedPlayRows> {
             CAST(${REPLAY_KIND.play} AS INTEGER) AS kind,
             track_name AS track
         FROM plays
-        WHERE timestamp IS NOT NULL
-          AND artist_name IS NOT NULL
+        WHERE artist_name IS NOT NULL
           AND media_type IS DISTINCT FROM 'podcast'
         ORDER BY ms`;
     const { numRows, columns } = await queryColumnar(sql);
@@ -61,7 +60,6 @@ export async function getMappedMessages(): Promise<MappedMessageRows> {
             END AS text,
             NULLIF(media_kind, 'none') AS media_kind
         FROM messages
-        WHERE timestamp IS NOT NULL
         ORDER BY ms`;
     const { numRows, columns } = await queryColumnar(sql);
     return {
@@ -97,8 +95,7 @@ export async function getMappedActivity(): Promise<MappedActivityRows> {
             label,
             secondary
         FROM google_activity
-        WHERE timestamp IS NOT NULL
-          AND service IS NOT NULL
+        WHERE service IS NOT NULL
         QUALIFY row_number() OVER (
             PARTITION BY service, date_trunc('second', timestamp)
             ORDER BY timestamp, act_id

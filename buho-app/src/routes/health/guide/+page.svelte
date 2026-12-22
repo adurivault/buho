@@ -1,51 +1,24 @@
 <script lang="ts">
     import { resolve } from '$app/paths';
-    import { dataStore } from '#lib/stores/dataStore.svelte.ts';
-    import { SITE_URL } from '#lib/seo.ts';
-
-    import Seo from '#lib/components/Seo.svelte';
-    import GuideArticle from '#lib/components/guide/GuideArticle.svelte';
-    import GuideHero from '#lib/components/guide/GuideHero.svelte';
-    import GuideStep from '#lib/components/guide/GuideStep.svelte';
-    import GuideFigure from '#lib/components/guide/GuideFigure.svelte';
-    import GuideValue from '#lib/components/guide/GuideValue.svelte';
-    import JsonListing from '#lib/components/guide/JsonListing.svelte';
-    import DayCurves from '#lib/components/guide/DayCurves.svelte';
-    import DayPicker from '#lib/components/guide/DayPicker.svelte';
-    import DayStrip from '#lib/components/guide/DayStrip.svelte';
-    import HeartbeatRows from '#lib/components/guide/HeartbeatRows.svelte';
-    import RhythmDots from '#lib/components/guide/RhythmDots.svelte';
-    import SignalRaster from '#lib/components/visualizations/SignalRaster.svelte';
-    import MeasureToggle, {
-        type MeasureOption,
-    } from '#lib/components/visualizations/MeasureToggle.svelte';
-
+    import { Guide } from '#lib/guide/guide.svelte.ts';
     import {
         getDayReadings,
         getHealthDays,
         getHealthSummary,
         getHeartExtremes,
-        type DayReading,
-        type HealthDay,
-        type HealthSummary,
-        type HeartExtremes,
     } from '#lib/data/queries/healthGuideQueries.ts';
     import {
         getHealthMetrics,
         getHealthSlots,
         SLOT_MINUTES,
-        type HealthMetricSummary,
     } from '#lib/data/queries/healthQueries.ts';
-    import { buildSignalGrid, type SignalGrid } from '#lib/visualizations/signalGrid.ts';
-    import { rampFor } from '#lib/visualizations/healthRamp.ts';
     import { HEALTH_METRICS } from '#lib/types/health.ts';
+    import { clock, formatDay } from '#lib/utils/dates.ts';
     import {
         EXAMPLE_EVERY,
         EXAMPLE_RHYTHM,
         RHYTHM_MINUTES,
-        clock,
         dayCurves,
-        focusDay,
         formatEvery,
         metricLabel,
         metricUnit,
@@ -54,6 +27,24 @@
         rhythmStart,
         slotAverages,
     } from '#lib/visualizations/healthGuide.ts';
+    import { rampFor } from '#lib/visualizations/healthRamp.ts';
+    import { buildSignalGrid, type SignalGrid } from '#lib/visualizations/signalGrid.ts';
+
+    import DayCurves from '#lib/components/guide/DayCurves.svelte';
+    import DayPicker from '#lib/components/guide/DayPicker.svelte';
+    import DayStrip from '#lib/components/guide/DayStrip.svelte';
+    import GuideFigure from '#lib/components/guide/GuideFigure.svelte';
+    import GuideShell from '#lib/components/guide/GuideShell.svelte';
+    import ShowDay from '#lib/components/guide/ShowDay.svelte';
+    import GuideStep from '#lib/components/guide/GuideStep.svelte';
+    import GuideValue from '#lib/components/guide/GuideValue.svelte';
+    import HeartbeatRows from '#lib/components/guide/HeartbeatRows.svelte';
+    import JsonListing from '#lib/components/guide/JsonListing.svelte';
+    import RhythmDots from '#lib/components/guide/RhythmDots.svelte';
+    import MeasureToggle, {
+        type MeasureOption,
+    } from '#lib/components/visualizations/MeasureToggle.svelte';
+    import SignalRaster from '#lib/components/visualizations/SignalRaster.svelte';
 
     /**
      * What a Garmin watch writes about the heart, stress and breathing, told
@@ -61,89 +52,29 @@
      * shown on half an hour of the reader's own readings, and how the stress
      * score is made; then one day as a curve, the same day as a strip of
      * colour, and every day side by side.
-     *
-     * Every sentence holds for any export and is rendered on the server. The
-     * figures and the values inside the sentences come from the reader's export
-     * once there is one; before that, an invented half hour and placeholders
-     * hold their places. It describes the data and draws no conclusion about
-     * the person's health.
      */
 
     const STEPS = [
         { id: 'health-rhythms', title: 'Three signals' },
         { id: 'health-days', title: 'From one day to years' },
-    ].map((step, index) => ({ ...step, number: index + 1 }));
+    ];
 
-    const step = (id: string) => STEPS.find((candidate) => candidate.id === id)!;
-
-    const TITLE = 'Heart rate, stress and breathing in a Garmin export';
-    const DESCRIPTION =
-        'What a Garmin watch writes about your heart rate, stress and breathing, every few minutes of every day it was worn, and how its stress score is made.';
-
-    const articleLd = {
-        '@context': 'https://schema.org',
-        '@type': 'TechArticle',
-        headline: TITLE,
-        description: DESCRIPTION,
-        url: `${SITE_URL}/health/guide`,
-        about: { '@type': 'Thing', name: 'Garmin Connect data export' },
-        isPartOf: { '@type': 'WebSite', name: 'Buho', url: SITE_URL },
-    };
-
-    /* --- the export, once there is one ------------------------------------ */
-
-    const hasData = $derived(dataStore.loaded.health && !dataStore.isLoading);
-    const sample = $derived(dataStore.isSample('health'));
-
-    let sampling = $state(false);
-
-    async function loadSample() {
-        sampling = true;
-        try {
-            const { loadDemo } = await import('#lib/demo/load.ts');
-            await loadDemo('health');
-        } finally {
-            sampling = false;
-        }
-    }
-
-    let loaded = $state(false);
-    let summary = $state<HealthSummary | null>(null);
-    let days = $state.raw<HealthDay[]>([]);
-    let metrics = $state.raw<HealthMetricSummary[]>([]);
-    let extremes = $state<HeartExtremes | null>(null);
-
-    let reading = false;
-    $effect(() => {
-        if (!hasData) {
-            loaded = false;
-            return;
-        }
-        if (loaded || reading) return;
-        reading = true;
-        (async () => {
-            try {
-                [summary, days, metrics, extremes] = await Promise.all([
-                    getHealthSummary(),
-                    getHealthDays(),
-                    getHealthMetrics(),
-                    getHeartExtremes(),
-                ]);
-                loaded = true;
-            } finally {
-                reading = false;
-            }
-        })();
+    const guide = new Guide({
+        module: 'health',
+        source: 'garmin',
+        rows: 'readings',
+        read: (range) => ({
+            summary: getHealthSummary(range),
+            history: getHealthDays(),
+            metrics: getHealthMetrics(range),
+            extremes: getHeartExtremes(range),
+        }),
+        holds: ({ summary }) => summary.signals.length > 0,
     });
-
-    const ready = $derived(hasData && loaded && (summary?.signals.length ?? 0) > 0);
-    /** Nothing read yet: the figures in the sentences are placeholders. */
-    const blank = $derived(!hasData || !loaded);
-    const placeholder = $derived(
-        hasData ? 'Reading your export…' : 'Drawn from your export, in this tab, once it is loaded.'
-    );
-    const sampleOffer = $derived(hasData ? undefined : loadSample);
-    const noun = (count: number, one: string, many: string) => (count === 1 ? one : many);
+    const { blank, ready, day, days } = $derived(guide);
+    const summary = $derived(guide.figures?.summary);
+    const metrics = $derived(guide.figures?.metrics ?? []);
+    const extremes = $derived(guide.figures?.extremes);
 
     /** The signals in reading order, as the summary found them. */
     const signals = $derived(
@@ -151,7 +82,6 @@
             summary?.signals.find((signal) => signal.metric === metric.id)
         ).filter((signal) => signal !== undefined)
     );
-    const readings = $derived(signals.reduce((sum, signal) => sum + signal.readings, 0));
 
     /** How often each signal is written, in words; a placeholder for each before any export. */
     const rhythm = $derived(
@@ -172,25 +102,8 @@
 
     /* --- one day: its half hour, its curve, its strip ------------------------------ */
 
-    const dayList = $derived(days.map((day) => day.date));
-    let picked = $state<string | null>(null);
-    const day = $derived(picked && dayList.includes(picked) ? picked : focusDay(days));
-
-    let dayReadings = $state.raw<DayReading[]>([]);
-    let readingsFor: string | null = null;
-    $effect(() => {
-        const current = ready ? day : null;
-        if (!current) {
-            readingsFor = null;
-            dayReadings = [];
-            return;
-        }
-        if (current === readingsFor) return;
-        readingsFor = current;
-        getDayReadings(current).then((rows) => {
-            if (readingsFor === current) dayReadings = rows;
-        });
-    });
+    const readings = guide.ofDay(getDayReadings);
+    const dayReadings = $derived(readings.value);
 
     /** The half hour shown first: the reader's own once a day is read, the invented one before. */
     const ownRhythm = $derived(ready && dayReadings.length > 0);
@@ -209,29 +122,14 @@
     const curve = $derived(dayCurves(dayReadings).filter((one) => one.id === metric));
     const slots = $derived(slotAverages(dayReadings, metric, SLOT_MINUTES));
 
-    function showDay(stamp: string) {
-        picked = stamp.slice(0, 10);
-        metric = 'heart_rate';
-        document.getElementById('health-curve')?.scrollIntoView({ behavior: 'smooth' });
-    }
-
     /* --- every day ------------------------------------------------------------- */
 
-    let grid = $state.raw<SignalGrid | null>(null);
-    let gridFor: string | null = null;
-    $effect(() => {
-        const current = ready ? metric : null;
-        if (!current) {
-            gridFor = null;
-            grid = null;
-            return;
-        }
-        if (current === gridFor) return;
-        gridFor = current;
-        getHealthSlots(current).then((rows) => {
-            if (gridFor === current) grid = buildSignalGrid(rows, SLOT_MINUTES);
-        });
-    });
+    const grids = guide.alongside<SignalGrid | null>(
+        null,
+        () => metric,
+        async (range) => buildSignalGrid(await getHealthSlots(metric, range), SLOT_MINUTES)
+    );
+    const grid = $derived(grids.value);
 
     const metricOptions = $derived<MeasureOption[]>(
         HEALTH_METRICS.filter((option) => metrics.some((m) => m.metric === option.id)).map(
@@ -243,28 +141,9 @@
 
     let rasterWidth = $state(0);
 
-    /* --- wording --------------------------------------------------------------------- */
-
-    function formatDay(date: string): string {
-        const parsed = new Date(`${date}T00:00:00Z`);
-        if (Number.isNaN(parsed.getTime())) return date;
-        return parsed.toLocaleDateString(undefined, {
-            day: 'numeric',
-            month: 'long',
-            year: 'numeric',
-            timeZone: 'UTC',
-        });
-    }
-
     const value = (n: number) => (Math.round(n * 10) / 10).toLocaleString();
     const withUnit = (n: number) => `${value(n)} ${metricUnit(metric)}`.trim();
 </script>
-
-<Seo
-    title="Garmin heart rate, stress and breathing, explained — Buho"
-    description={DESCRIPTION}
-    jsonLd={articleLd}
-/>
 
 {#snippet metricToggle()}
     {#if metricOptions.length > 1}
@@ -277,33 +156,18 @@
     {/if}
 {/snippet}
 
-<GuideArticle contents={STEPS}>
-    <GuideHero kicker="Health guide" source="garmin" title={TITLE}>
-        {#snippet lede()}
-            <p>
-                A Garmin watch takes your pulse every few minutes, night and day as long as it is on
-                your wrist, and writes your breathing and a stress score beside it. Years of it, in
-                the export.
-                {#if blank || (ready && summary)}
-                    {sample ? 'The sample, an invented watch, covers' : 'Yours covers'}
-                    <GuideValue value={blank ? null : summary!.days.toLocaleString()} />
-                    {noun(
-                        blank ? 2 : summary!.days,
-                        'day',
-                        'days'
-                    )}{#if blank || summary!.firstDate}, since <GuideValue
-                            value={blank ? null : formatDay(summary!.firstDate!)}
-                        />{/if}, with <GuideValue
-                        value={blank ? null : readings.toLocaleString()}
-                    />
-                    {noun(blank ? 2 : readings, 'reading', 'readings')}.
-                {/if}
-                Let's explore what's in it.
-            </p>
-        {/snippet}
-    </GuideHero>
+<GuideShell
+    {guide}
+    steps={STEPS}
+    unit={{ one: 'reading', many: 'readings' }}
+    sample="an invented watch"
+>
+    {#snippet lede()}
+        A Garmin watch takes your pulse every few minutes, night and day as long as it is on your
+        wrist, and writes your breathing and a stress score beside it. Years of it, in the export.
+    {/snippet}
 
-    <GuideStep {...step('health-rhythms')}>
+    <GuideStep id="health-rhythms">
         <div class="guide-prose">
             <p>
                 On the wrist, the watch writes three signals: the heart rate in beats a minute, the
@@ -323,7 +187,7 @@
             caption={ownRhythm && day
                 ? `Half an hour of ${formatDay(day)}, from ${clock(rhythmFrom)}. It follows the day picked further down.`
                 : 'An invented half hour.'}
-            ready={true}
+            example
             bare
         >
             <RhythmDots
@@ -345,7 +209,7 @@
 
         <GuideFigure
             caption="Invented beats, the gaps between them in milliseconds: the export holds only the score."
-            ready={true}
+            example
             bare
         >
             <HeartbeatRows />
@@ -364,36 +228,30 @@
         />
     </GuideStep>
 
-    <GuideStep {...step('health-days')}>
+    <GuideStep id="health-days">
         <div class="guide-prose">
             <p>
                 Half an hour is a start. Take a whole day of {metricLabel(metric).toLowerCase()} now,
                 every reading joined to the next, as a curve{#if blank || (ready && day && curve.length > 0)}:
-                    <GuideValue
-                        value={blank ? null : (curve[0]?.points.length ?? 0).toLocaleString()}
-                    />
+                    <GuideValue value={() => (curve[0]?.points.length ?? 0).toLocaleString()} />
                     readings on
-                    <GuideValue value={blank ? null : formatDay(day!)} />{/if}. Where the watch
-                wrote nothing, off the wrist or charging, the curve stops.
+                    <GuideValue value={() => formatDay(day!)} />{/if}. Where the watch wrote
+                nothing, off the wrist or charging, the curve stops.
             </p>
         </div>
 
         <GuideFigure
+            id="health-day"
             caption="Midnight to midnight, one signal at a time."
-            ready={ready && day !== null && curve.length > 0}
-            {placeholder}
+            ready={curve.length > 0}
             placeholderHeight={150}
-            onSample={sampleOffer}
-            {sampling}
             controls={metricToggle}
             bare
         >
-            <div id="health-curve">
-                {#if day}
-                    <DayPicker days={dayList} {day} onChange={(next) => (picked = next)} />
-                    <DayCurves curves={curve} label="{metricLabel(metric)} on {formatDay(day)}" />
-                {/if}
-            </div>
+            {#if day}
+                <DayPicker />
+                <DayCurves curves={curve} label="{metricLabel(metric)} on {formatDay(day)}" />
+            {/if}
         </GuideFigure>
 
         <div class="guide-prose">
@@ -406,11 +264,8 @@
 
         <GuideFigure
             caption="The same day, averaged over five minutes. Blank is the watch off your wrist."
-            ready={ready && day !== null && slots.length > 0 && stops.length > 0}
-            {placeholder}
+            ready={slots.length > 0 && stops.length > 0}
             placeholderHeight={90}
-            onSample={sampleOffer}
-            {sampling}
             bare
         >
             <DayStrip
@@ -426,22 +281,19 @@
             <p>
                 Stand the strip on its end, midnight at the top, and set every day beside the one
                 before{#if blank || (ready && summary)}:
-                    <GuideValue value={blank ? null : summary!.days.toLocaleString()} /> days here{/if}.
-                Years fit in one picture, and a day that stands out can be found in it, then read as
-                a curve again.
+                    <GuideValue value={() => days.length.toLocaleString()} /> days here{/if}. Years
+                fit in one picture, and a day that stands out can be found in it, then read as a
+                curve again.
                 {#if blank || (ready && extremes)}
                     The highest heart rate of the export is on one of those days:
-                    <GuideValue value={blank ? null : value(extremes!.high)} /> bpm, on
-                    <GuideValue value={blank ? null : formatDay(extremes!.highAt.slice(0, 10))} />
-                    at <GuideValue value={blank ? null : extremes!.highAt.slice(11, 16)} />.
+                    <GuideValue value={() => value(extremes!.high)} /> bpm, on
+                    <GuideValue value={() => formatDay(extremes!.highAt)} />
+                    at <GuideValue value={() => extremes!.highAt.slice(11, 16)} />.
                     {#if ready && extremes}
-                        <button
-                            type="button"
-                            class="show-day"
-                            onclick={() => extremes && showDay(extremes.highAt)}
-                        >
-                            Show that day
-                        </button>
+                        <ShowDay
+                            date={extremes.highAt.slice(0, 10)}
+                            onShow={() => (metric = 'heart_rate')}
+                        />
                     {/if}
                 {/if}
             </p>
@@ -449,11 +301,8 @@
 
         <GuideFigure
             caption="One column per day, midnight at the top. Drag under the grid to zoom into some days, beside it into some hours."
-            ready={ready && grid !== null && grid.dayCount > 0 && stops.length > 0}
-            {placeholder}
+            ready={grid !== null && grid.dayCount > 0 && stops.length > 0}
             placeholderHeight={420}
-            onSample={sampleOffer}
-            {sampling}
             bare
         >
             <div class="raster" bind:clientWidth={rasterWidth}>
@@ -474,27 +323,11 @@
             <a class="guide-cta" href={resolve('/health/explore')}>Open the Explorer</a>
         </div>
     </GuideStep>
-</GuideArticle>
+</GuideShell>
 
 <style>
     .raster {
         width: 100%;
         min-height: 420px;
-    }
-
-    .show-day {
-        margin-left: 0.25rem;
-        padding: 0.15rem 0.7rem;
-        border: 1px solid hsl(var(--border-strong));
-        border-radius: var(--radius-pill);
-        background: hsl(var(--background));
-        font-size: var(--text-small);
-        color: hsl(var(--foreground));
-        cursor: pointer;
-        vertical-align: middle;
-    }
-
-    .show-day:hover {
-        border-color: var(--module-accent);
     }
 </style>

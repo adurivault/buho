@@ -2,7 +2,7 @@
     import RankedBars, { type RankedRow } from '#lib/components/guide/RankedBars.svelte';
     import type { PlayReasons, ReasonCount } from '#lib/data/queries/listeningGuideQueries.ts';
     import { formatPlayReason } from '#lib/utils/spotify.ts';
-    import { percent } from '#lib/visualizations/listeningGuide.ts';
+    import { percent } from '#lib/utils/format.ts';
 
     /**
      * Why plays started, beside why they stopped: two short ranked lists, each

@@ -9,7 +9,6 @@ import {
     guessWords,
     offsetLabel,
     ordinal,
-    percent,
     rankBy,
     sqlScalar,
     utcMoment,
@@ -154,12 +153,6 @@ describe('rankBy', () => {
 });
 
 describe('wording', () => {
-    it('rounds a share and never shows a small one as nothing', () => {
-        expect(percent(0.391)).toBe(`${(39).toLocaleString()}%`);
-        expect(percent(0.001)).toBe('<1%');
-        expect(percent(0)).toBe('0%');
-    });
-
     it('writes ranks in English', () => {
         expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 101].map(ordinal)).toEqual(
             ['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd', '101st'].map(

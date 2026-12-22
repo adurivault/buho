@@ -1,17 +1,7 @@
-<script lang="ts" module>
-    export interface GuideContentsEntry {
-        /** The step's anchor, as on its `GuideStep`. */
-        id: string;
-        number: number;
-        title: string;
-        /** The part of the guide the step opens, named over it in the list. */
-        part?: string;
-    }
-</script>
-
 <script lang="ts">
-    import type { Snippet } from 'svelte';
-    import { onMount } from 'svelte';
+    import { type Snippet, onMount } from 'svelte';
+    import type { GuideStepEntry } from '#lib/guide/guide.svelte.ts';
+    import { pad } from '#lib/utils/dates.ts';
 
     /**
      * A guide laid out as an article: one reading column for the prose, figures
@@ -23,19 +13,19 @@
      * component's.
      */
     interface Props {
-        /** The steps, for the contents list. Leave empty for none. */
-        contents?: GuideContentsEntry[];
+        /** The steps, for the contents list. */
+        contents: GuideStepEntry[];
         children: Snippet;
     }
 
-    let { contents = [], children }: Props = $props();
+    let { contents, children }: Props = $props();
 
     let current = $state<string | null>(null);
 
     // The step being read is the last one whose top has passed the upper third
     // of the window, so a long step stays current while it is read.
     onMount(() => {
-        if (contents.length === 0 || typeof IntersectionObserver === 'undefined') return;
+        if (typeof IntersectionObserver === 'undefined') return;
         const visible = new Set<string>();
         const observer = new IntersectionObserver(
             (entries) => {
@@ -56,33 +46,28 @@
     });
 </script>
 
-<div class="guide-article" class:has-contents={contents.length > 0}>
+<div class="guide-article">
     <div class="main">
         {@render children()}
     </div>
 
-    {#if contents.length > 0}
-        <nav class="contents" aria-label="Steps of this guide">
-            <p class="contents-title">In this guide</p>
-            <ol>
-                {#each contents as entry (entry.id)}
-                    {#if entry.part}
-                        <li class="part" aria-hidden="true">{entry.part}</li>
-                    {/if}
-                    <li>
-                        <a
-                            href="#{entry.id}"
-                            class:current={current === entry.id}
-                            aria-current={current === entry.id ? 'location' : undefined}
-                        >
-                            <span class="n">{String(entry.number).padStart(2, '0')}</span>
-                            <span>{entry.title}</span>
-                        </a>
-                    </li>
-                {/each}
-            </ol>
-        </nav>
-    {/if}
+    <nav class="contents" aria-label="Steps of this guide">
+        <p class="contents-title">In this guide</p>
+        <ol>
+            {#each contents as entry, index (entry.id)}
+                <li>
+                    <a
+                        href="#{entry.id}"
+                        class:current={current === entry.id}
+                        aria-current={current === entry.id ? 'location' : undefined}
+                    >
+                        <span class="n">{pad(index + 1)}</span>
+                        <span>{entry.title}</span>
+                    </a>
+                </li>
+            {/each}
+        </ol>
+    </nav>
 </div>
 
 <style>
@@ -106,7 +91,7 @@
     }
 
     @media (min-width: 1240px) {
-        .guide-article.has-contents {
+        .guide-article {
             display: grid;
             grid-template-columns: minmax(0, 1fr) 13rem;
             gap: 4.5rem;
@@ -144,21 +129,6 @@
         padding: 0;
         list-style: none;
         border-left: 1px solid hsl(var(--border));
-    }
-
-    .contents .part {
-        margin: 0.9rem 0 0.2rem -1px;
-        padding-left: 0.85rem;
-        border-left: 2px solid transparent;
-        font-size: var(--text-label);
-        font-weight: 600;
-        letter-spacing: 0.05em;
-        text-transform: uppercase;
-        color: hsl(var(--muted-foreground) / 0.8);
-    }
-
-    .contents .part:first-child {
-        margin-top: 0;
     }
 
     .contents a {
@@ -237,11 +207,6 @@
         font-variant-numeric: tabular-nums;
         color: var(--module-accent);
         white-space: nowrap;
-    }
-
-    /* A figure a link or a button scrolls to, inside a part. */
-    .guide-article :global(.guide-anchor) {
-        scroll-margin-top: 2rem;
     }
 
     /* The way on, at the end of a guide. */

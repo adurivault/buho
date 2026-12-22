@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DayReading } from '#lib/data/queries/healthGuideQueries.ts';
 import {
-    clock,
     dayCurves,
-    dayExtremes,
-    focusDay,
     formatEvery,
     EXAMPLE_RHYTHM,
     labelledReadings,
@@ -50,32 +47,11 @@ describe('dayCurves', () => {
     });
 });
 
-describe('dayExtremes', () => {
-    it('finds the lowest and highest reading of a signal, with when', () => {
-        expect(
-            dayExtremes(
-                [
-                    reading('heart_rate', 60, 48),
-                    reading('heart_rate', 1100, 140),
-                    reading('stress', 0, 99),
-                ],
-                'heart_rate'
-            )
-        ).toEqual({ low: reading('heart_rate', 60, 48), high: reading('heart_rate', 1100, 140) });
-        expect(dayExtremes([], 'heart_rate')).toBeNull();
-    });
-});
-
 describe('wording', () => {
     it('words how often a signal was written', () => {
         expect(formatEvery(20)).toBe('every 20 seconds');
         expect(formatEvery(60)).toBe('every minute');
         expect(formatEvery(180)).toBe('every 3 minutes');
-    });
-
-    it('reads a minute of the day as a clock', () => {
-        expect(clock(68)).toBe('01:08');
-        expect(clock(1234)).toBe('20:34');
     });
 });
 
@@ -160,16 +136,5 @@ describe('slotAverages', () => {
             { slot: 120, value: 62 },
             { slot: 122, value: 80 },
         ]);
-    });
-});
-
-describe('focusDay', () => {
-    it('opens on a full day, not the record', () => {
-        const days = Array.from({ length: 11 }, (_, index) => ({
-            date: `2024-03-${String(index + 1).padStart(2, '0')}`,
-            readings: index === 10 ? 9_000 : 100 + index,
-        }));
-        expect(focusDay(days)).toBe('2024-03-10');
-        expect(focusDay([])).toBeNull();
     });
 });

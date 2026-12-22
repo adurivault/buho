@@ -1,5 +1,5 @@
 import type { DayCurve } from '#lib/components/guide/DayCurves.svelte';
-import type { DayReading, HealthDay } from '#lib/data/queries/healthGuideQueries.ts';
+import type { DayReading } from '#lib/data/queries/healthGuideQueries.ts';
 import { HEALTH_METRICS } from '#lib/types/health.ts';
 import type { RecordLine } from './jsonListing';
 
@@ -186,22 +186,6 @@ export function dayCurves(readings: DayReading[]): DayCurve[] {
     })).filter((curve) => curve.points.length > 0);
 }
 
-/** The lowest and the highest reading of one metric that day, with when. */
-export function dayExtremes(
-    readings: DayReading[],
-    metric: string
-): { low: DayReading; high: DayReading } | null {
-    const own = readings.filter((reading) => reading.metric === metric);
-    if (own.length === 0) return null;
-    let low = own[0];
-    let high = own[0];
-    for (const reading of own) {
-        if (reading.value < low.value) low = reading;
-        if (reading.value > high.value) high = reading;
-    }
-    return { low, high };
-}
-
 /** "every 2 minutes", "every 45 seconds". */
 export function formatEvery(seconds: number): string {
     if (seconds < 50) {
@@ -210,17 +194,4 @@ export function formatEvery(seconds: number): string {
     }
     const n = Math.round(seconds / 60);
     return n === 1 ? 'every minute' : `every ${n.toLocaleString()} minutes`;
-}
-
-/** Minutes after midnight on a clock: "04:12". */
-export function clock(minute: number): string {
-    const whole = Math.round(minute);
-    return `${String(Math.floor(whole / 60) % 24).padStart(2, '0')}:${String(whole % 60).padStart(2, '0')}`;
-}
-
-/** A full day, but not the record. */
-export function focusDay(days: HealthDay[]): string | null {
-    if (days.length === 0) return null;
-    const ranked = [...days].sort((a, b) => a.readings - b.readings || (a.date < b.date ? -1 : 1));
-    return ranked[Math.round(0.85 * (ranked.length - 1))].date;
 }

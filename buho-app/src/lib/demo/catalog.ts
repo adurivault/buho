@@ -357,7 +357,7 @@ const BAND_SOLO = [
  * one place invention is safe — you would not recognise the real ones either,
  * which is exactly what makes them the tail.
  */
-export function makeArtistName(random: Random): string {
+function makeArtistName(random: Random): string {
     const roll = random.float();
     if (roll < 0.25) return random.pick(BAND_SOLO);
     if (roll < 0.55) return `The ${random.pick(BAND_NOUNS)}`;

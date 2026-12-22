@@ -68,7 +68,7 @@ describe('entriesFromZip — oversized archives', () => {
         expect(await entry.text()).toBe('{"messages":[],"padding":"xxxxxxxx"}');
     });
 
-    it('opens binary formats a parser can read, and flags them as binary', async () => {
+    it('opens binary formats a parser can read', async () => {
         const zip = new JSZip();
         zip.file('UploadedFiles/jules.marin_123.fit', new Uint8Array([0x0e, 0x10, 0x9c, 0x08]));
         zip.file('UploadedFiles/photo.jpg', 'not for us');
@@ -77,18 +77,7 @@ describe('entriesFromZip — oversized archives', () => {
         const entries = await entriesFromZip(fakeZip('garmin.zip', bytes.length, bytes));
 
         expect(entries.map((e) => e.name)).toEqual(['jules.marin_123.fit']);
-        expect(entries[0].binary).toBe(true);
         expect(Array.from(await entries[0].bytes())).toEqual([0x0e, 0x10, 0x9c, 0x08]);
-    });
-
-    it('leaves text entries unflagged', async () => {
-        const zip = new JSZip();
-        zip.file('messages/inbox/alice_1/message_1.json', '{"messages":[]}');
-        const bytes = await zip.generateAsync({ type: 'uint8array' });
-
-        const [entry] = await entriesFromZip(fakeZip('ok.zip', bytes.length, bytes));
-
-        expect(entry.binary).toBeFalsy();
     });
 
     /**
@@ -222,9 +211,9 @@ describe('collectDrop — an Apple Photos library', () => {
             resources: { 'derivatives.json': new Uint8Array([5]) },
         });
         const entries = await collectDrop(dropOf(library)).read();
-        expect(entries.map((entry) => [entry.path, entry.binary])).toEqual([
-            ['Photos Library.photoslibrary/database/Photos.sqlite', true],
-            ['Photos Library.photoslibrary/database/Photos.sqlite-wal', true],
+        expect(entries.map((entry) => entry.path)).toEqual([
+            'Photos Library.photoslibrary/database/Photos.sqlite',
+            'Photos Library.photoslibrary/database/Photos.sqlite-wal',
         ]);
     });
 

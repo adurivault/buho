@@ -1,7 +1,8 @@
 import * as db from '#lib/data/db/index.ts';
-import { moduleById, type ModuleId } from '#lib/data/modules.ts';
-import { readDrop } from '#lib/data/sources/registry.ts';
+import type { ModuleId } from '#lib/data/modules.ts';
+import { readDrop, type DropResult } from '#lib/data/sources/registry.ts';
 import type { ImportEntry } from '#lib/data/sources/types.ts';
+import type { MessageRow } from '#lib/types/messages.ts';
 import { bucket, durationBucket, fileBucket } from '#lib/analytics.ts';
 import { buildMessageRows } from './buildRows';
 import { ImportError, type ImportStage } from './errors';
@@ -42,8 +43,8 @@ export interface ImportHooks {
     isSample(module: ModuleId): boolean;
     /** The sample in this module was dropped to make room for real rows. */
     sampleReplaced(module: ModuleId): void;
-    /** Positions are about to be written — any enrichment running is now stale. */
-    positionsIncoming(): void;
+    /** This module is about to be written: whatever reads its rows has to stop. */
+    moduleIncoming(module: ModuleId): Promise<void>;
 }
 
 export interface ImportOutcome {
@@ -54,30 +55,53 @@ export interface ImportOutcome {
     files: number;
 }
 
-/**
- * Which services are behind a set of rows.
- *
- * Every table that several exports share carries the catalog id of whichever
- * one wrote each row — `plays.source`, `location_segments.source`,
- * `messages.network` — so the same helper names the services in all of them.
- */
-function servicesIn<T>(rows: T[], of: (row: T) => string): string[] {
-    return [...new Set(rows.map(of))].sort();
+/** One module's share of a drop: what to store, and how to count it. */
+interface ModuleLoad {
+    module: ModuleId;
+    /** What the progress line calls the rows. */
+    noun: string;
+    rows: number;
+    /** Rows per export they came from, by catalog id. */
+    services: Map<string, number>;
+    store(): Promise<void>;
 }
 
-/**
- * Rows per *export*, so an import can say which service it was mostly about.
- *
- * The row-level `source` column is what makes this possible without a second
- * pass: every shared table already records which export wrote each row.
- */
-function tally(totals: Map<string, number>, service: string, rows: number): void {
-    if (rows > 0) totals.set(service, (totals.get(service) ?? 0) + rows);
+function moduleLoad<Row>(
+    module: ModuleId,
+    noun: string,
+    rows: Row[],
+    table: db.TableSpec<Row>,
+    /** Stored next to the rows and not tallied with them, which count a module in one unit. */
+    storeBeside: () => Promise<void> = async () => {}
+): ModuleLoad {
+    const serviceOf = db.exportOf(table);
+    const services = new Map<string, number>();
+    for (const row of rows) {
+        const service = serviceOf(row);
+        services.set(service, (services.get(service) ?? 0) + 1);
+    }
+    const store = async () => {
+        await db.insertRows(table, rows);
+        await storeBeside();
+    };
+    return { module, noun, rows: rows.length, services, store };
 }
 
-/** Same, for the tables several exports write to at once. */
-function tallyBy<T>(totals: Map<string, number>, rows: T[], of: (row: T) => string): void {
-    for (const row of rows) tally(totals, of(row), 1);
+/** What a drop puts in each module. */
+function moduleLoads(drop: DropResult, messages: MessageRow[]): ModuleLoad[] {
+    return [
+        moduleLoad('listening', 'plays', drop.plays, db.PLAYS_TABLE),
+        moduleLoad('messages', 'messages', messages, db.MESSAGES_TABLE),
+        moduleLoad('activity', 'entries', drop.activity, db.GOOGLE_ACTIVITY_TABLE),
+        moduleLoad('positions', 'positions', drop.positions, db.LOCATION_SEGMENTS_TABLE),
+        moduleLoad('steps', 'step packets', drop.steps, db.STEP_PACKETS_TABLE, () =>
+            db.insertRows(db.GAIT_READINGS_TABLE, drop.gait)
+        ),
+        moduleLoad('health', 'health readings', drop.health, db.HEALTH_READINGS_TABLE),
+        moduleLoad('photos', 'photos', drop.photos, db.PHOTOS_TABLE, () =>
+            db.insertRows(db.PHOTO_FACES_TABLE, drop.photoFaces)
+        ),
+    ].filter((load) => load.rows > 0);
 }
 
 /** The export a drop was mostly about — the one line that names an import. */
@@ -107,7 +131,7 @@ function dominant(totals: Map<string, number>): string {
  */
 async function replaceSample(module: ModuleId, hooks: ImportHooks): Promise<void> {
     if (!hooks.isSample(module)) return;
-    await db.dropTable(moduleById(module).table);
+    await db.dropTable(db.tableOf(module));
     hooks.sampleReplaced(module);
 }
 
@@ -121,7 +145,7 @@ async function replaceSample(module: ModuleId, hooks: ImportHooks): Promise<void
  * land where they belong.
  *
  * Imports **accumulate**, always: re-importing the same file is a no-op thanks
- * to the dedupe in each `db.insert*`. Sample data is the one exception and is
+ * to the dedupe in `insertRows`. Sample data is the one exception and is
  * dropped on the way in, module by module — see {@link replaceSample}.
  *
  * @throws {ImportError} When the drop holds nothing Buho can store.
@@ -145,36 +169,34 @@ export async function runImport(
         message: 'Working out what you dropped...',
         progress: 0.2,
     });
-    const {
-        plays,
-        positions,
-        steps,
-        gait,
-        health,
-        threads,
-        activity,
-        photos,
-        photoFaces,
-        unrecognisedFiles,
-        failedParsers,
-        parserErrors,
-    } = await readDrop(entries);
+    const drop = await readDrop(entries);
+    const { failures, unrecognisedFiles, threads } = drop;
+    for (const { parser, error } of failures) hooks.parserFailed(parser, error);
 
-    for (const parser of failedParsers) hooks.parserFailed(parser, parserErrors.get(parser));
+    if (threads.length) {
+        hooks.progress({
+            status: 'parsing',
+            message: `Reading ${threads.length.toLocaleString()} conversations...`,
+            progress: 0.25,
+        });
+    }
+    const loads = moduleLoads(drop, buildMessageRows(threads));
 
-    if (
-        !plays.length &&
-        !positions.length &&
-        !steps.length &&
-        !threads.length &&
-        !activity.length &&
-        !photos.length
-    ) {
+    if (loads.length === 0) {
+        if (threads.length || drop.gait.length) {
+            // Recognised, but empty: a conversation with no messages, walking
+            // measures with no step to go with. Silently reporting success would
+            // look like the drop was ignored.
+            throw new ImportError(
+                'recognised-empty',
+                'Those files were recognised but hold nothing to import — an empty conversation, or an export with no history in it.'
+            );
+        }
         throw new ImportError(
             // A parser blew up on everything it claimed, so the drop was
             // recognised — reporting it as unreadable would send us looking at
             // the export instead of at the bug.
-            failedParsers.length ? 'recognised-empty' : 'unrecognised',
+            failures.length ? 'recognised-empty' : 'unrecognised',
             `Nothing Buho reads in ${entries.length.toLocaleString()} file${entries.length > 1 ? 's' : ''}. Here's what it can read: Spotify's *extended* streaming history, a Deezer .xlsx, a Last.fm scrobbles .json, a Google Timeline export, Takeout's My Activity as JSON, Messenger or Instagram archives, WhatsApp .txt chats, a Garmin export, an Apple Health export, or an Apple Photos library.`
         );
     }
@@ -193,153 +215,53 @@ export async function runImport(
     const report: ImportReport = { modules: [], unrecognisedFiles };
     const rowsByService = new Map<string, number>();
 
-    if (plays.length) {
+    for (const [index, { module, noun, rows, services, store }] of loads.entries()) {
         hooks.progress({
             status: 'importing',
-            message: `Importing ${plays.length.toLocaleString()} plays...`,
-            progress: 0.4,
+            message: `Importing ${rows.toLocaleString()} ${noun}...`,
+            progress: 0.4 + (0.55 * index) / loads.length,
         });
-        await replaceSample('listening', hooks);
-        await db.insertPlays(plays);
-        report.modules.push({
-            module: 'listening',
-            rows: plays.length,
-            services: servicesIn(plays, (play) => play.source),
-        });
-        tallyBy(rowsByService, plays, (play) => play.source);
-    }
-
-    if (threads.length) {
-        hooks.progress({
-            status: 'parsing',
-            message: `Reading ${threads.length.toLocaleString()} conversations...`,
-            progress: 0.5,
-        });
-        const { rows } = buildMessageRows(threads);
-
-        if (rows.length > 0) {
-            hooks.progress({
-                status: 'importing',
-                message: `Importing ${rows.length.toLocaleString()} messages...`,
-                progress: 0.55,
-            });
-            await replaceSample('messages', hooks);
-            await db.insertMessages(rows);
-            report.modules.push({
-                module: 'messages',
-                rows: rows.length,
-                services: servicesIn(threads, (thread) => thread.network),
-            });
-            for (const thread of threads) {
-                tally(rowsByService, thread.network, thread.messages.length);
-            }
+        await hooks.moduleIncoming(module);
+        await replaceSample(module, hooks);
+        await store();
+        report.modules.push({ module, rows, services: [...services.keys()].sort() });
+        for (const [service, count] of services) {
+            rowsByService.set(service, (rowsByService.get(service) ?? 0) + count);
         }
     }
 
-    if (activity.length) {
-        hooks.progress({
-            status: 'importing',
-            message: `Importing ${activity.length.toLocaleString()} entries...`,
-            progress: 0.65,
-        });
-        await replaceSample('activity', hooks);
-        await db.insertGoogleActivity(activity);
-        report.modules.push({
-            module: 'activity',
-            rows: activity.length,
-            services: ['google-activity'],
-        });
-        tally(rowsByService, 'google-activity', activity.length);
-    }
-
-    if (positions.length) {
-        hooks.progress({
-            status: 'importing',
-            message: `Importing ${positions.length.toLocaleString()} positions...`,
-            progress: 0.75,
-        });
-        hooks.positionsIncoming();
-        // Rebuilt from the full table by the geo enrichment, so it is always
-        // stale once new points land.
-        await db.dropTable('position_days');
-        await replaceSample('positions', hooks);
-        await db.insertLocationSegments(positions);
-        report.modules.push({
-            module: 'positions',
-            rows: positions.length,
-            services: servicesIn(positions, (segment) => segment.source),
-        });
-        tallyBy(rowsByService, positions, (segment) => segment.source);
-    }
-
-    if (steps.length) {
-        hooks.progress({
-            status: 'importing',
-            message: `Importing ${steps.length.toLocaleString()} step packets...`,
-            progress: 0.85,
-        });
-        await replaceSample('steps', hooks);
-        await db.insertStepPackets(steps);
-        report.modules.push({
-            module: 'steps',
-            rows: steps.length,
-            services: servicesIn(steps, (packet) => packet.source),
-        });
-        tallyBy(rowsByService, steps, (packet) => packet.source);
-    }
-
-    // Read beside the step counts, in the same module, and not counted with
-    // them: the report and the analytics tally the module in packets.
-    if (gait.length) await db.insertGaitReadings(gait);
-
-    if (health.length) {
-        hooks.progress({
-            status: 'importing',
-            message: `Importing ${health.length.toLocaleString()} health readings...`,
-            progress: 0.92,
-        });
-        await replaceSample('health', hooks);
-        await db.insertHealthReadings(health);
-        report.modules.push({ module: 'health', rows: health.length, services: ['garmin'] });
-        tally(rowsByService, 'garmin', health.length);
-    }
-
-    if (photos.length) {
-        hooks.progress({
-            status: 'importing',
-            message: `Importing ${photos.length.toLocaleString()} photos...`,
-            progress: 0.95,
-        });
-        await replaceSample('photos', hooks);
-        await db.insertPhotos(photos);
-        // Beside the photos, like gait readings beside steps: not tallied.
-        if (photoFaces.length) await db.insertPhotoFaces(photoFaces);
-        report.modules.push({
-            module: 'photos',
-            rows: photos.length,
-            services: servicesIn(photos, (photo) => photo.source),
-        });
-        tallyBy(rowsByService, photos, (photo) => photo.source);
-    }
-
-    if (report.modules.length === 0) {
-        // Recognised, but empty: a conversation with no messages, an export
-        // whose history section is blank. Silently reporting success would look
-        // like the drop was ignored.
-        throw new ImportError(
-            'recognised-empty',
-            'Those files were recognised but hold nothing to import — an empty conversation, or an export with no history in it.'
-        );
-    }
-
-    return { report, rowsByService, failedParsers, files: entries.length };
+    return {
+        report,
+        rowsByService,
+        failedParsers: failures.map(({ parser }) => parser),
+        files: entries.length,
+    };
 }
 
-/** How the files were handed over, as the import analytics reports it. */
-export interface ImportContext {
-    pick: string;
-    surface: string;
-    expected: string;
+/**
+ * How the files were handed over, for the import analytics.
+ *
+ * `pick` and `surface` are two questions, not one: dropping onto the window and
+ * dropping into the dialog are the same gesture in different places, and which
+ * of the two is failing is only answerable if they are told apart.
+ */
+export type ImportPick = 'drop' | 'file' | 'folder';
+export type ImportSurface =
+    'window' | 'dialog' | 'onboarding' | 'source-page' | 'module' | 'calendar' | 'unknown';
+
+export interface ImportOrigin {
+    pick?: ImportPick;
+    surface?: ImportSurface;
+    /**
+     * The export the user said they were about to drop, where they were asked —
+     * only the onboarding funnel asks. Everywhere else the format is sniffed and
+     * nothing is declared, so this is the one place "what they meant to import"
+     * can be compared with what actually arrived.
+     */
+    expected?: string;
+}
+
+export interface ImportContext extends Required<ImportOrigin> {
     /** Whether the drop landed on an app that already held data. */
     adding: boolean;
 }

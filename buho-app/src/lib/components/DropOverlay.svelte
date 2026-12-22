@@ -1,6 +1,6 @@
 <script lang="ts">
     import { dataStore } from '#lib/stores/dataStore.svelte.ts';
-    import { uiStore } from '#lib/stores/uiStore.svelte.ts';
+    import { modals } from '#lib/stores/modals.svelte.ts';
     import { collectDrop } from '#lib/data/import/entries.ts';
     import { warmUpDuckDB } from '#lib/data/db/index.ts';
     import { DATA_MODULES } from '#lib/data/modules.ts';
@@ -30,7 +30,7 @@
     let depth = $state(0);
 
     /** Stood down while a modal owns the screen, or while an import is running. */
-    const standingBy = $derived(uiStore.modalOpen || !!dataStore.loading);
+    const standingBy = $derived(modals.open || !!dataStore.loading);
     const showing = $derived(depth > 0 && !standingBy);
 
     /**

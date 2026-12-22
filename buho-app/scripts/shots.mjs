@@ -105,7 +105,7 @@ const PAGES = [
         shots: [
             wholePage('listening'),
             { file: 'listening-constellation', region: '.constellation-layout' },
-            { file: 'listening-artists', region: '.chart-placeholder.sunburst' },
+            { file: 'listening-artists', region: 'section[aria-label="Treemap"]' },
         ],
     },
     {
@@ -113,7 +113,7 @@ const PAGES = [
         shots: [
             wholePage('positions'),
             { file: 'positions-constellation', region: '.constellation-layout' },
-            { file: 'positions-map', region: 'aside .sunburst-host', before: frameDemoCity },
+            { file: 'positions-map', region: 'section[aria-label="Map"]', before: frameDemoCity },
         ],
     },
     {
@@ -121,7 +121,7 @@ const PAGES = [
         shots: [
             wholePage('messages'),
             { file: 'messages-constellation', region: '.constellation-layout' },
-            { file: 'messages-conversations', region: '.chart-placeholder.ranking' },
+            { file: 'messages-conversations', region: 'section[aria-label="Contact ranking"]' },
         ],
     },
     {
@@ -129,7 +129,7 @@ const PAGES = [
         shots: [
             wholePage('activity'),
             { file: 'activity-constellation', region: '.constellation-layout' },
-            { file: 'activity-services', region: '.chart-placeholder.ranking' },
+            { file: 'activity-services', region: 'section[aria-label="Treemap"]' },
         ],
     },
     {
@@ -137,7 +137,7 @@ const PAGES = [
         shots: [
             wholePage('steps'),
             { file: 'steps-constellation', region: '.constellation-layout' },
-            { file: 'steps-cadence', region: '.chart-placeholder.ranking' },
+            { file: 'steps-cadence', region: 'section[aria-label="Cadence distribution"]' },
         ],
     },
     {

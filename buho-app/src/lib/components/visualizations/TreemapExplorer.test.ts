@@ -3,34 +3,47 @@ import '@testing-library/jest-dom/vitest';
 import { describe, expect, test, vi } from 'vitest';
 import TreemapExplorer from './TreemapExplorer.svelte';
 import { ExplorerFiltersStore } from '#lib/stores/explorerFilters.svelte.ts';
-import { buildPathHierarchy, type SunburstNode } from '#lib/visualizations/sunburstHierarchy.ts';
+import { buildPathHierarchy, type TreemapNode } from '#lib/visualizations/treemapHierarchy.ts';
 
-const album = (name: string, ...tracks: number[]): SunburstNode => ({
+const album = (name: string, ...tracks: number[]): TreemapNode => ({
     name,
-    children: tracks.map((value, i) => ({ name: `${name} ${i + 1}`, value })),
+    filterKey: 'album_name',
+    children: tracks.map((value, i) => ({
+        name: `${name} ${i + 1}`,
+        filterKey: 'track_name',
+        value,
+    })),
+});
+const artist = (name: string, ...albums: TreemapNode[]): TreemapNode => ({
+    name,
+    filterKey: 'artist_name',
+    children: albums,
 });
 
-const DATA: SunburstNode = {
+const DATA: TreemapNode = {
     name: 'All artists',
     children: [
-        { name: 'The Lanterns', children: [album('Low Tide', 3000, 1000), album('Paper', 1500)] },
-        { name: 'Mira Vale', children: [album('Glasshouse', 2000), album('Static', 1500)] },
+        artist('The Lanterns', album('Low Tide', 3000, 1000), album('Paper', 1500)),
+        artist('Mira Vale', album('Glasshouse', 2000), album('Static', 1500)),
     ],
 };
 
-const KEY_BY_DEPTH = { 1: 'artist_name', 2: 'album_name', 3: 'track_name' };
+const LEVELS = [
+    { key: 'artist_name', other: 'Other artists' },
+    { key: 'album_name', other: 'Other albums' },
+    { key: 'track_name', other: 'Other tracks' },
+];
 
-function setup(onLeafOpen?: (node: SunburstNode, event: MouseEvent) => boolean) {
+function setup(data = DATA) {
     const filters = new ExplorerFiltersStore();
     render(TreemapExplorer, {
         props: {
-            data: DATA,
+            data,
             width: 800,
             height: 600,
             filters,
-            keyByDepth: KEY_BY_DEPTH,
+            levels: LEVELS,
             rootLabel: 'All artists',
-            onLeafOpen,
         },
     });
     return filters;
@@ -132,7 +145,7 @@ describe('TreemapExplorer', () => {
                 width: 800,
                 height: 600,
                 filters: new ExplorerFiltersStore(),
-                keyByDepth: KEY_BY_DEPTH,
+                levels: LEVELS,
                 rootLabel: 'All artists',
             },
         });
@@ -170,13 +183,26 @@ describe('TreemapExplorer', () => {
         expect(filters.activeFilters).toEqual({ artist_name: 'Mira Vale', album_name: 'Static' });
     });
 
-    test('an open handler that takes the click leaves the filter alone', async () => {
-        const onLeafOpen = vi.fn(() => true);
-        const filters = setup(onLeafOpen);
-        await fireEvent.click(tile('Mira Vale'));
+    test('⌘-click opens a tile’s link and leaves the filter alone', async () => {
+        const open = vi.spyOn(window, 'open').mockReturnValue(null);
+        const linked = artist('Mira Vale', album('Static', 1500));
+        const filters = setup({
+            name: 'All artists',
+            children: [{ ...linked, href: 'https://example.org/mira-vale' }],
+        });
 
-        expect(onLeafOpen).toHaveBeenCalled();
+        await fireEvent.click(tile('Mira Vale'), { metaKey: true });
+        expect(open).toHaveBeenCalledWith(
+            'https://example.org/mira-vale',
+            '_blank',
+            expect.stringContaining('noopener')
+        );
         expect(filters.activeFilters).toEqual({});
+
+        await fireEvent.click(tile('Mira Vale'));
+        expect(open).toHaveBeenCalledTimes(1);
+        expect(filters.activeFilters).toEqual({ artist_name: 'Mira Vale' });
+        open.mockRestore();
     });
 
     test('opening a group lights every tile in it, and its "—" takes no click', async () => {
@@ -198,7 +224,10 @@ describe('TreemapExplorer', () => {
                 width: 800,
                 height: 600,
                 filters,
-                keyByDepth: { 1: 'action', 2: 'site', 3: 'first_word', 4: 'label' },
+                levels: ['action', 'site', 'first_word', 'label'].map((key) => ({
+                    key,
+                    other: 'Other',
+                })),
                 rootLabel: 'All activity',
             },
         });
@@ -225,7 +254,7 @@ describe('TreemapExplorer', () => {
                 width: 800,
                 height: 600,
                 filters: new ExplorerFiltersStore(),
-                keyByDepth: KEY_BY_DEPTH,
+                levels: LEVELS,
                 rootLabel: 'All artists',
             },
         });

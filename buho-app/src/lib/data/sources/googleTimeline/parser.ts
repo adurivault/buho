@@ -1,7 +1,7 @@
 import { parseTimelineData } from '#lib/data/sources/googleTimeline/parse.ts';
 import type { LocationSegment } from '#lib/types/positions.ts';
 import type { RawTimelineEntry } from './types';
-import type { ImportEntry, SourceParser } from '../types';
+import type { ImportEntry, SourceParser, ParsedRows } from '../types';
 
 /**
  * Google Timeline's location history.
@@ -18,10 +18,8 @@ function toEntryArray(data: unknown): RawTimelineEntry[] {
     return [];
 }
 
-export const googleTimelineParser: SourceParser<'positions'> = {
+export const googleTimelineParser: SourceParser = {
     id: 'google-timeline',
-    label: 'Google Timeline',
-    dataset: 'positions',
 
     match(entry: ImportEntry, peek: string): number {
         // Shape, never the path alone: a Takeout ships plenty of unrelated JSON
@@ -38,7 +36,7 @@ export const googleTimelineParser: SourceParser<'positions'> = {
         return /location.?history|timeline/i.test(entry.path) ? 3 : 2;
     },
 
-    async parse(entries: ImportEntry[]): Promise<LocationSegment[]> {
+    async parse(entries: ImportEntry[]): Promise<ParsedRows> {
         const segments: LocationSegment[] = [];
 
         // One file at a time, and nothing kept from it beyond the segments: a
@@ -58,6 +56,6 @@ export const googleTimelineParser: SourceParser<'positions'> = {
             }
         }
 
-        return segments;
+        return { positions: segments };
     },
 };

@@ -42,7 +42,7 @@ export interface DialGeometry {
 }
 
 /** Fraction of a turn, clockwise from the top, of a point at offset (dx, dy) from the centre. */
-export function turnAt(dx: number, dy: number): number {
+function turnAt(dx: number, dy: number): number {
     const turn = (Math.atan2(dy, dx) + Math.PI / 2) / (2 * Math.PI);
     return turn < 0 ? turn + 1 : turn >= 1 ? turn - 1 : turn;
 }

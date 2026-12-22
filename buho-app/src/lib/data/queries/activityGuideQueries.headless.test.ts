@@ -1,5 +1,3 @@
-// @vitest-environment node
-//
 // The Google activity guide's queries against the real DuckDB engine.
 //
 // The entries go in through the parser and the table's own staging spec, so
@@ -7,14 +5,9 @@
 // same video watched twice, one search typed in two cases, a followed result
 // wrapped in Google's redirect, a Chrome visit that no search led to. Times sit around midday UTC so the stored
 // local dates do not move with the time zone the suite runs in.
-import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
-import {
-    headlessQuery,
-    openHeadlessDuckDB,
-    type HeadlessConnection,
-    type HeadlessDuckDB,
-} from '../db/headless.testutil';
-import { GOOGLE_ACTIVITY_TABLE } from '../db/activity';
+import { describe, it, expect, beforeAll } from 'vitest';
+import { useHeadlessEngine } from '../db/headless.testutil';
+import { GOOGLE_ACTIVITY_TABLE, insertRows } from '../db';
 import { parseActivityEntry } from '../sources/googleActivity/parser';
 import type { RawMyActivityEntry } from '#lib/types/googleActivity.ts';
 import {
@@ -31,14 +24,7 @@ import {
     getYouTubeNames,
 } from './activityGuideQueries';
 
-const runQuery = vi.hoisted(() => vi.fn());
-vi.mock('#lib/data/db/index.ts', async (importOriginal) => ({
-    ...(await importOriginal<typeof import('#lib/data/db/index.ts')>()),
-    query: runQuery,
-}));
-
-let db: HeadlessDuckDB;
-let conn: HeadlessConnection;
+useHeadlessEngine();
 
 const watched = (title: string, id: string, channel: string, time: string, ad = false) => ({
     header: 'YouTube',
@@ -99,44 +85,18 @@ const ENTRIES: RawMyActivityEntry[] = [
     },
 ];
 
-const literal = (value: unknown) =>
-    value === null || value === undefined
-        ? 'NULL'
-        : typeof value === 'string'
-          ? `'${value.replace(/'/g, "''")}'`
-          : typeof value === 'boolean'
-            ? String(value).toUpperCase()
-            : String(value);
-
-beforeAll(async () => {
-    ({ db, conn } = await openHeadlessDuckDB());
-    runQuery.mockImplementation(headlessQuery(conn));
-
-    const rows = ENTRIES.map(parseActivityEntry).filter((row) => row !== null);
-    conn.query(`CREATE TABLE google_activity (${GOOGLE_ACTIVITY_TABLE.schema})`);
-    const records = rows.map(
-        (row) => GOOGLE_ACTIVITY_TABLE.toRecord(row) as Record<string, unknown>
-    );
-    const columns = Object.keys(records[0]);
-    conn.query(
-        `INSERT INTO google_activity (${columns.join(', ')}) VALUES ${records
-            .map((record) => `(${columns.map((column) => literal(record[column])).join(', ')})`)
-            .join(', ')}`
-    );
-});
-
-afterAll(() => {
-    conn?.close();
-    db?.terminate?.();
-});
+beforeAll(() =>
+    insertRows(
+        GOOGLE_ACTIVITY_TABLE,
+        ENTRIES.map(parseActivityEntry).filter((row) => row !== null)
+    )
+);
 
 describe('getActivitySummary', () => {
     it('counts the entries, the days and the services', async () => {
         const summary = await getActivitySummary();
         expect(summary).toMatchObject({
             entries: 9,
-            days: 2,
-            spanDays: 2,
             firstDate: '2024-03-01',
             lastDate: '2024-03-02',
             located: 1,
@@ -154,8 +114,8 @@ describe('getActivitySummary', () => {
 describe('getActivityDays', () => {
     it('counts the entries of each day', async () => {
         expect(await getActivityDays()).toEqual([
-            { date: '2024-03-01', entries: 4 },
-            { date: '2024-03-02', entries: 5 },
+            { date: '2024-03-01', value: 4 },
+            { date: '2024-03-02', value: 5 },
         ]);
     });
 });
@@ -181,7 +141,9 @@ describe('getActivityPoints', () => {
         expect(points[0]).toMatchObject({
             x: Date.UTC(2024, 2, 1),
             matched: true,
-            metadata: { service: 'youtube', action: 'watched', label: 'How Tides Work' },
+            service: 'youtube',
+            action: 'watched',
+            label: 'How Tides Work',
         });
     });
 });
@@ -222,8 +184,7 @@ describe('locations', () => {
 });
 
 describe('getWeekHours', () => {
-    const total = (cells: { entries: number }[]) =>
-        cells.reduce((sum, cell) => sum + cell.entries, 0);
+    const total = (cells: { value: number }[]) => cells.reduce((sum, cell) => sum + cell.value, 0);
 
     it('counts every entry once, by weekday and hour', async () => {
         expect(total(await getWeekHours())).toBe(9);
@@ -234,15 +195,15 @@ describe('getWeekHours', () => {
         expect(total(cells)).toBe(4);
         // 1 March 2024 was a Friday, the 2nd a Saturday.
         const byDay = new Map<number, number>();
-        for (const cell of cells) byDay.set(cell.dow, (byDay.get(cell.dow) ?? 0) + cell.entries);
+        for (const cell of cells) byDay.set(cell.dow, (byDay.get(cell.dow) ?? 0) + cell.value);
         expect(Object.fromEntries(byDay)).toEqual({ 5: 3, 6: 1 });
     });
 });
 
 describe('getSearchDays', () => {
     const BOTH_DAYS = [
-        { date: '2024-03-01', entries: 1 },
-        { date: '2024-03-02', entries: 1 },
+        { date: '2024-03-01', value: 1 },
+        { date: '2024-03-02', value: 1 },
     ];
 
     it('counts every search per day, a followed result aside', async () => {
@@ -270,5 +231,34 @@ describe('getOldestEntry', () => {
             label: 'How Tides Work',
         });
         expect(oldest?.at.startsWith('2024-03-01')).toBe(true);
+    });
+});
+
+describe('a window', () => {
+    const range = { startDate: '2024-03-01', endDate: '2024-03-01' };
+
+    it('narrows every figure to its days', async () => {
+        expect(await getActivitySummary(range)).toMatchObject({
+            entries: 4,
+            firstDate: '2024-03-01',
+            lastDate: '2024-03-01',
+        });
+        expect(await getActivityPoints(range)).toHaveLength(4);
+        const hours = await getWeekHours(null, range);
+        expect(hours.reduce((sum, cell) => sum + cell.value, 0)).toBe(4);
+        expect(await getSearchDays('', range)).toEqual([{ date: '2024-03-01', value: 1 }]);
+        expect((await getSearchNames(8, range)).made).toBe(1);
+
+        const whole = await getYouTubeNames();
+        const one = await getYouTubeNames(8, range);
+        const other = await getYouTubeNames(8, { startDate: '2024-03-02', endDate: '2024-03-02' });
+        expect(one.watched + other.watched).toBe(whole.watched);
+        expect(one.ads + other.ads).toBe(whole.ads);
+
+        const count = (rows: { entries: number }[]) =>
+            rows.reduce((sum, row) => sum + row.entries, 0);
+        const { located } = await getActivitySummary(range);
+        expect(count(await getLocationSources(range))).toBe(located);
+        expect(count(await getPlacedSpots(undefined, range))).toBe(located);
     });
 });

@@ -37,7 +37,7 @@ describe.each(FIXTURE_SOURCES)('fixture: %s', (source) => {
 
     it(`yields ${dataset}`, async () => {
         const drop = await readDrop(fixtureEntries(source));
-        expect(drop.failedParsers).toEqual([]);
+        expect(drop.failures).toEqual([]);
         expect(drop[dataset].length).toBeGreaterThan(0);
     });
 });

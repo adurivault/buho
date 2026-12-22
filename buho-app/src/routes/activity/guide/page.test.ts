@@ -1,22 +1,15 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+    coverage,
+    figures,
+    fold,
+    loadRows,
+    placeholders,
+    prose,
+    useGuidePage,
+} from '#lib/guide/page.testutil.ts';
 import Page from './+page.svelte';
-
-const state = vi.hoisted(() => ({ activity: false, sample: false }));
-
-Element.prototype.scrollIntoView = () => {};
-
-vi.mock('#lib/stores/dataStore.svelte.ts', () => ({
-    dataStore: {
-        get loaded() {
-            return { activity: state.activity };
-        },
-        get isLoading() {
-            return false;
-        },
-        isSample: () => state.sample,
-    },
-}));
 
 // Canvas, WebGL and network: none of them in jsdom.
 vi.mock('#lib/components/visualizations/ConstellationChart.svelte', () => ({ default: () => {} }));
@@ -48,25 +41,9 @@ import * as queries from '#lib/data/queries/activityGuideQueries.ts';
 
 const STEP_TITLES = ['One entry', 'Searches and videos', 'From one day to years'];
 
-const fold = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, ' ');
-/** The prose of a step, all its paragraphs as one line. */
-const prose = (id: string) =>
-    fold(
-        [...(document.getElementById(id)?.querySelectorAll('.guide-prose') ?? [])]
-            .map((block) => block.textContent)
-            .join(' ')
-    );
+useGuidePage();
 
 describe('Google activity guide', () => {
-    beforeEach(() => {
-        state.activity = false;
-        state.sample = false;
-    });
-
-    afterEach(() => {
-        vi.clearAllMocks();
-    });
-
     describe('before any export is loaded', () => {
         it('reads as an article: a title, then every step in order', () => {
             render(Page);
@@ -94,15 +71,14 @@ describe('Google activity guide', () => {
             const listing = screen.getByRole('group', { name: 'A video in a My Activity file' });
             expect(listing).toHaveTextContent('"title": "Watched How Tides Work"');
             expect(within(listing).getByText('When. No duration anywhere.')).toBeInTheDocument();
-            expect(prose('activity-searches')).toContain('There’s no duration');
         });
 
         it('quotes no figure from an export it has not seen', () => {
             render(Page);
-            expect(document.querySelectorAll('.guide-value:not(.placeholder)')).toHaveLength(0);
-            expect(document.querySelectorAll('.guide-value.placeholder').length).toBeGreaterThan(0);
-            expect(fold(document.querySelector('.lede')?.textContent)).toContain(
-                "One thing is missing: how long anything lasted. Yours has … entries from … services, since …. Let's explore what's in it."
+            expect(figures()).toHaveLength(0);
+            expect(placeholders().length).toBeGreaterThan(0);
+            expect(coverage()).toContain(
+                'This analysis covers … entries (from … services) over … days, between … and ….'
             );
             expect(queries.getActivitySummary).not.toHaveBeenCalled();
         });
@@ -110,11 +86,9 @@ describe('Google activity guide', () => {
 
     describe('with an export', () => {
         beforeEach(() => {
-            state.activity = true;
+            loadRows('activity', { 'google-activity': 8 });
             vi.mocked(queries.getActivitySummary).mockResolvedValue({
                 entries: 8,
-                days: 2,
-                spanDays: 3,
                 firstDate: '2024-03-01',
                 lastDate: '2024-03-03',
                 services: [
@@ -126,8 +100,8 @@ describe('Google activity guide', () => {
                 ads: 1,
             });
             vi.mocked(queries.getActivityDays).mockResolvedValue([
-                { date: '2024-03-01', entries: 3 },
-                { date: '2024-03-03', entries: 5 },
+                { date: '2024-03-01', value: 3 },
+                { date: '2024-03-03', value: 5 },
             ]);
             vi.mocked(queries.getDayEntries).mockResolvedValue([
                 {
@@ -166,43 +140,31 @@ describe('Google activity guide', () => {
                 label: 'tide tables',
             });
             vi.mocked(queries.getSearchDays).mockResolvedValue([
-                { date: '2024-03-01', entries: 1 },
-                { date: '2024-03-03', entries: 2 },
+                { date: '2024-03-01', value: 1 },
+                { date: '2024-03-03', value: 2 },
             ]);
-            vi.mocked(queries.getWeekHours).mockResolvedValue([{ dow: 5, hour: 20, entries: 8 }]);
+            vi.mocked(queries.getWeekHours).mockResolvedValue([{ dow: 5, hour: 20, value: 8 }]);
         });
 
         it('puts the export’s own figures inside the sentences, in colour', async () => {
             render(Page);
             await waitFor(() =>
-                expect(fold(document.querySelector('.lede')?.textContent)).toContain(
-                    'Yours has 8 entries from 3 services, since'
+                expect(coverage()).toMatch(
+                    /covers \d+ entries \(from 3 services\) over \d+ days, between/
                 )
             );
-            expect(prose('activity-entry')).toContain(
-                'of the entries have one, most often “From your device”.'
-            );
+            expect(prose('activity-entry')).toContain('most often “From your device”');
+            expect(prose('activity-searches')).toContain('3 here, 2 of them different');
+            expect(prose('activity-searches')).toContain('“bike repair”, 2 times');
             expect(prose('activity-searches')).toContain(
-                'Every search is listed exactly as typed: 3 here, 2 of them different.'
+                '3 here, 2 different, most often from Ocean Notes'
             );
-            expect(prose('activity-searches')).toContain(
-                'The most frequent is “bike repair”, 2 times.'
-            );
-            expect(prose('activity-searches')).toContain(
-                'Every video watched is an entry, with its channel: 3 here, 2 different, most often from Ocean Notes.'
-            );
-            expect(prose('activity-searches')).toContain(
-                'get three entries: “How Tides Work” has 2.'
-            );
-            expect(prose('activity-searches')).toContain('tagged From Google Ads: 1 here.');
+            expect(prose('activity-searches')).toContain('“How Tides Work” has 2');
+            expect(prose('activity-searches')).toContain('Google Ads: 1 here');
             expect(prose('activity-days')).toContain('1 entry on the day shown.');
-            expect(prose('activity-days')).toContain(
-                'the most entries are on Fridays around 20:00.'
-            );
-            expect(prose('activity-days')).toContain('still has: “Searched for tide tables”, on');
-            expect(prose('activity-days')).toContain(
-                'Of the 3 days from the first entry to the last, 2 have at least one and 1 has none; the busiest,'
-            );
+            expect(prose('activity-days')).toContain('on Fridays around 20:00');
+            expect(prose('activity-days')).toContain('“Searched for tide tables”, on');
+            expect(prose('activity-days')).toContain('2 have at least one and 1 has none');
             const values = [...document.querySelectorAll('.guide-value')].map(
                 (node) => node.textContent
             );
@@ -221,9 +183,6 @@ describe('Google activity guide', () => {
             render(Page);
             await waitFor(() => expect(prose('activity-searches')).toContain('1 here'));
             expect(prose('activity-searches')).not.toContain('The most frequent');
-            expect(prose('activity-searches')).toContain(
-                'When you clicked a result, there’s also a “Visited” entry with the site’s address.'
-            );
         });
 
         it('opens a full day and lays its entries on a line', async () => {
@@ -246,12 +205,14 @@ describe('Google activity guide', () => {
 
         it('lays the searches with one word over the years', async () => {
             render(Page);
-            await waitFor(() => expect(queries.getSearchDays).toHaveBeenCalledWith(''));
+            await waitFor(() => expect(queries.getSearchDays).toHaveBeenCalledWith('', undefined));
             const input = await screen.findByRole('searchbox', {
                 name: 'Keep the searches containing a word',
             });
             await fireEvent.input(input, { target: { value: 'tide' } });
-            await waitFor(() => expect(queries.getSearchDays).toHaveBeenCalledWith('tide'));
+            await waitFor(() =>
+                expect(queries.getSearchDays).toHaveBeenCalledWith('tide', undefined)
+            );
             await waitFor(() =>
                 expect(fold(document.body.textContent)).toContain('3 searches with “tide”')
             );
@@ -269,20 +230,11 @@ describe('Google activity guide', () => {
 
         it('draws the week of one service when asked', async () => {
             render(Page);
-            await waitFor(() => expect(queries.getWeekHours).toHaveBeenCalledWith(null));
+            await waitFor(() => expect(queries.getWeekHours).toHaveBeenCalledWith(null, undefined));
             await fireEvent.click(await screen.findByRole('button', { name: 'YouTube' }));
-            await waitFor(() => expect(queries.getWeekHours).toHaveBeenCalledWith('youtube'));
-        });
-
-        it('says when the figures come from the sample', async () => {
-            state.sample = true;
-            render(Page);
             await waitFor(() =>
-                expect(fold(document.querySelector('.lede')?.textContent)).toContain(
-                    'The sample, an invented export, has 8 entries'
-                )
+                expect(queries.getWeekHours).toHaveBeenCalledWith('youtube', undefined)
             );
-            expect(fold(document.querySelector('.lede')?.textContent)).not.toContain('Yours has');
         });
     });
 });

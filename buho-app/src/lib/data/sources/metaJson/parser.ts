@@ -1,6 +1,6 @@
 import type { MediaKind, Network, ParsedMessage, ParsedThreadDraft } from '#lib/types/messages.ts';
 import { fixMojibake, mediaKindFromUri } from '../../import/text';
-import type { ArchiveContext, ImportEntry, MessagesSourceParser } from '../types';
+import type { ArchiveContext, ImportEntry, SourceParser, ParsedRows } from '../types';
 
 /**
  * Raw Meta "Download your information" exports, JSON format.
@@ -116,7 +116,7 @@ function threadNameFor(raw: MetaThreadFile, entry: ImportEntry): string {
     return folder.replace(/_[0-9a-z]{6,}$/i, '') || 'Unknown';
 }
 
-export function parseMetaThread(
+function parseMetaThread(
     data: unknown,
     entry: ImportEntry,
     network: Network
@@ -149,10 +149,26 @@ export function parseMetaThread(
     };
 }
 
-export const metaJsonParser: MessagesSourceParser = {
+/**
+ * Messenger and Instagram are indistinguishable inside a thread file, so the
+ * verdict comes from the archive layout. When neither service names itself,
+ * `unknown` is returned rather than a coin flip — the UI can say so, and the
+ * user still gets their messages.
+ */
+export function metaNetwork(ctx: ArchiveContext): Network {
+    const instagram =
+        ctx.hasPathSegment('your_instagram_activity') || ctx.hasPathSegment('/instagram/');
+    const messenger =
+        ctx.hasPathSegment('your_facebook_activity') ||
+        ctx.hasPathSegment('/facebook/') ||
+        ctx.hasPathSegment('facebook-');
+    if (instagram && !messenger) return 'instagram';
+    if (messenger && !instagram) return 'messenger';
+    return 'unknown';
+}
+
+export const metaJsonParser: SourceParser = {
     id: 'meta-json',
-    label: 'Messenger / Instagram (Meta export)',
-    dataset: 'messages',
 
     match(entry: ImportEntry, peek: string): number {
         if (!/\.json$/i.test(entry.name)) return 0;
@@ -169,26 +185,8 @@ export const metaJsonParser: MessagesSourceParser = {
         return /message_\d+\.json$/i.test(entry.name) ? 0.9 : 0.8;
     },
 
-    /**
-     * Messenger and Instagram are indistinguishable inside a thread file, so the
-     * verdict comes from the archive layout. When neither service names itself,
-     * `unknown` is returned rather than a coin flip — the UI can say so, and the
-     * user still gets their messages.
-     */
-    network(ctx: ArchiveContext): Network {
-        const instagram =
-            ctx.hasPathSegment('your_instagram_activity') || ctx.hasPathSegment('/instagram/');
-        const messenger =
-            ctx.hasPathSegment('your_facebook_activity') ||
-            ctx.hasPathSegment('/facebook/') ||
-            ctx.hasPathSegment('facebook-');
-        if (instagram && !messenger) return 'instagram';
-        if (messenger && !instagram) return 'messenger';
-        return 'unknown';
-    },
-
-    async parse(entries: ImportEntry[], ctx: ArchiveContext): Promise<ParsedThreadDraft[]> {
-        const network = this.network(ctx);
+    async parse(entries: ImportEntry[], ctx: ArchiveContext): Promise<ParsedRows> {
+        const network = metaNetwork(ctx);
         // Meta splits long conversations across message_1.json, message_2.json…
         // in the same folder: they are one thread, not several.
         const byFolder = new Map<string, ParsedThreadDraft>();
@@ -211,6 +209,6 @@ export const metaJsonParser: MessagesSourceParser = {
             }
         }
 
-        return [...byFolder.values()];
+        return { threads: [...byFolder.values()] };
     },
 };

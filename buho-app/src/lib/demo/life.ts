@@ -1,3 +1,4 @@
+import { localDate } from '#lib/utils/dates.ts';
 import { Random } from './random';
 
 /**
@@ -87,12 +88,6 @@ const DESTINATIONS: Record<City, { name: string; lat: number; lon: number; mode:
     quiberon: { name: 'Quiberon', lat: 47.4842, lon: -3.1192, mode: 'car' },
     annecy: { name: 'Annecy', lat: 45.9012, lon: 6.1205, mode: 'car' },
 };
-
-const pad = (n: number) => String(n).padStart(2, '0');
-
-export function localDate(date: Date): string {
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
 
 /**
  * The instant `minute` minutes into the day, on the local clock: a day that

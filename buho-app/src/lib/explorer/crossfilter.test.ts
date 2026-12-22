@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import {
     breakdowns,
     dowLabel,
-    filterValueSet,
     inWindow,
     markMatched,
     soleFailure,
@@ -36,6 +35,7 @@ const DIMS: ValueDimension<Pt>[] = [
 ];
 
 const ALL = { time: null, hour: null };
+const one = () => 1;
 
 const POINTS = [
     pt(1, 8, 'Mon', 'walk'),
@@ -44,24 +44,10 @@ const POINTS = [
     pt(3, 20, 'Wed', 'run'),
 ];
 
-describe('filterValueSet', () => {
-    it('reads scalars, arrays and sets as strings', () => {
-        expect(filterValueSet({ a: 1 }, 'a')).toEqual(new Set(['1']));
-        expect(filterValueSet({ a: [true, 'x'] }, 'a')).toEqual(new Set(['true', 'x']));
-        expect(filterValueSet({ a: new Set([2]) }, 'a')).toEqual(new Set(['2']));
-    });
-
-    it('ignores unset filters and ranges', () => {
-        expect(filterValueSet({}, 'a')).toBeNull();
-        expect(filterValueSet({ a: null }, 'a')).toBeNull();
-        expect(filterValueSet({ a: { min: 1, max: 2 } }, 'a')).toBeNull();
-    });
-});
-
 describe('valueTests + markMatched', () => {
     it('matches the points passing every active filter', () => {
         const points = POINTS.map((p) => ({ ...p }));
-        markMatched(points, valueTests({ day: ['Mon'], kind: 'walk' }, DIMS));
+        markMatched(points, valueTests({ day: 'Mon', kind: 'walk' }, DIMS));
         expect(points.map((p) => p.matched)).toEqual([true, false, false, false]);
     });
 
@@ -73,7 +59,7 @@ describe('valueTests + markMatched', () => {
 });
 
 describe('soleFailure', () => {
-    const tests = valueTests({ day: ['Mon'], kind: ['walk'] }, DIMS);
+    const tests = valueTests({ day: 'Mon', kind: 'walk' }, DIMS);
     it('says whether a point passes all, fails one (which), or fails several', () => {
         expect(soleFailure(pt(0, 0, 'Mon', 'walk'), tests)).toBeNull();
         expect(soleFailure(pt(0, 0, 'Mon', 'run'), tests)).toBe('kind');
@@ -92,9 +78,10 @@ describe('inWindow', () => {
 describe('breakdowns', () => {
     it('keeps a filtered dimension whole while narrowing the others', () => {
         const totals = breakdowns(POINTS, {
-            tests: valueTests({ day: ['Mon'] }, DIMS),
+            tests: valueTests({ day: 'Mon' }, DIMS),
             dimensions: DIMS,
             window: ALL,
+            weight: one,
         });
         // The day pie ignores its own filter…
         expect(Object.fromEntries(totals.day)).toEqual({ Mon: 2, Tue: 1, Wed: 1 });
@@ -104,9 +91,10 @@ describe('breakdowns', () => {
 
     it('drops a point failing two filters from every breakdown', () => {
         const totals = breakdowns(POINTS, {
-            tests: valueTests({ day: ['Mon'], kind: ['walk'] }, DIMS),
+            tests: valueTests({ day: 'Mon', kind: 'walk' }, DIMS),
             dimensions: DIMS,
             window: ALL,
+            weight: one,
         });
         // Wed/run fails both: it shows up nowhere.
         expect(totals.day.has('Wed')).toBe(false);
@@ -114,38 +102,26 @@ describe('breakdowns', () => {
     });
 
     it('treats a custom test like a dimension of the same key', () => {
-        const range: CrossfilterTest<Pt> = { key: 'kind', pass: (p) => p.y < 12 };
+        const range: CrossfilterTest<Pt> = { key: 'kind', value: 12, pass: (p) => p.y < 12 };
         const totals = breakdowns(POINTS, {
             tests: [range],
             dimensions: DIMS,
             window: ALL,
+            weight: one,
         });
         // The evening run fails only the "kind" test, so the kind pie still counts it.
         expect(totals.kind.get('run')).toBe(2);
         expect(totals.day.has('Wed')).toBe(false);
     });
 
-    it('weighs, windows, and reports full matches', () => {
-        const matched: Pt[] = [];
+    it('weighs the points inside the window', () => {
         const totals = breakdowns(POINTS, {
-            tests: valueTests({ kind: ['walk'] }, DIMS),
+            tests: valueTests({ kind: 'walk' }, DIMS),
             dimensions: DIMS,
             window: { time: [1, 2], hour: null },
             weight: (p) => p.km * 10,
-            onMatch: (p) => matched.push(p),
         });
         expect(Object.fromEntries(totals.day)).toEqual({ Mon: 10, Tue: 10 });
-        expect(matched).toHaveLength(2);
-    });
-
-    it('skips empty values', () => {
-        const totals = breakdowns([pt(1, 1, '', 'walk')], {
-            tests: [],
-            dimensions: DIMS,
-            window: ALL,
-        });
-        expect(totals.day.size).toBe(0);
-        expect(totals.kind.get('walk')).toBe(1);
     });
 });
 
@@ -160,7 +136,7 @@ describe('topNSlices', () => {
             ]),
             2
         );
-        expect(slices.map((s) => [s.value, s.plays])).toEqual([
+        expect(slices.map((s) => [s.value, s.amount])).toEqual([
             ['a', 5],
             ['b', 3],
             ['Other', 2],

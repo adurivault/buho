@@ -1,74 +1,50 @@
 // The steps explorer's points against the real engine: each packet carries the
 // gait readings taken inside its window, which is what lets walking speed and
 // step length filter like any other dimension.
-import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
-import {
-    headlessQuery,
-    openHeadlessDuckDB,
-    type HeadlessConnection,
-    type HeadlessDuckDB,
-} from '../db/headless.testutil';
-import { GAIT_READINGS_TABLE } from '../db/gait';
-import { STEP_PACKETS_TABLE, STEPS_VIEW_SQL, supersedeStepsSql } from '../db/steps';
+import { describe, it, expect, beforeEach } from 'vitest';
+import { storeColumns, useHeadlessEngine } from '../db/headless.testutil';
+import { GAIT_READINGS_TABLE, STEP_PACKETS_TABLE, dropTable, insertRows } from '../db';
+import type { GaitMetric, GaitReading } from '#lib/types/steps.ts';
 import { getStepBasePoints, NOT_MEASURED } from './stepsQueries';
 
-const runQuery = vi.hoisted(() => vi.fn());
-const tableExists = vi.hoisted(() => vi.fn());
-vi.mock('#lib/data/db/index.ts', async (importOriginal) => ({
-    ...(await importOriginal<typeof import('#lib/data/db/index.ts')>()),
-    query: runQuery,
-    tableExists,
-}));
+useHeadlessEngine();
 
-let db: HeadlessDuckDB;
-let conn: HeadlessConnection;
-
-beforeAll(async () => {
-    ({ db, conn } = await openHeadlessDuckDB());
-    runQuery.mockImplementation(headlessQuery(conn));
-    tableExists.mockImplementation(
-        async (name: string) =>
-            conn.query(`SELECT 1 FROM duckdb_tables() WHERE table_name = '${name}'`).toArray()
-                .length > 0
-    );
+const packet = (from: string, to: string, steps: number) => ({
+    source: 'apple-health',
+    start_timestamp: from,
+    timestamp: to,
+    date: to.slice(0, 10),
+    steps,
+    span_seconds: 600,
 });
 
-afterAll(() => {
-    conn?.close();
-    db?.terminate?.();
-});
-
-beforeEach(() => {
-    conn.query('DROP VIEW IF EXISTS steps');
-    conn.query('DROP TABLE IF EXISTS step_packets');
-    conn.query('DROP TABLE IF EXISTS gait_readings');
-    conn.query(`CREATE TABLE step_packets (${STEP_PACKETS_TABLE.schema})`);
+beforeEach(async () => {
+    await dropTable('gait_readings');
     // A walk, then a sit.
-    conn.query(`INSERT INTO step_packets
-        (source, start_timestamp, timestamp, date, steps, active_seconds, span_seconds, step_id)
-        VALUES
-        ('apple-health', TIMESTAMP '2024-05-01 10:00:00', TIMESTAMP '2024-05-01 10:10:00',
-         DATE '2024-05-01', 1100, NULL, 600, 1),
-        ('apple-health', TIMESTAMP '2024-05-01 14:00:00', TIMESTAMP '2024-05-01 14:10:00',
-         DATE '2024-05-01', 40, NULL, 600, 2)`);
-    conn.query(supersedeStepsSql());
-    conn.query(STEPS_VIEW_SQL);
+    await storeColumns(STEP_PACKETS_TABLE, [
+        packet('2024-05-01 10:00:00', '2024-05-01 10:10:00', 1100),
+        packet('2024-05-01 14:00:00', '2024-05-01 14:10:00', 40),
+    ]);
 });
 
-function gait(at: string, metric: string, value: number) {
-    conn.query(`INSERT INTO gait_readings VALUES
-        ('apple-health', TIMESTAMP '${at}', DATE '${at.slice(0, 10)}', '${metric}', ${value})`);
-}
+const gait = (timestamp: string, metric: GaitMetric, value: number): GaitReading => ({
+    source: 'apple-health',
+    timestamp,
+    date: timestamp.slice(0, 10),
+    metric,
+    value,
+});
 
 describe('getStepBasePoints', () => {
     it('gives each packet the median of the gait readings taken in its window', async () => {
-        conn.query(`CREATE TABLE gait_readings (${GAIT_READINGS_TABLE.schema})`);
-        gait('2024-05-01 10:02:00', 'walking_speed', 4.6);
-        gait('2024-05-01 10:05:00', 'walking_speed', 5.2);
-        gait('2024-05-01 10:08:00', 'walking_speed', 4.8);
-        gait('2024-05-01 10:05:00', 'step_length', 72);
-        // Outside every window: describes no packet.
-        gait('2024-05-01 12:00:00', 'walking_speed', 6.4);
+        await insertRows(GAIT_READINGS_TABLE, [
+            gait('2024-05-01 10:02:00', 'walking_speed', 4.6),
+            gait('2024-05-01 10:05:00', 'walking_speed', 5.2),
+            gait('2024-05-01 10:08:00', 'walking_speed', 4.8),
+            gait('2024-05-01 10:05:00', 'step_length', 72),
+            // Outside every window: describes no packet.
+            gait('2024-05-01 12:00:00', 'walking_speed', 6.4),
+        ]);
 
         const [walk, sit] = await getStepBasePoints();
 

@@ -1,31 +1,17 @@
-<script lang="ts" module>
-    export type ContactRankRow = {
-        contact: string;
-        /** Total for the active measure, both sides of the conversation. */
-        messages: number;
-        /** The part of that total written by the user. */
-        sent: number;
-        isGroup: boolean;
-        /**
-         * Group threads only: what each of the others wrote, biggest first. Absent
-         * on a one-to-one thread, where "them" is a single person anyway.
-         */
-        parts?: { sender: string; value: number }[];
-    };
-</script>
-
 <script lang="ts">
+    import type { ContactRankRow } from '#lib/visualizations/conversations.ts';
     import { participantColor, RECEIVED_COLOR, SENT_COLOR } from '#lib/utils/dimensionColors.ts';
+    import { placeTooltip } from '#lib/visualizations/tooltip.ts';
 
     interface Props {
         rows: ContactRankRow[];
         /** Unit `messages` and `sent` are counted in, for the tooltips. */
-        measureLabel?: string;
-        selected?: string | null;
-        onSelect?: (value: string | null) => void;
+        measureLabel: string;
+        selected: string | null;
+        onSelect: (value: string | null) => void;
     }
 
-    let { rows, measureLabel = 'messages', selected = null, onSelect }: Props = $props();
+    let { rows, measureLabel, selected, onSelect }: Props = $props();
 
     // Pinned in the shared registry, so the Direction pie says the same thing.
     const sentColor = SENT_COLOR;
@@ -36,15 +22,8 @@
     let hostEl = $state<HTMLDivElement>();
     let tooltip = $state({ visible: false, x: 0, y: 0, label: '', value: '' });
 
-    /** Same placement rule as the pies: below-right, flipped near the edge. */
     function positionTooltip(event: PointerEvent) {
-        if (!hostEl) return;
-        const rect = hostEl.getBoundingClientRect();
-        let x = event.clientX - rect.left + 12;
-        let y = event.clientY - rect.top + 12;
-        if (x + 200 > rect.width) x = event.clientX - rect.left - 200 - 12;
-        tooltip.x = Math.max(0, x);
-        tooltip.y = Math.max(0, y);
+        Object.assign(tooltip, placeTooltip(event, hostEl));
     }
 
     function showSegment(event: PointerEvent, row: ContactRankRow, label: string, value: number) {
@@ -104,7 +83,7 @@
     }
 
     function select(contact: string) {
-        onSelect?.(selected === contact ? null : contact);
+        onSelect(selected === contact ? null : contact);
     }
 </script>
 

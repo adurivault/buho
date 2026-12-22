@@ -1,32 +1,30 @@
 <script lang="ts">
     import type { Snippet } from 'svelte';
     import { sectionView } from '#lib/actions/sectionView.ts';
+    import { getGuideContext } from '#lib/guide/guide.svelte.ts';
+    import { pad } from '#lib/utils/dates.ts';
 
     /**
      * One part of a guide: its number, a heading, and the paragraphs and
      * figures under it. A part is several paragraphs that follow one idea
-     * through, never a heading over a sentence. The id is the anchor the
-     * contents list links to and the analytics id, so it must be a literal.
+     * through, never a heading over a sentence.
      */
     interface Props {
+        /** One of the steps the guide lists, which holds its title. */
         id: string;
-        number: number;
-        title: string;
-        /** The part of the guide this step opens, if it opens one. */
-        part?: string;
         children: Snippet;
     }
 
-    let { id, number, title, part, children }: Props = $props();
+    let { id, children }: Props = $props();
+
+    const { steps } = getGuideContext();
+    const index = $derived(steps.findIndex((step) => step.id === id));
 </script>
 
 <section class="step" {id} use:sectionView={id} aria-labelledby="{id}-title">
-    {#if part}
-        <p class="part">{part}</p>
-    {/if}
     <header class="head">
-        <p class="n">{String(number).padStart(2, '0')}</p>
-        <h2 id="{id}-title">{title}</h2>
+        <p class="n">{pad(index + 1)}</p>
+        <h2 id="{id}-title">{steps[index].title}</h2>
     </header>
     <div class="body">
         {@render children()}
@@ -36,25 +34,6 @@
 <style>
     .step {
         scroll-margin-top: 2rem;
-    }
-
-    .part {
-        display: flex;
-        align-items: center;
-        gap: 0.75rem;
-        margin: 0 0 1.75rem;
-        font-size: var(--text-label);
-        font-weight: 600;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
-        color: hsl(var(--muted-foreground));
-    }
-
-    .part::after {
-        content: '';
-        flex: 1;
-        height: 1px;
-        background: hsl(var(--border));
     }
 
     .head {

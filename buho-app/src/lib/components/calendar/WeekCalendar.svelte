@@ -10,13 +10,8 @@
     import type { YearDays } from '#lib/calendar/days.ts';
     import { CALENDAR_ORDER, dayFigureText, type FigureContext } from '#lib/calendar/figures.ts';
     import { weekSpan } from '#lib/calendar/lanes.ts';
-    import {
-        dayOfYear,
-        monthName,
-        shortDay,
-        weekdayFromMonday,
-        weekdayName,
-    } from '#lib/calendar/dates.ts';
+    import { dayOfYear, weekdayFromMonday } from '#lib/calendar/dates.ts';
+    import { formatWeekday, monthName, pad, weekdayName } from '#lib/utils/dates.ts';
 
     /**
      * The open year week by week, Monday on top, each day in the fill of the
@@ -107,7 +102,7 @@
     /** Where the lanes write each month's name, so the two read as one axis. */
     const months = $derived(
         Array.from({ length: 12 }, (_, month) => {
-            const start = `${year}-${String(month + 1).padStart(2, '0')}-01`;
+            const start = `${year}-${pad(month + 1)}-01`;
             return {
                 name: monthName(month),
                 x: Math.floor((dayOfYear(start) / count) * width) + 4,
@@ -140,10 +135,10 @@
     function describe(day: string, i: number): string {
         const shown = module ?? days.standout[i]?.module;
         const value = shown ? days.values[shown]?.[i] : null;
-        if (!shown) return `${shortDay(day)} · nothing recorded`;
+        if (!shown) return `${formatWeekday(day)} · nothing recorded`;
         const label = moduleById(shown).label;
-        if (!value) return `${shortDay(day)} · ${label}: nothing recorded`;
-        return `${shortDay(day)} · ${label}: ${dayFigureText(shown, value, context)}`;
+        if (!value) return `${formatWeekday(day)} · ${label}: nothing recorded`;
+        return `${formatWeekday(day)} · ${label}: ${dayFigureText(shown, value, context)}`;
     }
 
     /** Stronger the taller the day's bar: a low day is a tint, a full bar is solid. */

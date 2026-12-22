@@ -9,6 +9,7 @@
     import AcrossEmpty from '#lib/components/calendar/AcrossEmpty.svelte';
     import { DATA_MODULES, type ModuleId } from '#lib/data/modules.ts';
     import { dataStore } from '#lib/stores/dataStore.svelte.ts';
+    import { geoEnrichment } from '#lib/stores/geoEnrichment.svelte.ts';
     import { listeningMeasure } from '#lib/stores/listeningMeasure.svelte.ts';
     import { calendarStore } from '#lib/stores/calendarStore.svelte.ts';
     import { trackEvent } from '#lib/analytics.ts';
@@ -144,7 +145,7 @@
         if (!ready || open === null || summariesRun === 0) return;
         const modules = loaded;
         const options = { measure, heartRateStops: stops };
-        void dataStore.daysVersion;
+        void geoEnrichment.daysVersion;
         const run = ++yearCount;
         void (async () => {
             const next = await getYearData(open, modules, options);
@@ -169,7 +170,7 @@
         const open = calendarStore.year;
         if (!ready || open === null || summariesRun === 0) return;
         const modules = loaded;
-        void dataStore.daysVersion;
+        void geoEnrichment.daysVersion;
         const run = ++quartersCount;
         void (async () => {
             const next = await getYearQuarters(open, modules);
@@ -185,7 +186,7 @@
         if (!ready || summariesRun === 0) return;
         const modules = loaded;
         const options = { heartRateStops: stops };
-        const key = `${summariesRun}:${dataStore.geoVersion}`;
+        const key = `${summariesRun}:${geoEnrichment.version}`;
         if (!loader || key !== loaderFor) {
             loaderFor = key;
             loader = new DayLoader(
@@ -243,10 +244,8 @@
     async function loadDemoData() {
         building = true;
         try {
-            const { loadDemo } = await import('#lib/demo/load.ts');
-            for (const module of DATA_MODULES) {
-                if (module.hasDemo) await loadDemo(module.id);
-            }
+            const { loadEveryDemo } = await import('#lib/demo/load.ts');
+            await loadEveryDemo();
         } finally {
             building = false;
         }

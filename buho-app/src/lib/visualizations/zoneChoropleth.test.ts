@@ -571,7 +571,7 @@ describe('unionBounds', () => {
     it('unions boxes that arrive in different longitude frames', () => {
         // boundsByKey hands back an antimeridian zone already shifted (the USA comes
         // out as 172.5→293). Treating that as ordinary degrees alongside European
-        // boxes used to give a 324° box running the long way through Asia.
+        // boxes would give a 324° box running the long way through Asia.
         const b = unionBounds([
             [
                 [172.5, 19],

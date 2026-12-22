@@ -43,12 +43,7 @@ describe('ImportPill', () => {
         expect(screen.getByRole('button', { name: /Import my positions/i })).toBeInTheDocument();
     });
 
-    /**
-     * The listening layout used to build a decade of invented plays on mount,
-     * so anyone opening the explorer was shown someone else's habits with only
-     * a small pill to say so. The sample is still here, but it has to be asked
-     * for — and only where there is one to ask for.
-     */
+    /** The sample has to be asked for, and only where there is one to ask for. */
     it('offers the sample where one exists, and never loads it unasked', () => {
         device.showcase = true;
         render(ImportPill, { props: { module: moduleById('listening') } });
@@ -60,9 +55,7 @@ describe('ImportPill', () => {
 
     it('offers no sample for a module that has none', () => {
         device.showcase = true;
-        // Every module ships one today; the flag is what keeps a new one honest.
-        const module = { ...moduleById('positions'), hasDemo: false };
-        render(ImportPill, { props: { module } });
+        render(ImportPill, { props: { module: moduleById('photos') } });
 
         expect(screen.queryByRole('button', { name: /Load demo data/i })).not.toBeInTheDocument();
     });
@@ -70,8 +63,8 @@ describe('ImportPill', () => {
     it('names the exports feeding this module, and only those', () => {
         // Read off the inventory rather than a per-module query: one drop can
         // fill several modules, so the question is the same in every header.
-        dataStore.loadUserData('positions');
-        dataStore.inventory = [
+        dataStore.loaded.positions = true;
+        dataStore.sources = [
             {
                 id: 'google-timeline',
                 label: 'Google Timeline',
@@ -106,7 +99,8 @@ describe('ImportPill', () => {
     });
 
     it('flags demo data on a module showing a sample', () => {
-        dataStore.loadDemoData('listening');
+        dataStore.loaded.listening = true;
+        dataStore.demoModules.listening = true;
         render(ImportPill, { props: { module: moduleById('listening') } });
 
         expect(screen.getByText('Demo data')).toBeInTheDocument();
@@ -115,17 +109,13 @@ describe('ImportPill', () => {
         ).toBeInTheDocument();
     });
 
-    /**
-     * The only exit from the sample used to be importing something over it,
-     * which is no help to somebody who simply wants the page to stop showing
-     * invented data.
-     */
     it('makes the demo badge the way out of the demo', async () => {
         // What the drop actually does to the table is a DuckDB question, tested
         // against the real statements in `dataStore.test.ts`. Here the contract
         // is only that the badge is a control and that it names its module.
         const clear = vi.spyOn(dataStore, 'clearDemo').mockResolvedValue();
-        dataStore.loadDemoData('listening');
+        dataStore.loaded.listening = true;
+        dataStore.demoModules.listening = true;
         render(ImportPill, { props: { module: moduleById('listening') } });
 
         await fireEvent.click(screen.getByRole('button', { name: /Demo data/ }));
@@ -134,12 +124,9 @@ describe('ImportPill', () => {
         clear.mockRestore();
     });
 
-    /**
-     * `isDemo` was a single global boolean for as long as Listening was the
-     * only module with a sample. With two, it can no longer answer for either.
-     */
     it('does not call one module demo because another one is', () => {
-        dataStore.loadDemoData('messages');
+        dataStore.loaded.messages = true;
+        dataStore.demoModules.messages = true;
         render(ImportPill, { props: { module: moduleById('listening') } });
 
         expect(screen.queryByText('Demo data')).toBeNull();
@@ -148,7 +135,8 @@ describe('ImportPill', () => {
     it('never calls a real import demo because another module is on its sample', () => {
         // `isDemo` is a statement about the plays table; a Timeline drop while on
         // demo music must not make the map read as demo too.
-        dataStore.loadDemoData('listening');
+        dataStore.loaded.listening = true;
+        dataStore.demoModules.listening = true;
         dataStore.loaded.positions = true;
         render(ImportPill, { props: { module: moduleById('positions') } });
 

@@ -30,7 +30,7 @@
  */
 
 /** Rounding used to deduplicate positions (~11 m at 4 decimals). */
-export const DEDUP_DECIMALS = 4;
+const DEDUP_DECIMALS = 4;
 
 /**
  * Grid the nearest city is resolved on (~110 m at 3 decimals): one lookup per
@@ -41,17 +41,17 @@ export const DEDUP_DECIMALS = 4;
  * cuts the lookups to 14k and the attribution from ~17 s to ~3 s; a position
  * can only change city within ~70 m of where two cities' pulls are even.
  */
-export const CITY_GRID_DECIMALS = 3;
+const CITY_GRID_DECIMALS = 3;
 
 /** Max distance (km) to attach a "nearest city"; beyond this it's NULL (rural). */
-export const NEAREST_CITY_MAX_KM = 30;
+const NEAREST_CITY_MAX_KM = 30;
 
 /**
  * Cluster radius (km) for collapsing sub-divisions into their parent city.
  * Among cities within `d_min + CITY_CLUSTER_KM` we take the most populous, so a
  * point lands on Paris rather than "Paris 04" (kept distinct: Versailles, 17 km).
  */
-export const CITY_CLUSTER_KM = 5;
+const CITY_CLUSTER_KM = 5;
 
 /** Candidate radius (degrees) for the nearest-city join — comfortably > 30 km. */
 const CITY_CANDIDATE_DEG = 0.4;
@@ -62,7 +62,7 @@ const CITY_CANDIDATE_DEG = 0.4;
  * margin of land counts as in the nearest leaf ("feet in the water → still in
  * NYC"), while open-sea points fall through to the ocean polygons.
  */
-export const COUNTRY_COAST_BUFFER_DEG = 0.05;
+const COUNTRY_COAST_BUFFER_DEG = 0.05;
 
 /**
  * Distinct positions per batch. Large enough that per-statement overhead stays

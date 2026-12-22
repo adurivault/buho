@@ -1,7 +1,4 @@
 <script lang="ts">
-    // Exploratory page: no module entry, no icon, no sidebar. It exists to show
-    // what three years of health readings look like, so that what they are for
-    // can be decided by looking rather than guessing.
     import SignalRaster from '#lib/components/visualizations/SignalRaster.svelte';
     import ModuleEmptyState from '#lib/components/ModuleEmptyState.svelte';
     import MeasureToggle, {
@@ -22,21 +19,24 @@
     import { HEALTH_METRICS } from '#lib/types/health.ts';
     import { moduleById } from '#lib/data/modules.ts';
     import { dataStore } from '#lib/stores/dataStore.svelte.ts';
+    import { Reading } from '#lib/stores/reading.svelte.ts';
 
-    let summaries = $state.raw<HealthMetricSummary[]>([]);
-    let metric = $state<string | null>(null);
-    let grid = $state.raw<SignalGrid>(buildSignalGrid([], SLOT_MINUTES));
-    let loading = $state(false);
     let chartWidth = $state(0);
     let chartHeight = $state(0);
     let raster = $state<ReturnType<typeof SignalRaster> | null>(null);
 
     const module = moduleById('health');
     const dbReady = $derived(dataStore.loaded.health && !dataStore.isLoading);
-    const current = $derived(summaries.find((s) => s.metric === metric) ?? null);
-
-    const labelOf = (id: string) => HEALTH_METRICS.find((m) => m.id === id)?.label ?? id;
-    const unitOf = (id: string) => HEALTH_METRICS.find((m) => m.id === id)?.unit ?? '';
+    /**
+     * One raster, every reading of a signal: a column per day, a row per slot of
+     * the day, the reading as its colour.
+     */
+    const signals = new Reading<HealthMetricSummary[]>({
+        empty: [],
+        wanted: () => (dbReady ? 'signals' : null),
+        read: () => getHealthMetrics(),
+    });
+    const summaries = $derived(signals.value);
 
     /**
      * The metrics that are actually in the table, in HEALTH_METRICS order —
@@ -47,6 +47,29 @@
             (s): s is HealthMetricSummary => s !== undefined
         )
     );
+
+    let picked = $state<string | null>(null);
+    /** The signal on screen: the one picked, or the first there is. */
+    const metric = $derived(picked ?? available[0]?.metric ?? null);
+
+    /** The readings of the signal on screen, null while they are being read. */
+    const slots = new Reading<{ metric: string; grid: SignalGrid } | null>({
+        empty: null,
+        wanted: () => metric,
+        read: async () => {
+            const read = metric!;
+            return {
+                metric: read,
+                grid: buildSignalGrid(await getHealthSlots(read), SLOT_MINUTES),
+            };
+        },
+    });
+    const grid = $derived(slots.value?.metric === metric ? slots.value.grid : null);
+
+    const current = $derived(summaries.find((s) => s.metric === metric) ?? null);
+
+    const labelOf = (id: string) => HEALTH_METRICS.find((m) => m.id === id)?.label ?? id;
+    const unitOf = (id: string) => HEALTH_METRICS.find((m) => m.id === id)?.unit ?? '';
 
     const options = $derived<MeasureOption[]>(
         available.map((s) => ({
@@ -100,47 +123,23 @@
 
     /** Cells holding a reading, against every cell between the two ends. */
     const coverage = $derived(
-        grid.dayCount > 0 ? grid.filled / (grid.dayCount * grid.slotsPerDay) : 0
+        grid?.dayCount ? grid.filled / (grid.dayCount * grid.slotsPerDay) : 0
     );
-
-    async function load(next: string) {
-        metric = next;
-        loading = true;
-        try {
-            grid = buildSignalGrid(await getHealthSlots(next), SLOT_MINUTES);
-        } finally {
-            loading = false;
-        }
-    }
-
-    let summarised = false;
-    $effect(() => {
-        if (!dbReady || summarised) return;
-        summarised = true;
-        void (async () => {
-            summaries = await getHealthMetrics();
-            if (available.length) void load(available[0].metric);
-        })();
-    });
 </script>
 
 <div class="page">
     {#if !dbReady}
         <ModuleEmptyState {module} />
+    {:else if signals.failed}
+        <p class="empty">Your health data couldn’t be read.</p>
     {:else if summaries.length === 0}
-        <!-- The gap between the table filling and the summary query landing.
-             It used to read "re-drop the export", which was addressed to
-             somebody whose import had just worked: `dbReady` answered for the
-             whole Garmin archive, so a steps-only import opened this page. It
-             now answers for `health_readings` alone, and rows in that table
-             always group into at least one metric. -->
         <p class="empty">Reading your health data…</p>
     {:else}
         <MeasureToggle
             {options}
             value={metric ?? ''}
             label="Signal"
-            onChange={(key) => load(key)}
+            onChange={(key) => (picked = key)}
         />
 
         {#if current}
@@ -152,16 +151,20 @@
                     {/each}
                     {unitOf(current.metric)}
                 </span>
-                <span>
-                    {grid.dayCount.toLocaleString()} days × {grid.slotsPerDay} slots of
-                    {SLOT_MINUTES} min · {Math.round(coverage * 100)}% recorded
-                </span>
+                {#if grid}
+                    <span>
+                        {grid.dayCount.toLocaleString()} days × {grid.slotsPerDay} slots of
+                        {SLOT_MINUTES} min · {Math.round(coverage * 100)}% recorded
+                    </span>
+                {/if}
                 <button type="button" onclick={() => raster?.reset()}>Reset zoom</button>
             </div>
         {/if}
 
         <div class="chart" bind:clientWidth={chartWidth} bind:clientHeight={chartHeight}>
-            {#if loading}
+            {#if slots.failed}
+                <p class="empty">These readings couldn’t be read.</p>
+            {:else if !grid}
                 <p class="empty">Loading {labelOf(metric ?? '')}…</p>
             {:else if chartWidth > 0 && chartHeight > 0 && grid.dayCount > 0}
                 <SignalRaster

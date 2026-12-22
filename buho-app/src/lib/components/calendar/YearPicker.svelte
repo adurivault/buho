@@ -3,7 +3,8 @@
     import type { Measure } from '#lib/data/sql/measure.ts';
     import type { YearRow } from '#lib/calendar/years.ts';
     import { CALENDAR_ORDER, yearTotalText } from '#lib/calendar/figures.ts';
-    import { monthDay, yearLabel } from '#lib/calendar/dates.ts';
+    import { yearLabel } from '#lib/calendar/dates.ts';
+    import { formatDayMonth } from '#lib/utils/dates.ts';
 
     /**
      * The year switcher in the header: one button per year, each carrying six
@@ -58,11 +59,11 @@
 
     function tooltip(row: YearRow): string {
         if (!row.lastDay) return `${row.year} · nothing recorded`;
-        const parts = [`${row.year}${row.to ? `, to ${monthDay(row.to)}` : ''}`];
+        const parts = [`${row.year}${row.to ? `, to ${formatDayMonth(row.to)}` : ''}`];
         for (const module of modules) {
             const glyph = row.glyphs[module.id];
             if (!loaded[module.id] || !glyph) continue;
-            const from = glyph.from ? ` from ${monthDay(glyph.from)}` : '';
+            const from = glyph.from ? ` from ${formatDayMonth(glyph.from)}` : '';
             parts.push(`${module.label} ${yearTotalText(module.id, glyph.total, measure)}${from}`);
         }
         return parts.join(' · ');

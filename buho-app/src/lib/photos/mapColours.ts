@@ -51,7 +51,7 @@ export interface Colouring {
 /** People shown in colour on the map: the ones met most. */
 export const MAP_PEOPLE = 12;
 /** Cameras shown in colour: the ones that took most faces. */
-export const MAP_CAMERAS = 8;
+const MAP_CAMERAS = 8;
 
 const firstName = (name: string | null) => name?.split(/\s+/)[0] ?? 'Not named';
 const time = (taken: string) => new Date(`${taken.replace(' ', 'T')}Z`).getTime();

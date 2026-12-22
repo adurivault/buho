@@ -1,5 +1,5 @@
 import type { GaitReading, StepPacket } from '#lib/types/steps.ts';
-import type { ImportEntry, MonitoringPayload, SourceParser } from '../types';
+import type { ImportEntry, ParsedRows, SourceParser } from '../types';
 import { createScanner, forEachLine, rowsFromScan } from './records';
 
 /** The head of the file, enough to hold the DTD's version comment. */
@@ -15,10 +15,8 @@ const SNIFF_BYTES = 4096;
  * Everything else in the file is either another app's copy of its own data (see
  * `records.ts`) or not read yet.
  */
-export const appleHealthParser: SourceParser<'monitoring'> = {
+export const appleHealthParser: SourceParser = {
     id: 'apple-health',
-    label: 'Apple Health',
-    dataset: 'monitoring',
 
     match(entry: ImportEntry): number {
         // Routed on the path: the file is far too large to inflate twice, once
@@ -26,7 +24,7 @@ export const appleHealthParser: SourceParser<'monitoring'> = {
         return entry.name === 'export.xml' ? 1 : 0;
     },
 
-    async parse(entries: ImportEntry[]): Promise<MonitoringPayload> {
+    async parse(entries: ImportEntry[]): Promise<ParsedRows> {
         const steps: StepPacket[] = [];
         const gait: GaitReading[] = [];
         const readerZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -44,6 +42,6 @@ export const appleHealthParser: SourceParser<'monitoring'> = {
             for (const reading of rows.gait) gait.push(reading);
         }
 
-        return { positions: [], steps, gait, health: [] };
+        return { steps, gait };
     },
 };

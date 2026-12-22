@@ -1,33 +1,22 @@
-export type FilterScalar = string | number | boolean | null;
-
-export interface DateRangeFilterValue {
-    start: string | null;
-    end: string | null;
-}
-
-export interface NumericRangeFilterValue {
+/** A stretch of a number line; null leaves that side open. */
+export interface NumericRange {
     min: number | null;
     max: number | null;
 }
 
-export type FilterValue =
-    | FilterScalar
-    | FilterScalar[]
-    | Set<FilterScalar>
-    | DateRangeFilterValue
-    | NumericRangeFilterValue
-    | Record<string, unknown>;
+/** What one filter holds: a value of its dimension, or a range for a dimension read as numbers. */
+export type FilterValue = string | NumericRange;
 
+/** The filters in force, by dimension key. */
 export type FilterState = Record<string, FilterValue>;
 
 /**
  * Which view a filter change came from. Analytics-only: the same dimension can
- * be filtered from a pie, the sunburst, the treemap, a satellite bar or a brush,
- * and knowing which control people actually reach for is the point of tracking it.
+ * be filtered from a pie, the treemap, a satellite bar or a brush, and knowing
+ * which control people actually reach for is the point of tracking it.
  */
 export type FilterOrigin =
     | 'pie'
-    | 'sunburst'
     | 'treemap'
     | 'bar'
     | 'constellation'
@@ -38,8 +27,7 @@ export type FilterOrigin =
     | 'unknown';
 
 /**
- * Minimal cross-filtering store surface shared by listeningExplorerFilters and
- * positionsExplorerFilters, so the generic SunburstExplorer can drive either.
+ * The part of an Explorer's filter store a chart needs to read and set filters.
  */
 export interface ExplorerFilterStore {
     readonly activeFilters: FilterState;

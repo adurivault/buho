@@ -9,16 +9,16 @@ import {
     TREEMAP,
     type Rect,
 } from './treemapLayout';
-import type { SunburstNode } from './sunburstHierarchy';
+import type { TreemapNode } from './treemapHierarchy';
 
-const album = (name: string, ...tracks: number[]): SunburstNode => ({
+const album = (name: string, ...tracks: number[]): TreemapNode => ({
     name,
     children: tracks.map((value, i) => ({ name: `${name} track ${i + 1}`, value })),
 });
 
 /** Two big artists, one too small to open, in rank order. */
-function tree(): HierarchyNode<SunburstNode> {
-    return hierarchy<SunburstNode>({
+function tree(): HierarchyNode<TreemapNode> {
+    return hierarchy<TreemapNode>({
         name: 'All artists',
         children: [
             {
@@ -36,8 +36,7 @@ function tree(): HierarchyNode<SunburstNode> {
 const W = 600;
 const H = 400;
 const area = (r: Rect) => (r.x1 - r.x0) * (r.y1 - r.y0);
-const names = (tiles: { node: HierarchyNode<SunburstNode> }[]) =>
-    tiles.map((t) => t.node.data.name);
+const names = (tiles: { node: HierarchyNode<TreemapNode> }[]) => tiles.map((t) => t.node.data.name);
 
 describe('layoutTreemap', () => {
     it('shows two levels under the focus, each open tile before what it holds', () => {

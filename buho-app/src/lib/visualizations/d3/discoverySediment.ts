@@ -1,5 +1,6 @@
+import { DAY_MS } from '#lib/utils/dates.ts';
 import * as d3 from 'd3';
-import type { MonthlyCohortPoint } from '#lib/data/queries/discoveryQueries.ts';
+import type { DiscoveryCohort } from '#lib/data/queries/listeningGuideQueries.ts';
 import { styleAxis } from './chart';
 
 /**
@@ -17,7 +18,6 @@ import { styleAxis } from './chart';
  * so calling it every animation frame is cheap.
  */
 
-const DAY_MS = 86_400_000;
 const HEIGHT = 380;
 const MARGIN = { top: 56, right: 20, bottom: 34, left: 56 };
 const LEGEND_WIDTH = 220;
@@ -51,7 +51,7 @@ export interface SedimentUpdateOptions {
 }
 
 export interface SedimentChart {
-    update(data: MonthlyCohortPoint[], options: SedimentUpdateOptions): void;
+    update(data: DiscoveryCohort[], options: SedimentUpdateOptions): void;
     destroy(): void;
 }
 
@@ -103,7 +103,7 @@ export function createDiscoverySediment(container: HTMLElement): SedimentChart {
         gLegend.selectAll('*').remove();
     }
 
-    function update(data: MonthlyCohortPoint[], opts: SedimentUpdateOptions) {
+    function update(data: DiscoveryCohort[], opts: SedimentUpdateOptions) {
         const width = Math.max(320, Math.floor(opts.width));
         svg.attr('width', width).attr('viewBox', `0 0 ${width} ${HEIGHT}`);
 

@@ -19,7 +19,6 @@ import {
     foldText,
     highlight,
     parseSearch,
-    searchTest,
     type SearchTerm,
 } from './search';
 
@@ -252,13 +251,6 @@ describe('TextIndex', () => {
         await index.warm();
         expect(index.ready).toBe(true);
     });
-
-    it('gives the cross-filter a test that passes marked points only', () => {
-        const pts = points();
-        new TextIndex(pts, (p) => p.text).mark(parseSearch('haha'));
-        const test = searchTest<(typeof pts)[number]>();
-        expect(pts.filter((p) => test.pass(p)).map((p) => p.text)).toEqual(['haha']);
-    });
 });
 
 describe('term coloring', () => {
@@ -317,7 +309,8 @@ describe('PointSearch', () => {
 
         search.apply({ [SEARCH_KEY]: 'haha, lol' });
         expect(pts.map((p) => p.searchTerm)).toEqual(['lol', 'haha', '']);
-        expect(search.tests()).toHaveLength(1);
+        const [test] = search.tests();
+        expect(pts.filter(test.pass).map((p) => p.text)).toEqual(['lol', 'haha lol']);
 
         // Same terms, however typed: nothing is re-marked.
         pts[2].searchTerm = 'untouched';
@@ -329,14 +322,12 @@ describe('PointSearch', () => {
         expect(pts.every((p) => p.searchTerm === '')).toBe(true);
     });
 
-    it('tallies the hits per term, in query order', () => {
+    it('counts the hits per term, in query order', () => {
         const pts = points();
         const search = new PointSearch<(typeof pts)[number]>((p) => p.text);
         search.reset(pts);
         search.apply({ [SEARCH_KEY]: 'haha, lol' });
-        const tally = search.tally();
-        pts.forEach(tally.add);
         // "haha lol" counts for both: the color picks one term, the count does not.
-        expect(tally.counts).toEqual([1, 2]);
+        expect(search.count(pts)).toEqual([1, 2]);
     });
 });

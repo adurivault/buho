@@ -657,5 +657,9 @@ export function generateMyActivity(options: ActivityOptions = {}): RawMyActivity
         }
     });
 
-    return entries.sort((a, b) => (a.time! < b.time! ? -1 : 1));
+    // The last evening's autoplay may run past midnight: the export stops there.
+    const end = iso(days.length * 1440);
+    return entries
+        .filter((entry) => entry.time! < end)
+        .sort((a, b) => (a.time! < b.time! ? -1 : 1));
 }

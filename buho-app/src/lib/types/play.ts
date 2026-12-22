@@ -31,7 +31,7 @@ export interface Play {
     trackName: string | null;
     artistName: string | null;
     albumName: string | null;
-    /** Spotify only — the `spotify:track:…` URI the sunburst opens. */
+    /** Spotify only — the `spotify:track:…` URI the treemap opens. */
     trackUri: string | null;
     /** Deezer only — the recording's ISRC, the one stable id it ships. */
     isrc: string | null;

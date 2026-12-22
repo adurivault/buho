@@ -2,83 +2,18 @@ import type { DayMark } from '#lib/components/guide/DayLine.svelte';
 import type { RankedRow } from '#lib/components/guide/RankedBars.svelte';
 import type {
     ChatCount,
-    ChatDay,
     ChatsSummary,
     DayMessage,
     GapBin,
-    GuideNetwork,
     ReactionCount,
 } from '#lib/data/queries/messagesGuideQueries.ts';
-import type { DayValue } from './d3/yearStrips';
 import type { RecordLine } from './jsonListing';
-import { percent } from './listeningGuide';
+import { percent } from '#lib/utils/format.ts';
 
 /**
  * What the messages guides work out before drawing, as plain functions over
  * plain rows, so each figure their prose quotes can be tested.
  */
-
-/* --- one guide per service --------------------------------------------------- */
-
-export interface GuideSource {
-    id: GuideNetwork;
-    label: string;
-    /** The guide's title, the one a search result shows. */
-    title: string;
-    /** The tab's title. */
-    seoTitle: string;
-    description: string;
-    /** What the article is about, for its structured data. */
-    about: string;
-}
-
-/** The services with a guide of their own, in the order the picker lists them. */
-export const GUIDE_SOURCES: GuideSource[] = [
-    {
-        id: 'whatsapp',
-        label: 'WhatsApp',
-        title: 'Inside a WhatsApp chat export',
-        seoTitle: 'WhatsApp chat export, explained line by line — Buho',
-        description:
-            'What a WhatsApp chat export holds: every message with its date, time and sender, enough to see when you write, to whom, and how fast the replies come.',
-        about: 'WhatsApp chat export',
-    },
-    {
-        id: 'messenger',
-        label: 'Messenger',
-        title: 'Inside a Messenger export',
-        seoTitle: 'Messenger export, explained message by message — Buho',
-        description:
-            'What Facebook’s download of your Messenger messages holds: every message with its sender, time and reactions, enough to see when you write, to whom, and how fast the replies come.',
-        about: 'Facebook Messenger data export',
-    },
-    {
-        id: 'instagram',
-        label: 'Instagram',
-        title: 'Inside an Instagram messages export',
-        seoTitle: 'Instagram messages export, explained message by message — Buho',
-        description:
-            'What Instagram’s download of your direct messages holds: every message with its sender, time and reactions, enough to see when you write, to whom, and how fast the replies come.',
-        about: 'Instagram data export',
-    },
-];
-
-export const isGuideSource = (id: string): id is GuideNetwork =>
-    GUIDE_SOURCES.some((source) => source.id === id);
-
-export const guideSource = (id: GuideNetwork): GuideSource =>
-    GUIDE_SOURCES.find((source) => source.id === id)!;
-
-/**
- * The guide to open on: the service with the most messages loaded, or
- * WhatsApp's before there are any.
- */
-export function mainGuideSource(loaded: { network: string; messages: number }[]): GuideNetwork {
-    const ranked = loaded
-        .filter((entry) => isGuideSource(entry.network) && entry.messages > 0)
-        .sort((a, b) => b.messages - a.messages);
-    return (ranked[0]?.network as GuideNetwork | undefined) ?? 'whatsapp';
-}
 
 /** As many characters of a message as a listing or a tooltip shows. */
 const EXCERPT = 60;
@@ -96,7 +31,7 @@ export function excerpt(text: string, length = EXCERPT): string {
  * notice, a message on two lines, a photo left out, a link and a deleted
  * message. Invented, and read by the parser in the tests.
  */
-export const EXAMPLE_CHAT_LINES: { line: string; note: string; muted?: boolean }[] = [
+const EXAMPLE_CHAT_LINES: { line: string; note: string; muted?: boolean }[] = [
     {
         line: '01/03/2024, 14:32 - Messages and calls are end-to-end encrypted.',
         note: 'A notice from WhatsApp, not a message',
@@ -112,8 +47,6 @@ export const EXAMPLE_CHAT_LINES: { line: string; note: string; muted?: boolean }
         note: 'Deleted: the line stays, the text goes',
     },
 ];
-
-export const EXAMPLE_CHAT = EXAMPLE_CHAT_LINES.map(({ line }) => line).join('\n');
 
 export const chatListing: RecordLine[] = EXAMPLE_CHAT_LINES.map(({ line, note, muted }) => ({
     value: line,
@@ -240,28 +173,6 @@ export function messageMarks(messages: DayMessage[]): DayMark[] {
         lines: [message.sender, ...(message.text ? [excerpt(message.text)] : [])],
         faint: message.direction === 'received',
     }));
-}
-
-/**
- * The day the guide opens on: a full one, but not the record. The busiest day
- * of a history is usually a one-off; one near the top of the ordinary ones
- * still has plenty to show.
- */
-export function focusDay(days: ChatDay[]): string | null {
-    if (days.length === 0) return null;
-    const ranked = [...days].sort((a, b) => a.messages - b.messages || (a.date < b.date ? -1 : 1));
-    return ranked[Math.round(0.85 * (ranked.length - 1))].date;
-}
-
-/** The busiest day there is. */
-export function busiestDay(days: ChatDay[]): ChatDay | null {
-    let best: ChatDay | null = null;
-    for (const day of days) if (!best || day.messages > best.messages) best = day;
-    return best;
-}
-
-export function dailyMessages(days: ChatDay[]): DayValue[] {
-    return days.map((day) => ({ date: day.date, value: day.messages }));
 }
 
 /* --- gaps and replies ---------------------------------------------------------- */

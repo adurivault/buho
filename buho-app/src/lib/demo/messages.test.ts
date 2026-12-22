@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { generateConversations } from './messages';
 import { SELF } from './people';
 import { buildMessageRows } from '#lib/data/import/buildRows.ts';
-import { moduleById } from '#lib/data/modules.ts';
 import type { MessageRow } from '#lib/types/messages.ts';
 
 /**
@@ -17,7 +16,7 @@ import type { MessageRow } from '#lib/types/messages.ts';
 
 const UNTIL = new Date('2026-01-01');
 const threads = generateConversations({ seed: 7, years: 8, messages: 20_000, until: UNTIL });
-const { rows, self } = buildMessageRows(threads);
+const rows = buildMessageRows(threads);
 
 const by = <T>(pick: (row: MessageRow) => T) => {
     const counts = new Map<T, number>();
@@ -33,9 +32,15 @@ describe('the sample goes through the real import path', () => {
         // The whole direction column depends on `detectSelf` picking the right
         // participant, and it runs per network precisely because the sample
         // spells the owner differently on WhatsApp than on Meta.
-        expect(self.whatsapp).toBe(SELF.whatsapp);
-        expect(self.messenger).toBe(SELF.messenger);
-        expect(self.instagram).toBe(SELF.instagram);
+        const owners = by((row) =>
+            row.direction === 'sent' ? `${row.network} ${row.sender}` : ''
+        );
+        owners.delete('');
+        expect([...owners.keys()].sort()).toEqual([
+            `instagram ${SELF.instagram}`,
+            `messenger ${SELF.messenger}`,
+            `whatsapp ${SELF.whatsapp}`,
+        ]);
     });
 
     it('derives both directions, and neither dominates outright', () => {
@@ -50,10 +55,6 @@ describe('the sample goes through the real import path', () => {
         expect(rows.filter((row) => row.replyDelaySeconds !== null).length).toBeGreaterThan(
             rows.length * 0.4
         );
-    });
-
-    it('declares the module it fills', () => {
-        expect(moduleById('messages').hasDemo).toBe(true);
     });
 });
 

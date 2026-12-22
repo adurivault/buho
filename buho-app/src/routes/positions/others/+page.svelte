@@ -1,14 +1,15 @@
 <script lang="ts">
     import { dataStore } from '#lib/stores/dataStore.svelte.ts';
+    import { geoEnrichment } from '#lib/stores/geoEnrichment.svelte.ts';
     import {
         getMonthlyDurationByCountry,
         getMonthlyDurationByRegion,
         getDays,
         getDayRaceSegments,
         type MonthlyDurationData,
-        type DayRecord,
         type DayRaceSegmentRows,
     } from '#lib/data/queries/positionsQueries.ts';
+    import type { DayRow } from '#lib/data/geo/daysDataset.ts';
     import { getZoneRollup } from '#lib/data/queries/geoQueries.ts';
     import type { ZoneRollupRow } from '#lib/visualizations/zoneChoropleth.ts';
     import ZoneChoroplethMap from '#lib/components/visualizations/guide/ZoneChoroplethMap.svelte';
@@ -24,7 +25,7 @@
 
     const dbReady = $derived(dataStore.loaded.positions && !dataStore.isLoading);
 
-    let days = $state<DayRecord[]>([]);
+    let days = $state<DayRow[]>([]);
     let raceSegments = $state<DayRaceSegmentRows | null>(null);
     let countryRows = $state<RaceRow[]>([]);
     let regionRows = $state<RaceRow[]>([]);
@@ -48,7 +49,7 @@
     // with the place names — so it lands well before attribution completes.
     let daysLoadedVersion = 0;
     $effect(() => {
-        const version = dataStore.daysVersion;
+        const version = geoEnrichment.daysVersion;
         if (!dbReady || version === 0 || version === daysLoadedVersion) return;
         daysLoadedVersion = version;
         (async () => {
@@ -57,10 +58,10 @@
     });
 
     // The geo races need the attributed columns, so they wait for the whole
-    // enrichment — cf. dataStore.enrichGeo.
+    // enrichment — see `geoEnrichment`.
     let geoLoadedVersion = 0;
     $effect(() => {
-        const version = dataStore.geoVersion;
+        const version = geoEnrichment.version;
         if (!dbReady || version === 0 || version === geoLoadedVersion) return;
         geoLoadedVersion = version;
         (async () => {
@@ -83,13 +84,13 @@
     const hasEpisodic = $derived(raceSegments ? hasEpisodicRows(raceSegments) : false);
 
     /** Enrichment still running: the day-based sections are waiting on it. */
-    const geoPending = $derived(!dataStore.geoReady && dataStore.geo?.status !== 'failed');
+    const geoPending = $derived(!geoEnrichment.ready && !geoEnrichment.failed);
 </script>
 
 {#snippet geoPendingNote()}
     <p class="empty" role="status">
         Preparing your location data… <span class="pending-detail">
-            {dataStore.geo?.message ?? 'Locating your points'}
+            {geoEnrichment.state?.message ?? 'Locating your points'}
         </span>
     </p>
 {/snippet}

@@ -1,7 +1,11 @@
 <script lang="ts">
     import { onMount, untrack } from 'svelte';
-    import type { DayRecord, DayRaceSegmentRows } from '#lib/data/queries/positionsQueries.ts';
-    import { ACTIVITY_KINDS, ACTIVITY_OTHER } from '#lib/data/queries/positionsQueries.ts';
+    import {
+        type DayRaceSegmentRows,
+        ACTIVITY_KINDS,
+        ACTIVITY_OTHER,
+    } from '#lib/data/queries/positionsQueries.ts';
+    import type { DayRow } from '#lib/data/geo/daysDataset.ts';
     import {
         buildActivityTraces,
         buildDayTraces,
@@ -25,7 +29,8 @@
         type ShapeScale,
     } from '#lib/visualizations/traceShapes.ts';
     import { chartColors, chartFont, peakColor } from '#lib/visualizations/themeColors.ts';
-    import { fullDay, weekdayFromMonday, weekdayName } from '#lib/calendar/dates.ts';
+    import { weekdayFromMonday } from '#lib/calendar/dates.ts';
+    import { formatShortDay, weekdayName } from '#lib/utils/dates.ts';
     import { themeStore } from '#lib/stores/themeStore.svelte.ts';
     import { trackControl } from '#lib/analytics.ts';
     import MeasureToggle from '#lib/components/visualizations/MeasureToggle.svelte';
@@ -47,7 +52,7 @@
      * hovered trace on top, so pointing at a strand never repaints thousands.
      */
     interface Props {
-        days: DayRecord[];
+        days: DayRow[];
         segments: DayRaceSegmentRows;
     }
 
@@ -297,7 +302,7 @@
             const ay = p.oy - pr.ys[j] * p.k;
             // Outward from the axis the shapes are lined up on.
             const right = pr.xs[j] >= 0;
-            const text = fullDay(shapes[i].day);
+            const text = formatShortDay(shapes[i].day);
             const tw = ctx.measureText(text).width;
             for (const dy of [0, -14, 14, -28, 28]) {
                 const x0 = right ? ax + 7 : ax - 7 - tw;
@@ -477,7 +482,7 @@
             x: h.x,
             y: h.y,
             flip: h.x > width - 220,
-            title: `${weekdayName(weekdayFromMonday(s.day))} ${fullDay(s.day)}`,
+            title: `${weekdayName(weekdayFromMonday(s.day))} ${formatShortDay(s.day)}`,
             place: [kind, s.startCity !== 'Unknown' ? `from ${s.startCity}` : '']
                 .filter(Boolean)
                 .join(' · '),

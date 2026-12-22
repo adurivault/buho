@@ -1,13 +1,5 @@
 import { trackThrottled } from '#lib/analytics.ts';
-
-export interface ListeningDateBounds {
-    minDate: string | null;
-    maxDate: string | null;
-}
-
-interface SetBoundsOptions {
-    resetRange?: boolean;
-}
+import type { ListeningDateBounds } from '#lib/data/queries/common.ts';
 
 class ListeningFilterStore {
     minDate = $state<string | null>(null);
@@ -15,32 +7,12 @@ class ListeningFilterStore {
     startDate = $state<string | null>(null);
     endDate = $state<string | null>(null);
 
-    setBounds(bounds: ListeningDateBounds, options: SetBoundsOptions = {}) {
-        this.minDate = bounds.minDate;
-        this.maxDate = bounds.maxDate;
-
-        if (!bounds.minDate || !bounds.maxDate) {
-            this.startDate = null;
-            this.endDate = null;
-            return;
-        }
-
-        if (options.resetRange) {
-            this.startDate = bounds.minDate;
-            this.endDate = bounds.maxDate;
-            return;
-        }
-
-        if (!this.startDate || this.startDate < bounds.minDate || this.startDate > bounds.maxDate) {
-            this.startDate = bounds.minDate;
-        }
-        if (!this.endDate || this.endDate > bounds.maxDate || this.endDate < bounds.minDate) {
-            this.endDate = bounds.maxDate;
-        }
-        if (this.startDate > this.endDate) {
-            this.startDate = bounds.minDate;
-            this.endDate = bounds.maxDate;
-        }
+    /** The first and last day played: the range opens on all of it. */
+    setBounds({ minDate, maxDate }: ListeningDateBounds) {
+        this.minDate = minDate;
+        this.maxDate = maxDate;
+        this.startDate = minDate && maxDate ? minDate : null;
+        this.endDate = minDate && maxDate ? maxDate : null;
     }
 
     setRange(startDate: string, endDate: string) {

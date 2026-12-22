@@ -170,8 +170,8 @@ export default defineConfig({
         // run (scripts/extract-sourcemaps.mjs): they are what turns a crash
         // position reported from the field back into a line of our source.
         sourcemap: 'hidden',
-        // Vite inlines any asset under 4 KB as a data: URL, which caught one
-        // small font subset; `font-src 'self'` (the `csp` above) refuses those.
+        // Vite inlines any asset under 4 KB as a data: URL, small font subsets
+        // included; `font-src 'self'` (the `csp` above) refuses those.
         // Fonts always ship as files, everything else keeps the default.
         assetsInlineLimit: (file) => (/\.woff2?$/.test(file) ? false : undefined),
     },
@@ -207,7 +207,12 @@ export default defineConfig({
             },
             {
                 extends: true,
-                test: { name: 'headless', include: ['src/**/*.headless.test.ts'] },
+                test: {
+                    name: 'headless',
+                    include: ['src/**/*.headless.test.ts'],
+                    // Under jsdom the engine loads its extensions the browser's way, and crashes.
+                    environment: 'node',
+                },
             },
         ],
     },

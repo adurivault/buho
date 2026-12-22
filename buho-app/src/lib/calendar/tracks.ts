@@ -5,7 +5,7 @@
  *
  * Pure (no DB, no DOM).
  */
-import { clock } from './dates';
+import { clock } from '#lib/utils/dates.ts';
 import type { ActivityEvent, ConversationMessages, PhotoEvent } from './timeline';
 
 /** Events landing in the same minute, drawn as one tick. */
@@ -26,7 +26,7 @@ export interface TickRow {
 }
 
 /** How many rows a track shows before folding the rest into "Others". */
-export const ROWS_KEPT = 3;
+const ROWS_KEPT = 3;
 
 interface Event {
     minute: number;
@@ -101,8 +101,8 @@ function whoOf(inMinute: Event[]): string {
 }
 
 /** How many messages a tooltip quotes, and how much of each. */
-export const QUOTED_MESSAGES = 4;
-export const QUOTE_LENGTH = 80;
+const QUOTED_MESSAGES = 4;
+const QUOTE_LENGTH = 80;
 
 /** The start of a message, cut at a word where it runs long. */
 function quote(text: string): string {

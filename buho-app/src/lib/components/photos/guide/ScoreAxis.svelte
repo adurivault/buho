@@ -1,6 +1,8 @@
 <script lang="ts">
     import type { LadderPhoto, ScoreSpread } from '#lib/data/queries/photosGuideQueries.ts';
-    import { ordinal, percent } from '#lib/visualizations/photosGuide.ts';
+    import { ordinal } from '#lib/visualizations/photosGuide.ts';
+    import { percent } from '#lib/utils/format.ts';
+    import { formatDay } from '#lib/utils/dates.ts';
     import PhotoThumb from '../PhotoThumb.svelte';
     import PhotoPeek, { peekAt, type PeekAt } from './PhotoPeek.svelte';
 
@@ -58,13 +60,6 @@
         pointed = index >= 0 && index < bins && spread.counts[index] > 0 ? index : null;
     }
 
-    const formatDay = (date: string) =>
-        new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined, {
-            day: 'numeric',
-            month: 'long',
-            year: 'numeric',
-            timeZone: 'UTC',
-        });
     const formatScore = (value: number) =>
         value.toLocaleString(undefined, { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 </script>

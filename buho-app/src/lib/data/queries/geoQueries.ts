@@ -35,9 +35,9 @@ export const ZONE_ROLLUP_SQL = `
     SELECT
         CAST(GROUPING(l1, l2, l3, l4) AS INTEGER) AS depth_mask,
         l1 AS country, l2 AS region, l3 AS department, l4 AS arrondissement,
-        CAST(SUM(duration_seconds) / 3600.0 AS DOUBLE) AS hours,
-        CAST(SUM(distance_meters) / 1000.0 AS DOUBLE) AS km,
-        CAST(COUNT(*) AS INTEGER) AS points
+        SUM(duration_seconds) / 3600.0 AS hours,
+        SUM(distance_meters) / 1000.0 AS km,
+        COUNT(*) AS points
     FROM n
     WHERE l1 IS NOT NULL
       AND l1 NOT IN (
@@ -72,10 +72,5 @@ export const ZONE_ROLLUP_SQL = `
  * the CASTs are what keep the rows from arriving as unusable BigInt values.
  */
 export async function getZoneRollup(): Promise<ZoneRollupRow[]> {
-    try {
-        return await query<ZoneRollupRow>(ZONE_ROLLUP_SQL);
-    } catch (error) {
-        console.error('Error fetching zone rollup:', error);
-        return [];
-    }
+    return await query<ZoneRollupRow>(ZONE_ROLLUP_SQL);
 }

@@ -12,26 +12,19 @@ const svelteConfig = (await loadConfig(import.meta.dirname, { traverse: false })
  * not even the theme. Opt-in persistence would be a product decision, made
  * explicit by an override here, never a slip.
  */
+const STORAGE = ['localStorage', 'sessionStorage', 'indexedDB'];
+const NO_STORAGE_MESSAGE = 'Buho never persists user data in the browser (AGENTS.md, invariant 2).';
 const NO_STORAGE = {
     'no-restricted-globals': [
         'error',
-        ...['localStorage', 'sessionStorage', 'indexedDB'].map((name) => ({
-            name,
-            message: 'Buho never persists user data in the browser (AGENTS.md, invariant 2).',
-        })),
+        ...STORAGE.map((name) => ({ name, message: NO_STORAGE_MESSAGE })),
     ],
     'no-restricted-properties': [
         'error',
-        ...['localStorage', 'sessionStorage', 'indexedDB'].map((property) => ({
-            object: 'window',
-            property,
-            message: 'Buho never persists user data in the browser (AGENTS.md, invariant 2).',
-        })),
-        {
-            object: 'document',
-            property: 'cookie',
-            message: 'Buho never persists user data in the browser (AGENTS.md, invariant 2).',
-        },
+        ...['window', 'globalThis'].flatMap((object) =>
+            STORAGE.map((property) => ({ object, property, message: NO_STORAGE_MESSAGE }))
+        ),
+        { object: 'document', property: 'cookie', message: NO_STORAGE_MESSAGE },
     ],
 };
 

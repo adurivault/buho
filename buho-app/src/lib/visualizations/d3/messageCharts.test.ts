@@ -5,7 +5,6 @@ import {
     replyTimeQuadrantChart,
     contactRidgelineChart,
     reactionBreakdownChart,
-    formatDuration,
 } from './messageCharts';
 import { THEM_COLOR, YOU_COLOR } from './chart';
 import type {
@@ -13,7 +12,7 @@ import type {
     ContactReplyTimes,
     MonthlyContactCount,
     ReactionCount,
-} from '#lib/data/queries/messageQueries.ts';
+} from '#lib/data/queries/messagesQueries.ts';
 
 const balance: ContactBalance[] = [
     {
@@ -171,13 +170,5 @@ describe('message charts', () => {
         ]) {
             expect(node.classList.contains('chart-empty')).toBe(true);
         }
-    });
-
-    it('formats durations across the scale', () => {
-        expect(formatDuration(30)).toBe('30 s');
-        expect(formatDuration(120)).toBe('2 min');
-        expect(formatDuration(3600)).toBe('1 h');
-        expect(formatDuration(4500)).toBe('1 h 15');
-        expect(formatDuration(2 * 86400)).toBe('2.0 d');
     });
 });

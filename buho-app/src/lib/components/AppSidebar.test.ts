@@ -64,7 +64,7 @@ describe('AppSidebar', () => {
     });
 
     test('a module holding data opens on its Explorer, the others still on their guide', () => {
-        dataStore.loadUserData('messages');
+        dataStore.loaded.messages = true;
         render(AppSidebar);
 
         expect(link('Messages')).toHaveAttribute('href', '/messages/explore');
@@ -73,7 +73,7 @@ describe('AppSidebar', () => {
 
     test('on a phone, where the Explorer is not offered, a module opens on its guide', () => {
         device.showcase = true;
-        dataStore.loadUserData('messages');
+        dataStore.loaded.messages = true;
         render(AppSidebar);
 
         expect(link('Messages')).toHaveAttribute('href', '/messages/guide');
@@ -184,7 +184,7 @@ describe('AppSidebar', () => {
 
     describe('second level', () => {
         test('the module you are in opens onto its pages once it holds data', () => {
-            dataStore.loadUserData('listening');
+            dataStore.loaded.listening = true;
             render(AppSidebar);
 
             const pages = screen.getByRole('list', { name: 'Listening pages' });
@@ -204,7 +204,7 @@ describe('AppSidebar', () => {
         });
 
         test('every page has its glyph', () => {
-            dataStore.loadUserData('listening');
+            dataStore.loaded.listening = true;
             render(AppSidebar);
 
             const pages = screen.getByRole('list', { name: 'Listening pages' });
@@ -250,8 +250,8 @@ describe('AppSidebar', () => {
         });
 
         test('only the group you are in opens', () => {
-            dataStore.loadUserData('listening');
-            dataStore.loadUserData('messages');
+            dataStore.loaded.listening = true;
+            dataStore.loaded.messages = true;
             render(AppSidebar);
 
             expect(screen.getByRole('list', { name: 'Listening pages' })).toBeInTheDocument();
@@ -275,7 +275,7 @@ describe('AppSidebar', () => {
         });
 
         test('a module with an Explorer and a guide opens on both', () => {
-            dataStore.loadUserData('steps');
+            dataStore.loaded.steps = true;
             goTo('/steps/explore');
             render(AppSidebar);
 
@@ -298,7 +298,7 @@ describe('AppSidebar', () => {
         });
 
         test('importing lights up that module, and only that one', () => {
-            dataStore.loadUserData('steps');
+            dataStore.loaded.steps = true;
             render(AppSidebar);
 
             expect(link('Steps')).toHaveClass('loaded');
@@ -306,7 +306,7 @@ describe('AppSidebar', () => {
         });
 
         test('the tooltip says so, so the colour alone never has to carry it', () => {
-            dataStore.loadUserData('steps');
+            dataStore.loaded.steps = true;
             render(AppSidebar);
 
             expect(tooltip(link('Steps'))).toBe(
@@ -318,7 +318,7 @@ describe('AppSidebar', () => {
         test('the active module is also marked loaded once it holds data', () => {
             // On /listening/guide Listening is the active one: the two states
             // are independent, and the CSS decides which wins.
-            dataStore.loadUserData('listening');
+            dataStore.loaded.listening = true;
             render(AppSidebar);
 
             expect(link('Listening')).toHaveClass('loaded');

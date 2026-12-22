@@ -1,5 +1,5 @@
 import { error } from '@sveltejs/kit';
-import { GUIDE_SOURCES, isGuideSource } from '#lib/visualizations/messagesGuide.ts';
+import { guidesOf, hasGuide } from '#lib/guide/guides.ts';
 import type { EntryGenerator, PageLoad } from './$types';
 
 /**
@@ -12,9 +12,9 @@ import type { EntryGenerator, PageLoad } from './$types';
  */
 export const ssr = true;
 
-export const entries: EntryGenerator = () => GUIDE_SOURCES.map(({ id }) => ({ source: id }));
+export const entries: EntryGenerator = () => guidesOf('messages').map(({ id }) => ({ source: id }));
 
 export const load: PageLoad = ({ params }) => {
-    if (!isGuideSource(params.source)) error(404, 'No guide for this service');
+    if (!hasGuide('messages', params.source)) error(404, 'No guide for this service');
     return { source: params.source };
 };

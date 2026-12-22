@@ -1,7 +1,6 @@
+import { localDate, localTimestamp } from '#lib/utils/dates.ts';
 import type { ActivityRow, RawMyActivityEntry } from '#lib/types/googleActivity.ts';
-import type { ImportEntry, SourceParser } from '../types';
-
-const pad = (n: number) => String(n).padStart(2, '0');
+import type { ImportEntry, SourceParser, ParsedRows } from '../types';
 
 /**
  * Local wall-clock rendering, "YYYY-MM-DD HH:MM:SS".
@@ -15,11 +14,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
 function wallClock(iso: string): { timestamp: string; date: string } | null {
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return null;
-    const day = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-    return {
-        timestamp: `${day} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`,
-        date: day,
-    };
+    return { timestamp: localTimestamp(d), date: localDate(d) };
 }
 
 function slug(value: string): string {
@@ -196,10 +191,8 @@ export function parseActivityEntry(entry: RawMyActivityEntry): ActivityRow | nul
     };
 }
 
-export const googleActivityParser: SourceParser<'activity'> = {
+export const googleActivityParser: SourceParser = {
     id: 'google-activity',
-    label: 'Google Takeout (My Activity)',
-    dataset: 'activity',
 
     match(entry: ImportEntry, peek: string): number {
         // Shape is required, never the path alone: a Takeout also ships plenty of
@@ -216,7 +209,7 @@ export const googleActivityParser: SourceParser<'activity'> = {
         return /my ?activity/i.test(entry.path) ? 3 : 2;
     },
 
-    async parse(entries: ImportEntry[]): Promise<ActivityRow[]> {
+    async parse(entries: ImportEntry[]): Promise<ParsedRows> {
         const rows: ActivityRow[] = [];
 
         // One file at a time, and nothing kept from it beyond the rows: a single
@@ -236,6 +229,6 @@ export const googleActivityParser: SourceParser<'activity'> = {
             }
         }
 
-        return rows;
+        return { activity: rows };
     },
 };

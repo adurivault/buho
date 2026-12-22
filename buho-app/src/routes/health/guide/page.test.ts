@@ -1,22 +1,14 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+    coverage,
+    figures,
+    loadRows,
+    placeholders,
+    prose,
+    useGuidePage,
+} from '#lib/guide/page.testutil.ts';
 import Page from './+page.svelte';
-
-const state = vi.hoisted(() => ({ health: false, sample: false }));
-
-Element.prototype.scrollIntoView = () => {};
-
-vi.mock('#lib/stores/dataStore.svelte.ts', () => ({
-    dataStore: {
-        get loaded() {
-            return { health: state.health };
-        },
-        get isLoading() {
-            return false;
-        },
-        isSample: () => state.sample,
-    },
-}));
 
 // A canvas jsdom does not have.
 vi.mock('#lib/components/visualizations/SignalRaster.svelte', () => ({ default: () => {} }));
@@ -38,25 +30,9 @@ import * as healthQueries from '#lib/data/queries/healthQueries.ts';
 
 const STEP_TITLES = ['Three signals', 'From one day to years'];
 
-const fold = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, ' ');
-/** The prose of a step, all its paragraphs as one line. */
-const prose = (id: string) =>
-    fold(
-        [...(document.getElementById(id)?.querySelectorAll('.guide-prose') ?? [])]
-            .map((block) => block.textContent)
-            .join(' ')
-    );
+useGuidePage();
 
 describe('health guide', () => {
-    beforeEach(() => {
-        state.health = false;
-        state.sample = false;
-    });
-
-    afterEach(() => {
-        vi.clearAllMocks();
-    });
-
     describe('before any export is loaded', () => {
         it('reads as an article: a title, then every step in order', () => {
             render(Page);
@@ -86,22 +62,10 @@ describe('health guide', () => {
             expect(listing.textContent).not.toMatch(/[{}"]/);
         });
 
-        it('explains the stress score from the heartbeats, in the first step', () => {
-            render(Page);
-            expect(prose('health-rhythms')).toContain(
-                "Stress is the one signal that isn't measured."
-            );
-            expect(prose('health-rhythms')).toContain('with a formula of its own');
-            expect(document.getElementById('health-stress')).toBeNull();
-        });
-
         it('quotes no figure from an export it has not seen, only places for them', () => {
             render(Page);
-            expect(document.querySelectorAll('.guide-value:not(.placeholder)')).toHaveLength(0);
-            expect(document.querySelectorAll('.guide-value.placeholder').length).toBeGreaterThan(0);
-            expect(prose('health-days')).toContain(
-                'The highest heart rate of the export is on one of those days:'
-            );
+            expect(figures()).toHaveLength(0);
+            expect(placeholders().length).toBeGreaterThan(0);
             expect(prose('health-days')).not.toContain('half of the readings');
             expect(queries.getHealthSummary).not.toHaveBeenCalled();
         });
@@ -109,20 +73,18 @@ describe('health guide', () => {
 
     describe('with an export', () => {
         beforeEach(() => {
-            state.health = true;
+            loadRows('health', { garmin: 8 });
             vi.mocked(queries.getHealthSummary).mockResolvedValue({
                 signals: [
                     { metric: 'heart_rate', readings: 4, median: 61, everySeconds: 120 },
                     { metric: 'stress', readings: 4, median: 30, everySeconds: 180 },
                 ],
-                days: 2,
-                spanDays: 3,
                 firstDate: '2024-03-01',
                 lastDate: '2024-03-03',
             });
             vi.mocked(queries.getHealthDays).mockResolvedValue([
-                { date: '2024-03-01', readings: 3 },
-                { date: '2024-03-03', readings: 9 },
+                { date: '2024-03-01', value: 3 },
+                { date: '2024-03-03', value: 9 },
             ]);
             vi.mocked(queries.getDayReadings).mockResolvedValue([
                 { metric: 'heart_rate', minute: 68, value: 50 },
@@ -152,29 +114,19 @@ describe('health guide', () => {
         it('fits every sentence and the first half hour to the export', async () => {
             render(Page);
             await waitFor(() =>
-                expect(fold(document.querySelector('.lede')?.textContent)).toContain(
-                    'Yours covers 2 days, since'
-                )
-            );
-            expect(fold(document.querySelector('.lede')?.textContent)).toContain(
-                'with 8 readings.'
+                expect(coverage()).toMatch(/covers \d+ readings over 2 days, between/)
             );
             expect(prose('health-rhythms')).toContain(
-                'Each has its own rhythm: here, heart rate every 2 minutes and stress every 3 minutes.'
+                'heart rate every 2 minutes and stress every 3 minutes'
             );
             // The half hour opens where the day has both signals: 01:05.
             expect(await screen.findByText(/^Half an hour of .*, from 01:05/)).toBeInTheDocument();
             // The importer drops the negative scores, so no share of them is quoted.
             expect(prose('health-rhythms')).not.toContain('of the stress readings');
-            expect(prose('health-days')).toContain(
-                'Take a whole day of heart rate now, every reading joined to the next, as a curve:'
-            );
             expect(prose('health-days')).toContain('2 days here.');
-            expect(prose('health-days')).toContain(
-                'The highest heart rate of the export is on one of those days: 121 bpm, on'
-            );
+            expect(prose('health-days')).toContain('121 bpm, on');
             expect(queries.getDayReadings).toHaveBeenCalledWith('2024-03-03');
-            expect(healthQueries.getHealthSlots).toHaveBeenCalledWith('heart_rate');
+            expect(healthQueries.getHealthSlots).toHaveBeenCalledWith('heart_rate', undefined);
         });
 
         it('opens the day of the highest heart rate on request', async () => {
@@ -182,16 +134,6 @@ describe('health guide', () => {
             await fireEvent.click(await screen.findByRole('button', { name: 'Show that day' }));
             await waitFor(() =>
                 expect(queries.getDayReadings).toHaveBeenLastCalledWith('2024-03-01')
-            );
-        });
-
-        it('says when the figures come from the sample', async () => {
-            state.sample = true;
-            render(Page);
-            await waitFor(() =>
-                expect(fold(document.querySelector('.lede')?.textContent)).toContain(
-                    'The sample, an invented watch, covers 2 days'
-                )
             );
         });
     });

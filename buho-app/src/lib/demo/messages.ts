@@ -1,3 +1,4 @@
+import { DAY_MS } from '#lib/utils/dates.ts';
 import type { MediaKind, Network, ParsedMessage, ParsedThread } from '#lib/types/messages.ts';
 import {
     DEMO_GROUPS,
@@ -70,7 +71,6 @@ export interface ConversationOptions {
     messages?: number;
 }
 
-const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
 
 /**

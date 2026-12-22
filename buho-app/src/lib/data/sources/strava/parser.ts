@@ -1,6 +1,6 @@
 import { readTrack, stravaSegments } from '#lib/data/sources/strava/tracks.ts';
 import type { LocationSegment } from '#lib/types/positions.ts';
-import type { ImportEntry, SourceParser } from '../types';
+import type { ImportEntry, SourceParser, ParsedRows } from '../types';
 
 /**
  * Strava's "Download request" archive.
@@ -15,10 +15,8 @@ import type { ImportEntry, SourceParser } from '../types';
  * overlap is resolved once at the storage layer, minute by minute, rather than
  * guessed at here.
  */
-export const stravaParser: SourceParser<'positions'> = {
+export const stravaParser: SourceParser = {
     id: 'strava',
-    label: 'Strava',
-    dataset: 'positions',
 
     match(entry: ImportEntry): number {
         // Nothing else Buho reads ships these, gzipped or not, so the extension
@@ -33,7 +31,7 @@ export const stravaParser: SourceParser<'positions'> = {
         return /^\d+\.fit$/i.test(entry.name) ? 2 : 0;
     },
 
-    async parse(entries: ImportEntry[]): Promise<LocationSegment[]> {
+    async parse(entries: ImportEntry[]): Promise<ParsedRows> {
         const segments: LocationSegment[] = [];
 
         for (const entry of entries) {
@@ -51,6 +49,6 @@ export const stravaParser: SourceParser<'positions'> = {
             }
         }
 
-        return segments;
+        return { positions: segments };
     },
 };

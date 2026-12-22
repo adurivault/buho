@@ -4,8 +4,7 @@ import { hierarchy, treemap, type HierarchyNode, type HierarchyRectangularNode }
  * The zoomable treemap's geometry, kept out of the component so it can be
  * tested without a DOM.
  *
- * A view shows two levels under its focus, like the sunburst's two rings: the
- * focus's children, and inside each one big enough to hold them, its own
+ * A view shows two levels under its focus: the focus's children, and inside each one big enough to hold them, its own
  * children under a header band. A child too small for a header is drawn whole,
  * so a click on it means it and not some sliver inside it.
  */

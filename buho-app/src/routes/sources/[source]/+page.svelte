@@ -7,7 +7,7 @@
     import DropZone from '#lib/components/DropZone.svelte';
     import { modulesFilledBy, sourcesFilling } from '#lib/data/sources/catalog.ts';
     import { DATA_MODULES } from '#lib/data/modules.ts';
-    import { guidesAbout } from '#lib/sourceGuides.ts';
+    import { guidesAbout } from '#lib/guide/guides.ts';
     import { plainText, SITE_URL } from '#lib/seo.ts';
     import type { PageProps } from './$types';
 

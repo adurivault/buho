@@ -27,7 +27,7 @@ function rowsOf(lines: string[], zone = 'UTC') {
 }
 
 describe('the fixture export', async () => {
-    const { steps, gait } = await appleHealthParser.parse(fixtureEntries('appleHealth'), {
+    const { steps = [], gait = [] } = await appleHealthParser.parse(fixtureEntries('appleHealth'), {
         paths: [],
         hasPathSegment: () => false,
     });
@@ -197,7 +197,6 @@ describe('appleHealthParser', () => {
     const entry = (name: string, content: string): ImportEntry => ({
         path: `apple_health_export/${name}`,
         name,
-        binary: true,
         peek: async (length) => content.slice(0, length),
         text: async () => content,
         bytes: async () => new TextEncoder().encode(content),
@@ -216,6 +215,6 @@ describe('appleHealthParser', () => {
                 hasPathSegment: () => false,
             }
         );
-        expect(payload).toEqual({ positions: [], steps: [], gait: [], health: [] });
+        expect(payload).toEqual({ steps: [], gait: [] });
     });
 });

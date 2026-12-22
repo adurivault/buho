@@ -1,15 +1,11 @@
 /**
  * What the pages that are meant to be found say about themselves.
  *
- * Few routes are in here, and that is the whole point. `/` and the `/sources`
- * pages are prose — they answer "what is this" and "how do I get my export out
- * of Spotify", which are questions people type into search engines and,
- * increasingly, ask an assistant. So are the guides that have been rewritten to
- * read before any import (`/listening/guide`, `/photos/guide`): what an
- * export or a library holds, field by field, with the figures filling in once
- * there is one. Every other route is an application surface over data that
- * only exists in the visitor's tab; with nothing imported it has nothing to say
- * to anybody, indexer included.
+ * Few routes are in here. `/` and the `/sources` pages are prose: they answer "what is this" and
+ * "how do I get my export out of Spotify", which are questions people type into search engines and,
+ * increasingly, ask an assistant. So are the guides: what an export holds, field by field, with the
+ * figures filling in once there is one. Every other route is an application surface over data that
+ * only exists in the visitor's tab, with nothing to say to an indexer.
  */
 
 /** The origin every canonical and card URL is built against. */

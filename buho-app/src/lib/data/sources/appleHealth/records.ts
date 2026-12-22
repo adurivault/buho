@@ -1,5 +1,5 @@
 import type { GaitMetric, GaitReading, StepPacket } from '#lib/types/steps.ts';
-import { wallClock, wallClockDate } from '#lib/utils/wallClock.ts';
+import { wallClock, wallClockDate } from '#lib/utils/dates.ts';
 import { buildZoneTimeline, offsetMinutesAt, type ZoneMarker } from './timeZones';
 
 /**

@@ -4,7 +4,6 @@ import { resolve } from '$app/paths';
 // a page that merely links to a dataset. The module is pulled in at
 // `initDuckDB`, which is browser-only by nature.
 import type * as duckdb from '@duckdb/duckdb-wasm';
-import { stageAndMerge, type StagedTable } from './staging';
 import duckdb_wasm from '@duckdb/duckdb-wasm/dist/duckdb-mvp.wasm?url';
 import mvp_worker from '@duckdb/duckdb-wasm/dist/duckdb-browser-mvp.worker.js?url';
 import duckdb_wasm_eh from '@duckdb/duckdb-wasm/dist/duckdb-eh.wasm?url';
@@ -15,8 +14,44 @@ const MANUAL_BUNDLES: duckdb.DuckDBBundles = {
     eh: { mainModule: duckdb_wasm_eh, mainWorker: eh_worker },
 };
 
-let db: duckdb.AsyncDuckDB | null = null;
-let conn: duckdb.AsyncDuckDBConnection | null = null;
+/** An Arrow table, as much of it as the app reads. */
+interface EngineResult {
+    numRows: number;
+    schema: { fields: { name: string }[] };
+    toArray(): { toJSON(): Record<string, unknown> }[];
+    getChild(name: string): { toArray(): ArrayLike<unknown> } | null;
+}
+
+/**
+ * What the app asks of DuckDB. In the browser that is the worker; in the
+ * `*.headless.test.ts` suites it is the synchronous Node build of the same
+ * engine, so everything above this line runs there unchanged.
+ */
+export interface Engine {
+    query(sql: string): EngineResult | Promise<EngineResult>;
+    prepare(sql: string): PreparedQuery | Promise<PreparedQuery>;
+    registerFileText(name: string, text: string): unknown;
+}
+
+interface PreparedQuery {
+    query(...params: unknown[]): EngineResult | Promise<EngineResult>;
+    close(): unknown;
+}
+
+/** SUM and decimal literals arrive as decimals Arrow has no JavaScript number for: read as doubles. */
+export const ENGINE_CONFIG = { query: { castDecimalToDouble: true } } as const;
+
+let engine: Engine | null = null;
+
+/** Answer every query from here on with `next`. */
+export function useEngine(next: Engine | null): void {
+    engine = next;
+}
+
+function currentEngine(): Engine {
+    if (!engine) throw new Error('Database not initialized. Call initDuckDB() first.');
+    return engine;
+}
 
 // Validation: SQL identifier (table/column names) to prevent SQL injection
 const VALID_IDENTIFIER = /^[a-z_][a-z0-9_]*$/i;
@@ -28,32 +63,23 @@ export function validateIdentifier(name: string, context: string): void {
     }
 }
 
-// Helper: Snake -> Camel
-function toCamelCase(str: string): string {
-    return str.replace(/_([a-z])/g, (_, char) => char.toUpperCase());
+const toCamelCase = (column: string) =>
+    column.replace(/_([a-z])/g, (_, char: string) => char.toUpperCase());
+
+/** An Arrow list, which only gives its items one by one. */
+interface ArrowList {
+    length: number;
+    get(index: number): unknown;
 }
 
-// Helper: Camel -> Snake
-function toSnakeCase(str: string): string {
-    return str.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
-}
+const isArrowList = (value: object): value is ArrowList =>
+    'get' in value && typeof value.get === 'function' && 'length' in value;
 
-// Helper: Transform object keys
-function transformKeys(obj: unknown, transformer: (key: string) => string): unknown {
-    if (obj instanceof Date) {
-        return obj;
-    }
-    if (Array.isArray(obj)) {
-        return obj.map((v) => transformKeys(v, transformer));
-    }
-    if (obj !== null && typeof obj === 'object') {
-        const out: Record<string, unknown> = {};
-        for (const [key, value] of Object.entries(obj)) {
-            out[transformer(key)] = transformKeys(value, transformer);
-        }
-        return out;
-    }
-    return obj;
+/** A cell as the app reads it: a BIGINT as a number, a list as an array. */
+function toPlain(value: unknown): unknown {
+    if (typeof value === 'bigint') return Number(value);
+    if (value === null || typeof value !== 'object' || !isArrowList(value)) return value;
+    return Array.from({ length: value.length }, (_, i) => toPlain(value.get(i)));
 }
 
 /**
@@ -92,12 +118,16 @@ async function startDuckDB(): Promise<void> {
     const bundle = await selectBundle(MANUAL_BUNDLES);
     const instance = new AsyncDuckDB(new ConsoleLogger(), new Worker(bundle.mainWorker!));
     await instance.instantiate(bundle.mainModule, bundle.pthreadWorker);
+    await instance.open(ENGINE_CONFIG);
     const connection = await instance.connect();
     await connection.query(`SET custom_extension_repository='${extensionRepository()}'`);
 
-    // Published only once usable: `isReady()` and every query read these two.
-    db = instance;
-    conn = connection;
+    // Published only once usable: `isReady()` and every query read it.
+    useEngine({
+        query: (sql) => connection.query(sql),
+        prepare: (sql) => connection.prepare(sql),
+        registerFileText: (name, text) => instance.registerFileText(name, text),
+    });
 }
 
 /**
@@ -120,124 +150,98 @@ function extensionRepository(): string {
 }
 
 export function isReady(): boolean {
-    return !!db && !!conn;
+    return engine !== null;
 }
 
-export async function getConnection(): Promise<duckdb.AsyncDuckDBConnection> {
-    if (!conn) {
-        throw new Error('Database not initialized. Call initDuckDB() first.');
+async function run(sql: string, params: unknown[]): Promise<EngineResult> {
+    if (params.length === 0) return currentEngine().query(sql);
+    // Prepared statement: values are bound, never interpolated into the SQL.
+    const statement = await currentEngine().prepare(sql);
+    try {
+        return await statement.query(...params);
+    } finally {
+        await statement.close();
     }
-    return conn;
-}
-
-export async function query<T>(sql: string, params?: unknown[]): Promise<T[]> {
-    const connection = await getConnection();
-
-    let result;
-    if (params && params.length > 0) {
-        // Prepared statement: values are bound, never interpolated into the SQL.
-        const stmt = await connection.prepare(sql);
-        try {
-            result = await stmt.query(...params);
-        } finally {
-            await stmt.close();
-        }
-    } else {
-        result = await connection.query(sql);
-    }
-
-    const rows = result.toArray().map((row) => row.toJSON());
-
-    // Columns are snake_case in DuckDB; the app works in camelCase.
-    return transformKeys(rows, toCamelCase) as T[];
 }
 
 /**
- * Columnar variant of `query`: returns each result column as an array (Arrow
- * vector → typed/JS array) instead of building one JS object per row. For large
- * result sets (e.g. all location segments) this skips the per-row toJSON +
- * snake→camel churn, at the cost of a struct-of-arrays shape. Column names are
- * the SQL output names verbatim (no camelCase transform), so alias them as you
- * want them. BIGINT columns arrive as BigInt64Array — coerce with Number().
+ * The rows of a query, their snake_case columns renamed to camelCase. Every
+ * number is a plain JavaScript number, whatever DuckDB counted it in; a cell
+ * can still be NULL.
+ */
+export async function query<T>(sql: string, params: unknown[] = []): Promise<T[]> {
+    const result = await run(sql, params);
+    const names = result.schema.fields.map(({ name }) => [name, toCamelCase(name)] as const);
+    return result.toArray().map((row) => {
+        const cells = row.toJSON();
+        const out: Record<string, unknown> = {};
+        for (const [name, key] of names) out[key] = toPlain(cells[name]);
+        return out as T;
+    });
+}
+
+/**
+ * Columnar variant of `query`: each result column as one array, instead of one
+ * JS object per row. For the large results (all location segments) this skips
+ * the per-row object churn. Column names are the SQL output names verbatim, so
+ * alias them as you want them.
  */
 export async function queryColumnar(
     sql: string
 ): Promise<{ numRows: number; columns: Record<string, ArrayLike<unknown>> }> {
-    const connection = await getConnection();
-    const result = await connection.query(sql);
+    const result = await run(sql, []);
     const columns: Record<string, ArrayLike<unknown>> = {};
-    for (const field of result.schema.fields) {
-        const child = result.getChild(field.name);
-        columns[field.name] = child ? child.toArray() : [];
+    for (const { name } of result.schema.fields) {
+        const values = result.getChild(name)?.toArray() ?? [];
+        columns[name] =
+            values instanceof BigInt64Array || values instanceof BigUint64Array
+                ? Float64Array.from(values, Number)
+                : values;
     }
     return { numRows: result.numRows, columns };
 }
 
 export async function createTable(name: string, schema: string): Promise<void> {
     validateIdentifier(name, 'table');
-    const connection = await getConnection();
-    await connection.query(`CREATE TABLE IF NOT EXISTS ${name} (${schema})`);
+    await query(`CREATE TABLE IF NOT EXISTS ${name} (${schema})`);
 }
 
 // Load the `spatial` extension (ST_Contains, ST_Point, …). Lazy and idempotent:
-// only the location views need GIS, so Spotify-only users never pay for its
+// only the location views need GIS, so nobody else pays for its
 // 23 MB. Fetched from our own origin like `json` (see `extensionRepository`).
 let spatialLoaded = false;
 export async function loadSpatial(): Promise<void> {
     if (spatialLoaded) return;
-    const connection = await getConnection();
-    await connection.query('INSTALL spatial');
-    await connection.query('LOAD spatial');
+    await query('INSTALL spatial');
+    await query('LOAD spatial');
     spatialLoaded = true;
 }
 
+let fileCounter = 0;
+
 /**
- * Register `rows` as a temporary JSON file and run a single statement that reads
- * from it. `buildSql` receives a `read_json_auto('…')` source expression. Use
- * this when the insert needs SQL-side transformation that the plain insertData
- * path can't express — e.g. building GEOMETRY via ST_GeomFromGeoJSON / ST_Point.
+ * Hand `rows` to DuckDB as a temporary JSON file and run one statement that
+ * reads from it: `buildSql` receives the `read_json_auto('…')` expression.
  */
 export async function withJsonRows(
     rows: unknown[],
     buildSql: (source: string) => string
 ): Promise<void> {
-    if (!db || !conn) throw new Error('DB not initialized');
     if (rows.length === 0) return;
-
-    const tempFile = `import_geo_${Date.now()}_${Math.random().toString(36).slice(2)}.json`;
-    await db.registerFileText(tempFile, JSON.stringify(rows));
+    const { registerFileText } = currentEngine();
+    const file = `rows_${fileCounter++}.json`;
+    await registerFileText(file, JSON.stringify(rows));
     try {
-        await conn.query(buildSql(`read_json_auto('${tempFile}')`));
+        await query(buildSql(`read_json_auto('${file}')`));
     } finally {
-        await db.registerFileText(tempFile, '');
+        // Emptied rather than dropped: dropFile is not available in every build.
+        await registerFileText(file, '');
     }
-}
-
-export async function insertData<T>(table: string, data: T[]): Promise<void> {
-    validateIdentifier(table, 'table');
-    if (!db || !conn) throw new Error('DB not initialized');
-    if (data.length === 0) return;
-
-    // Transform data keys to snake_case for insertion
-    const snakeData = transformKeys(data, toSnakeCase);
-    const jsonContent = JSON.stringify(snakeData);
-
-    const tempFile = `import_${table}_${Date.now()}.json`;
-
-    await db.registerFileText(tempFile, jsonContent);
-
-    // Use read_json_auto logic
-    // We assume table exists
-    await conn.query(`INSERT INTO ${table} SELECT * FROM read_json_auto('${tempFile}')`);
-
-    // Clear temp file content (dropFile not available in all versions)
-    await db.registerFileText(tempFile, '');
 }
 
 export async function dropTable(name: string): Promise<void> {
     validateIdentifier(name, 'table');
-    const connection = await getConnection();
-    await connection.query(`DROP TABLE IF EXISTS ${name}`);
+    await query(`DROP TABLE IF EXISTS ${name}`);
 }
 
 /**
@@ -253,35 +257,21 @@ export async function tableExists(name: string): Promise<boolean> {
         `SELECT count(*) AS n FROM duckdb_tables() WHERE table_name = ?`,
         [name]
     );
-    return Number(rows[0]?.n ?? 0) > 0;
+    return rows[0].n > 0;
 }
 
-/**
- * How many rows a table holds, or 0 if it was never created.
- *
- * Cast in SQL because `count(*)` is a BIGINT, which arrives as a BigInt and
- * turns into NaN the moment it meets arithmetic.
- */
+/** How many rows a table holds, or one provider's in it; 0 if it was never created. */
 export async function countRows(
     name: string,
     where?: { column: string; value: string }
 ): Promise<number> {
-    validateIdentifier(name, 'table');
     if (!(await tableExists(name))) return 0;
-
-    if (!where) {
-        const rows = await query<{ n: number }>(
-            `SELECT CAST(count(*) AS DOUBLE) AS n FROM ${name}`
-        );
-        return Number(rows[0]?.n ?? 0);
-    }
-
-    validateIdentifier(where.column, 'column');
+    if (where) validateIdentifier(where.column, 'column');
     const rows = await query<{ n: number }>(
-        `SELECT CAST(count(*) AS DOUBLE) AS n FROM ${name} WHERE ${where.column} = ?`,
-        [where.value]
+        `SELECT count(*) AS n FROM ${name} ${where ? `WHERE ${where.column} = ?` : ''}`,
+        where ? [where.value] : []
     );
-    return Number(rows[0]?.n ?? 0);
+    return rows[0].n;
 }
 
 /**
@@ -297,26 +287,4 @@ export async function deleteBy(table: string, column: string, value: string): Pr
     validateIdentifier(column, 'column');
     if (!(await tableExists(table))) return;
     await query(`DELETE FROM ${table} WHERE ${column} = ?`, [value]);
-}
-
-/**
- * Create `spec.table` if this is its first import, then append `rows` to it
- * through staging and dedupe (see `staging.ts`).
- *
- * @throws {Error} If the database is not initialized.
- */
-export async function insertStaged<Row>(spec: StagedTable<Row>, rows: Row[]): Promise<void> {
-    validateIdentifier(spec.table, 'table');
-    await createTable(spec.table, spec.schema);
-    if (!db || !conn) throw new Error('DB not initialized');
-    const database = db;
-    const connection = conn;
-    await stageAndMerge(
-        {
-            query: (sql) => connection.query(sql),
-            registerFileText: (name, text) => database.registerFileText(name, text),
-        },
-        spec,
-        rows
-    );
 }

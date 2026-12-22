@@ -1,5 +1,5 @@
 <script lang="ts" module>
-    import { onLibrariesChange } from '#lib/data/sources/applePhotos/previews.ts';
+    import { onLibrariesChange, previewFile } from '#lib/data/sources/applePhotos/previews.ts';
 
     /**
      * The tiles' pictures, decoded once at tile size and kept for the session:
@@ -15,7 +15,6 @@
 <script lang="ts">
     import { onDestroy } from 'svelte';
     import type { FieldPoint } from '#lib/data/queries/photosQueries.ts';
-    import { previewFile } from '#lib/data/sources/applePhotos/previews.ts';
     import { layoutField } from '#lib/photos/field.ts';
     import { photoPreviews } from '#lib/stores/photoPreviewsStore.svelte.ts';
     import { themeStore } from '#lib/stores/themeStore.svelte.ts';

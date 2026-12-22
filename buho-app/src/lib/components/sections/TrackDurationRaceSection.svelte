@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { getTopTracksMonthly, type TrackMonthlyPoint } from '#lib/data/queries/trackQueries.ts';
+    import { getTrackMonths } from '#lib/data/queries/listeningAnalysisQueries.ts';
     import { dataStore } from '#lib/stores/dataStore.svelte.ts';
     import { listeningFilterStore } from '#lib/stores/listeningFilterStore.svelte.ts';
     import { listeningMeasure } from '#lib/stores/listeningMeasure.svelte.ts';
@@ -20,14 +20,14 @@
         const active = measure;
         if (!isVisible || dataStore.isLoading || !dataStore.loaded.listening) return;
 
-        getTopTracksMonthly(null, active, {
+        getTrackMonths(active, {
             startDate: listeningFilterStore.startDate,
             endDate: listeningFilterStore.endDate,
         })
-            .then((data: TrackMonthlyPoint[]) => {
+            .then((data) => {
                 rows = data.map((d) => ({
                     month: d.month,
-                    name: d.item,
+                    name: `${d.track} — ${d.artist}`,
                     value: d.value,
                 }));
             })

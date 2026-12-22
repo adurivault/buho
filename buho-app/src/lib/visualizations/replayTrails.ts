@@ -18,7 +18,7 @@ export const TRAIL_WIDTH_HEAD = 3;
 export const TRAIL_WIDTH_TAIL = 0.8;
 // The band under it.
 export const GLOW_WIDTH_HEAD = 10;
-export const GLOW_WIDTH_TAIL = 2;
+const GLOW_WIDTH_TAIL = 2;
 
 /** Per theme: the trail's alpha at the dot, the band's, and how hot the head runs. */
 const LOOK: Record<Theme, { core: number; glow: number; heat: number }> = {

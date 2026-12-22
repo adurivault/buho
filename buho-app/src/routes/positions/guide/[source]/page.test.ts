@@ -1,36 +1,16 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+    coverage,
+    figures,
+    fold,
+    loadRows,
+    placeholders,
+    prose,
+    useGuidePage,
+} from '#lib/guide/page.testutil.ts';
+import { geoEnrichment } from '#lib/stores/geoEnrichment.svelte.ts';
 import Page from './TimelineGuide.svelte';
-
-const state = vi.hoisted(() => ({ positions: false, sample: false, daysVersion: 0 }));
-
-// jsdom lays nothing out, so it has no scrolling to do.
-Element.prototype.scrollIntoView = () => {};
-
-vi.mock('#lib/stores/dataStore.svelte.ts', () => ({
-    dataStore: {
-        get loaded() {
-            return {
-                listening: false,
-                positions: state.positions,
-                messages: false,
-                activity: false,
-                steps: false,
-                health: false,
-            };
-        },
-        get isLoading() {
-            return false;
-        },
-        isSample: () => state.sample,
-        get daysVersion() {
-            return state.daysVersion;
-        },
-        geoVersion: 0,
-        geoReady: false,
-        geo: null,
-    },
-}));
 
 // A real map needs WebGL and the network; the year strips draw real SVG.
 vi.mock('#lib/components/visualizations/guide/DayPointsMap.svelte', () => ({
@@ -43,7 +23,7 @@ vi.mock('#lib/visualizations/d3/yearStrips.ts', () => ({
 
 vi.mock('#lib/data/queries/positionsQueries.ts', () => ({
     getDays: vi.fn(),
-    getSpeedDistribution: vi.fn().mockResolvedValue(null),
+    getSpeedDistribution: vi.fn(),
     getDayRaceSegments: vi.fn().mockResolvedValue(null),
 }));
 vi.mock('#lib/data/queries/positionsGuideQueries.ts', () => ({
@@ -51,38 +31,20 @@ vi.mock('#lib/data/queries/positionsGuideQueries.ts', () => ({
     getDayPoints: vi.fn(),
     getRandomPoint: vi.fn(),
     getZoneHours: vi.fn().mockResolvedValue([]),
-    getSegmentsBySource: vi.fn().mockResolvedValue([]),
 }));
 
 import * as positionsQueries from '#lib/data/queries/positionsQueries.ts';
 import * as guideQueries from '#lib/data/queries/positionsGuideQueries.ts';
-import type { DayRecord } from '#lib/data/queries/positionsQueries.ts';
+import type { DayRow } from '#lib/data/geo/daysDataset.ts';
 
 const STEP_TITLES = ['Three kinds of entry', 'One day of points', 'All the days'];
 
-const fold = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, ' ');
-/** The prose of a step, all its paragraphs as one line. */
-const prose = (id: string) =>
-    fold(
-        [...(document.getElementById(id)?.querySelectorAll('.guide-prose') ?? [])]
-            .map((block) => block.textContent)
-            .join(' ')
-    );
-
 const day = (date: string, km: number, segmentCount: number) =>
-    ({ day: date, kmTraveled: km, segmentCount }) as DayRecord;
+    ({ day: date, kmTraveled: km, segmentCount }) as DayRow;
+
+useGuidePage();
 
 describe('Timeline guide', () => {
-    beforeEach(() => {
-        state.positions = false;
-        state.sample = false;
-        state.daysVersion = 0;
-    });
-
-    afterEach(() => {
-        vi.clearAllMocks();
-    });
-
     describe('before any export is loaded', () => {
         it('reads as an article: a title, then its parts in order', () => {
             render(Page);
@@ -93,14 +55,6 @@ describe('Timeline guide', () => {
             expect(
                 screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)
             ).toEqual(STEP_TITLES);
-        });
-
-        it('says where the file comes from, and what its three kinds are', () => {
-            render(Page);
-            expect(prose('positions-kinds')).toContain('Timeline is kept on the phone');
-            expect(prose('positions-kinds')).toContain(
-                'Visits and activities are Google’s guesses'
-            );
         });
 
         it('shows one point of the file before any export, with its time', () => {
@@ -129,8 +83,8 @@ describe('Timeline guide', () => {
         it('claims nothing about an export it has not seen, only places for its figures', () => {
             render(Page);
 
-            expect(document.querySelectorAll('.guide-value:not(.placeholder)')).toHaveLength(0);
-            expect(document.querySelectorAll('.guide-value.placeholder').length).toBeGreaterThan(0);
+            expect(figures()).toHaveLength(0);
+            expect(placeholders().length).toBeGreaterThan(0);
             expect(guideQueries.getTimelineSummary).not.toHaveBeenCalled();
         });
 
@@ -145,8 +99,8 @@ describe('Timeline guide', () => {
 
     describe('with an export', () => {
         beforeEach(() => {
-            state.positions = true;
-            state.daysVersion = 1;
+            loadRows('positions', { 'google-timeline': 2_600 });
+            geoEnrichment.daysVersion = 1;
             vi.mocked(guideQueries.getTimelineSummary).mockResolvedValue({
                 visits: 120,
                 activities: 80,
@@ -157,6 +111,12 @@ describe('Timeline guide', () => {
                 activityHours: 200,
                 places: 35,
                 sources: ['google-timeline'],
+            });
+            vi.mocked(positionsQueries.getSpeedDistribution).mockResolvedValue({
+                bins: [0, 10, 20, 10],
+                maxKmh: 300,
+                medianKmh: 2.4,
+                totalLegs: 40,
             });
             vi.mocked(positionsQueries.getDays).mockResolvedValue([
                 day('2024-03-01', 12, 40),
@@ -217,81 +177,15 @@ describe('Timeline guide', () => {
             render(Page);
 
             await waitFor(() =>
-                expect(fold(document.querySelector('.lede')?.textContent)).toContain(
-                    'Yours covers 3 days since'
-                )
+                expect(coverage()).toMatch(/covers .+ km along the points over 3 days, between/)
             );
             await waitFor(() =>
                 expect(prose('positions-kinds')).toContain(
                     fold(`120 visits, 80 activities and ${(2_400).toLocaleString()} points here.`)
                 )
             );
-            expect(prose('positions-kinds')).toContain('drawn at random from the export');
             await waitFor(() => expect(prose('positions-day')).toContain('2 points and'));
             expect(prose('positions-days')).toContain('over 3 days here.');
         });
-
-        it('says when the figures come from the sample', async () => {
-            state.sample = true;
-            render(Page);
-            await waitFor(() =>
-                expect(fold(document.querySelector('.lede')?.textContent)).toContain(
-                    'The sample, an invented Timeline, covers 3 days'
-                )
-            );
-        });
-    });
-});
-
-describe('the guides by source', () => {
-    afterEach(() => {
-        vi.clearAllMocks();
-        state.positions = false;
-        state.daysVersion = 0;
-    });
-
-    it('offers one guide per source, Timeline’s marked', () => {
-        render(Page);
-        const picker = screen.getByRole('navigation', { name: 'Guides by source' });
-        expect(
-            within(picker)
-                .getAllByRole('link')
-                .map((link) => [link.textContent?.trim(), link.getAttribute('href')])
-        ).toEqual([
-            ['Google Timeline', '/positions/guide/google-timeline'],
-            ['Garmin', '/positions/guide/garmin'],
-            ['Strava', '/positions/guide/strava'],
-            ['Arc', '/positions/guide/arc'],
-        ]);
-        expect(within(picker).getByRole('link', { current: 'page' })).toHaveTextContent(
-            'Google Timeline'
-        );
-    });
-
-    it('says so when none of the positions came from Timeline, and where they are', async () => {
-        state.positions = true;
-        state.daysVersion = 1;
-        vi.mocked(guideQueries.getTimelineSummary).mockResolvedValue({
-            visits: 0,
-            activities: 0,
-            pathPoints: 0,
-            firstDate: null,
-            lastDate: null,
-            visitHours: 0,
-            activityHours: 0,
-            places: 0,
-            sources: ['garmin'],
-        });
-        vi.mocked(guideQueries.getSegmentsBySource).mockResolvedValue([
-            { source: 'garmin', rows: 3_000 },
-        ]);
-        vi.mocked(positionsQueries.getDays).mockResolvedValue([day('2024-03-01', 12, 40)]);
-        render(Page);
-        await waitFor(() =>
-            expect(fold(document.querySelector('.lede')?.textContent)).toContain(
-                'None of the positions loaded comes from Google Timeline, so the figures here stay empty: yours are in the guide for Garmin.'
-            )
-        );
-        expect(guideQueries.getDayPoints).not.toHaveBeenCalled();
     });
 });

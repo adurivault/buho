@@ -16,17 +16,14 @@ describe('listeningFilterStore', () => {
         expect(listeningFilterStore.endDate).toBe('2024-01-31');
     });
 
-    it('setBounds with resetRange forces a full-range reset', () => {
+    it('setBounds opens the range on the new bounds, whatever was picked before', () => {
         listeningFilterStore.setBounds({
             minDate: '2024-01-01',
             maxDate: '2024-01-31',
         });
         listeningFilterStore.setRange('2024-01-10', '2024-01-20');
 
-        listeningFilterStore.setBounds(
-            { minDate: '2025-03-01', maxDate: '2025-03-31' },
-            { resetRange: true }
-        );
+        listeningFilterStore.setBounds({ minDate: '2025-03-01', maxDate: '2025-03-31' });
 
         expect(listeningFilterStore.startDate).toBe('2025-03-01');
         expect(listeningFilterStore.endDate).toBe('2025-03-31');

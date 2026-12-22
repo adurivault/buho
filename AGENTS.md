@@ -1,14 +1,14 @@
 # Buho — Project instructions
 
-Buho is a web app for visualizing personal data exports (music streaming, location history, messages, Google activity, watch data), **100% client-side**: no user data ever leaves the browser. This is the product's central promise — every contribution must respect it.
+Buho is a web app for visualizing personal data exports (music streaming, location history, messages, Google activity, watch data, photos), **100% client-side**: no user data ever leaves the browser. This is the product's central promise — every contribution must respect it.
 
 ## Stack
 
 All the code lives in `buho-app/`.
 
-- **SvelteKit 2 + Svelte 5 (runes)**, adapter-static (static site, no data SSR)
+- **SvelteKit 3 + Svelte 5 (runes)**, adapter-static (static site, no data SSR)
 - **DuckDB-WASM**: exports are loaded into in-memory tables (one per module), all aggregations happen in SQL in the browser
-- **D3** for charts, Canvas 2D / WebGL for the dense ones
+- **D3** for charts, Canvas 2D / WebGL for the dense ones, **MapLibre + deck.gl** for the maps
 - **Tailwind 4**
 - **Vitest + Testing Library**, tests colocated as `*.test.ts` (`*.headless.test.ts` run against real DuckDB)
 
@@ -16,8 +16,8 @@ All the code lives in `buho-app/`.
 
 Two concepts, never mixed:
 
-- **Source** — an export Buho can read (`spotify`, `deezer`, `lastfm`, `google-timeline`, `google-activity`, `garmin`, `strava`, `messenger`, `instagram`, `whatsapp`…). Named after the service.
-- **Module** — a dataset with its own table, route and sidebar entry (`listening`, `positions`, `messages`, `activity`, `steps`, `health`). Named after the data. One source can feed several modules (Garmin fills `steps`, `health` and `positions`) and one module can be fed by several sources.
+- **Source** — an export Buho can read (`spotify`, `deezer`, `lastfm`, `google-timeline`, `google-activity`, `garmin`, `strava`, `messenger`, `instagram`, `whatsapp`, `apple-photos`…). Named after the service.
+- **Module** — a dataset with its own table, route and sidebar entry (`listening`, `positions`, `messages`, `activity`, `steps`, `health`, `photos`). Named after the data. One source can feed several modules (Garmin fills `steps`, `health` and `positions`) and one module can be fed by several sources.
 
 Anything module-level — routes, stores, query files, tables, CSS tokens — is named after the module, never the company: `/positions`, `positionsQueries.ts`, `listeningFilterStore`, `--accent-listening`.
 
@@ -26,24 +26,27 @@ Anything module-level — routes, stores, query files, tables, CSS tokens — is
 Data flow: drop → `data/import/entries.ts` (files/ZIPs → entries) → `data/sources/registry.ts` (each file goes to the source parser that claims it) → `data/import/runImport.ts` (stores the rows) → queries → components. `stores/dataStore.svelte.ts` drives it and owns the app state around it.
 
 - `data/modules.ts`: `DATA_MODULES`, the app's spine — the sidebar and the /sources page render from it
-- `data/sources/`: one folder per source. Adding a source = one folder + one line in `registry.ts` + its entries in `catalog.ts` (what it contributes) and `storage.ts` (where its rows land). Text-based sources ship a small **invented** export in `<source>/fixtures/` — never a real one, and no real names, places or IPs in tests either
+- `data/sources/`: one folder per source, whose parser says which files are its own (`match`) and turns them into rows for any module (`parse`). Adding a source = one folder + one line in `registry.ts` + its entry in `catalog.ts` (its name, and the modules it fills). Text-based sources ship a small **invented** export in `<source>/fixtures/` — never a real one, and no real names, places or IPs in tests either
 - `data/formats/`: decoders shared by sources (FIT, XLSX, gunzip)
-- `data/db/`: the DuckDB layer — `client.ts` (connection, `query<T>()`), `staging.ts` (the one append-with-dedupe path), one file per table
+- `data/db/`: the DuckDB layer — `client.ts` (connection, `query<T>()`), `table.ts` (`defineTable`, and `insertRows`, the one append-with-dedupe path), one file per table, and `moduleTables.ts` (which tables a module has, and how a row says which export it came from)
 - `data/queries/`: all SQL, per module, plus `calendarQueries` across modules
 - `data/geo/`: zone attribution and the derived `position_days` table
-- `visualizations/d3/`: chart factories; `chart.ts` is the shared chart style
-- `components/`: guide sections, the Explorers' heavy visualizations, shared UI
 - `calendar/`: what the cross-module calendar derives from `calendarQueries`. A record belongs to the calendar day of its stored wall-clock time (the `date` column every table has), the same day as on the module pages
-- `explorer/`: the Explorers' cross-filter and search; `data/sql/search.ts` restates the search rules for DuckDB, held to them by a test
+- `explorer/`: the engine every Explorer runs on. `explorer.svelte.ts` holds one module's points, its dimensions, measures, filters and search, on top of the cross-filter; a page declares those and draws its own views inside `ExplorerShell`
+- `guide/`: what the guides share. `guides.ts` lists every guide there is (title, address, search metadata), `guide.svelte.ts` holds the period and the figures one reads; a page writes its prose inside `GuideShell`
+- `visualizations/`: the maths behind the charts, apart from the components that draw them. `d3/` has the chart factories, on the style of `d3/chart.ts`; `deckMap.svelte.ts` is the map every map with data on it starts from
+- `components/`: guide sections, the Explorers' heavy visualizations, shared UI. `ModuleShell` is the layout of every module
+- `utils/`: `dates.ts`, `format.ts` and `duration.ts` are the one place a date, a number or a length of time is turned into text
+- `demo/`: the invented sample of each module, drawn from one made-up life so they agree with one another
 - `export/`: charts to PNG / MP4 / GIF, encoded in the tab
-- `stores/`: Svelte 5 stores (`.svelte.ts`)
+- `stores/`: Svelte 5 stores (`.svelte.ts`). `reading.svelte.ts` is how a component reads a query: it reads again when its inputs change, drops a late answer, and says when a read failed
 
 Each module has `/<module>/explore` (coordinated views with cross-filtering) and, for some, `/<module>/guide` (scrollable narration).
 
 ## Invariants
 
 1. **No network egress of user data.** All processing stays in the browser.
-2. **No persistence** of user data: no localStorage, sessionStorage, IndexedDB or cookies (enforced by ESLint and `stores/stores.test.ts`). Adding any would be a product decision, not a technical one. The service worker only caches the app's own files, for offline use.
+2. **No persistence** of user data: no localStorage, sessionStorage, IndexedDB or cookies (enforced by ESLint). Adding any would be a product decision, not a technical one. The service worker only caches the app's own files, for offline use.
 3. **SQL**: identifiers go through `validateIdentifier` (`db/client.ts`); values through prepared statements.
 4. Displayed numbers use `toLocaleString()` with no locale, so tests must be locale-independent.
 5. **Charts paint in tokens**, never colour literals: the `--chart-*` roles, a module's `--fill-*` (areas, bars) / `--peak-*` (dots, lines) / `--accent-*` (text, UI), and the categorical palette (`utils/dimensionColors.ts`). An element with `data-module="<id>"` sets `--module-accent`, `--module-soft`, `--module-fill` and `--module-peak` for its subtree; canvas reads them through `themeColors.ts`.

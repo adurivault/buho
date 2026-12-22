@@ -2,7 +2,6 @@ import { describe, expect, test } from 'vitest';
 import { CATALOG_SOURCES, modulesFilledBy, sourcesFilling } from './catalog';
 import { DATA_MODULES, type ModuleId } from '../modules';
 import { SOURCE_PARSERS } from './registry';
-import { SOURCE_STORAGE } from './storage';
 
 /**
  * The catalog is prose about the parsers, and prose rots. These checks are what
@@ -202,57 +201,6 @@ describe('source catalog', () => {
                 source.delay.length,
                 `${source.label} gives no idea of the wait`
             ).toBeGreaterThan(0);
-        }
-    });
-
-    /**
-     * Storage is what makes an import undoable. A source that can be added and
-     * not removed is the failure this guards against, and nothing in the UI
-     * would show it — the row simply wouldn't be offered.
-     */
-    test('every source declares where its rows are stored', () => {
-        for (const source of CATALOG_SOURCES) {
-            expect(SOURCE_STORAGE, `${source.label} has no storage`).toHaveProperty(source.id);
-            expect(SOURCE_STORAGE[source.id].length).toBeGreaterThan(0);
-        }
-    });
-
-    test('storage covers exactly the modules the source claims to fill', () => {
-        for (const source of CATALOG_SOURCES) {
-            const stored = SOURCE_STORAGE[source.id]
-                .filter((store) => !store.beside)
-                .map((store) => store.module)
-                .sort();
-            const claimed = [...source.fills].sort();
-            expect(stored, `${source.label} stores and fills different modules`).toEqual(claimed);
-        }
-    });
-
-    test('storage declares no source the catalog does not list', () => {
-        const ids = new Set(CATALOG_SOURCES.map((source) => source.id));
-        for (const id of Object.keys(SOURCE_STORAGE)) {
-            expect(ids, `storage names unknown source "${id}"`).toContain(id);
-        }
-    });
-
-    /**
-     * A table with two sources in it must be scoped by both, or removing one
-     * would take the other with it.
-     */
-    test('sources sharing a table are each scoped to their own rows', () => {
-        const byTable = new Map<string, string[]>();
-        for (const [id, stores] of Object.entries(SOURCE_STORAGE)) {
-            for (const store of stores) {
-                byTable.set(store.table, [...(byTable.get(store.table) ?? []), id]);
-            }
-        }
-
-        for (const [table, ids] of byTable) {
-            if (ids.length < 2) continue;
-            for (const id of ids) {
-                const store = SOURCE_STORAGE[id].find((s) => s.table === table);
-                expect(store?.scope, `"${id}" shares ${table} but is unscoped`).toBeDefined();
-            }
         }
     });
 

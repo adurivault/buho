@@ -1,6 +1,6 @@
-import type { DayRaceSegmentRows, DayRecord } from '#lib/data/queries/positionsQueries.ts';
+import type { DayRaceSegmentRows } from '#lib/data/queries/positionsQueries.ts';
+import { type DayRow, logicalDay, anchorMs } from '#lib/data/geo/daysDataset.ts';
 import type { MapBounds } from './locationMapData';
-import { logicalDay, anchorMs } from '#lib/data/geo/daysDataset.ts';
 
 /**
  * "Day race" map data: every logical day (04:00 → 04:00) becomes one track that
@@ -20,7 +20,7 @@ export interface DayTrack {
      * precedence is resolved minute by minute, so one day routinely switches to
      * the watch for a run and back to the phone around it.
      */
-    garmin: Uint8Array;
+    watch: Uint8Array;
 }
 
 export interface DayRaceDataset {
@@ -47,15 +47,15 @@ interface Keyframe {
     lat: number;
     lon: number;
     prot: boolean; // protected from stride-drop (seed or stationary keyframe)
-    garmin: boolean; // which provider recorded it
+    watch: boolean; // which provider recorded it
 }
 
 /**
  * Bucket every segment into its logical day and turn each day present in
  * `cityDays` into a `DayTrack`. City filtering happens through `cityDays`: only
- * days whose `DayRecord` is passed in are built.
+ * days whose `DayRow` is passed in are built.
  *
- * A day is seeded at t=0 with its `DayRecord`'s home anchor, so the dot sits
+ * A day is seeded at t=0 with its `DayRow`'s home anchor, so the dot sits
  * home in the morning even when the first segment only starts at 09:00 — but
  * only where that day holds at least one point from a source that records
  * continuously. The anchor is interpolated from the surrounding data, which on a
@@ -63,11 +63,8 @@ interface Keyframe {
  * the watch saw is a guess drawn between two runs, painted in the phone's colour
  * because no watch recorded it.
  */
-export function buildDayRaceDataset(
-    rows: DayRaceSegmentRows,
-    cityDays: DayRecord[]
-): DayRaceDataset {
-    const record = new Map<string, DayRecord>();
+export function buildDayRaceDataset(rows: DayRaceSegmentRows, cityDays: DayRow[]): DayRaceDataset {
+    const record = new Map<string, DayRow>();
     for (const d of cityDays) record.set(d.day, d);
 
     const buckets = new Map<string, Keyframe[]>();
@@ -91,8 +88,8 @@ export function buildDayRaceDataset(
         const lon = Number(rows.lon[i]);
         const tStart = clamp((startMs - anchor) / 60000, 0, DAY_MINUTES);
         const stationary = Number(rows.isStationary[i]) === 1;
-        const garmin = Number(rows.isGarmin[i]) === 1;
-        kfs.push({ t: tStart, lat, lon, prot: stationary, garmin });
+        const watch = Number(rows.isContinuous[i]) !== 1;
+        kfs.push({ t: tStart, lat, lon, prot: stationary, watch });
         if (stationary) {
             const endMs = Number(rows.endMs[i]);
             if (endMs > startMs) {
@@ -100,7 +97,7 @@ export function buildDayRaceDataset(
                 // the dot holds put during the visit instead of drifting.
                 const dayEnd = anchor + DAY_MINUTES * 60000;
                 const tEnd = clamp((Math.min(endMs, dayEnd) - anchor) / 60000, 0, DAY_MINUTES);
-                kfs.push({ t: tEnd, lat, lon, prot: true, garmin });
+                kfs.push({ t: tEnd, lat, lon, prot: true, watch });
             }
         }
     }
@@ -112,7 +109,7 @@ export function buildDayRaceDataset(
             // of two keyframes sharing a `t`, so a real segment starting at 04:00
             // has to come after the seed to win.
             const rec = record.get(day)!;
-            kfs.unshift({ t: 0, lat: rec.startLat, lon: rec.startLon, prot: true, garmin: false });
+            kfs.unshift({ t: 0, lat: rec.startLat, lon: rec.startLon, prot: true, watch: false });
         }
         tracks.push(buildTrack(day, kfs));
     }
@@ -141,17 +138,17 @@ function buildTrack(day: string, kfs: Keyframe[]): DayTrack {
     const lats = new Float32Array(m);
     const lons = new Float32Array(m);
     const gapAfter = new Uint8Array(m);
-    const garmin = new Uint8Array(m);
+    const watch = new Uint8Array(m);
     for (let i = 0; i < m; i++) {
         times[i] = final[i].t;
         lats[i] = final[i].lat;
         lons[i] = final[i].lon;
-        garmin[i] = final[i].garmin ? 1 : 0;
+        watch[i] = final[i].watch ? 1 : 0;
     }
     for (let i = 0; i < m - 1; i++) {
         if (times[i + 1] - times[i] > GAP_MAX_MIN) gapAfter[i] = 1;
     }
-    return { day, times, lats, lons, gapAfter, garmin };
+    return { day, times, lats, lons, gapAfter, watch };
 }
 
 /** Keep every protected keyframe and an even stride of the moving ones. */
@@ -296,16 +293,16 @@ export function sampleDots(tracks: DayTrack[], t: number, out: Float32Array): vo
  */
 export function sampleSources(tracks: DayTrack[], t: number, out: Uint8Array): void {
     for (let i = 0; i < tracks.length; i++) {
-        const { times, garmin } = tracks[i];
+        const { times, watch } = tracks[i];
         const n = times.length;
         if (n === 0) {
             out[i] = 0;
         } else if (t <= times[0]) {
-            out[i] = garmin[0];
+            out[i] = watch[0];
         } else if (t >= times[n - 1]) {
-            out[i] = garmin[n - 1];
+            out[i] = watch[n - 1];
         } else {
-            out[i] = garmin[intervalIndex(times, t)];
+            out[i] = watch[intervalIndex(times, t)];
         }
     }
 }

@@ -1,6 +1,7 @@
 <script lang="ts">
     import FileText from '@lucide/svelte/icons/file-text';
-    import { dataStore, type ImportSurface } from '#lib/stores/dataStore.svelte.ts';
+    import type { ImportSurface } from '#lib/data/import/runImport.ts';
+    import { dataStore } from '#lib/stores/dataStore.svelte.ts';
     import { collectDrop } from '#lib/data/import/entries.ts';
     import { warmUpDuckDB } from '#lib/data/db/index.ts';
     import { trackEvent } from '#lib/analytics.ts';

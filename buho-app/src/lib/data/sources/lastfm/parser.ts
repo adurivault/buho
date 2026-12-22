@@ -1,6 +1,6 @@
 import type { Play } from '#lib/types/play.ts';
 import { looksLikeLastfmScrobbles, parseLastfmScrobbles } from './parse';
-import type { ImportEntry, SourceParser } from '../types';
+import type { ImportEntry, SourceParser, ParsedRows } from '../types';
 
 /**
  * A Last.fm scrobbles export, as saved by mainstream.ghan.nl.
@@ -14,10 +14,8 @@ import type { ImportEntry, SourceParser } from '../types';
  * named `scrobbles-<user>-<timestamp>.json`, but that timestamp is a resume
  * marker people rename away, so the name only raises the score.
  */
-export const lastfmJsonParser: SourceParser<'listening'> = {
+export const lastfmJsonParser: SourceParser = {
     id: 'lastfm-json',
-    label: 'Last.fm (scrobbles)',
-    dataset: 'listening',
 
     match(entry: ImportEntry, peek: string): number {
         if (!/\.json$/i.test(entry.name)) return 0;
@@ -28,7 +26,7 @@ export const lastfmJsonParser: SourceParser<'listening'> = {
         return Math.min(1, score);
     },
 
-    async parse(entries: ImportEntry[]): Promise<Play[]> {
+    async parse(entries: ImportEntry[]): Promise<ParsedRows> {
         const batches: Play[][] = [];
         for (const entry of entries) {
             try {
@@ -38,16 +36,15 @@ export const lastfmJsonParser: SourceParser<'listening'> = {
             }
         }
 
-        if (batches.length === 0) return [];
         // `flat()` rather than a spread: a full history runs to six figures, and
         // `push(...plays)` passes every one of them as an argument.
-        if (batches.length === 1) return batches[0];
+        if (batches.length === 1) return { plays: batches[0] };
 
         // The exporter can resume from a previous download, so two files of the
         // same account are a normal drop — and they interleave rather than
         // append, since each is sorted on its own.
         const plays = batches.flat();
         plays.sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
-        return plays;
+        return { plays };
     },
 };

@@ -19,7 +19,8 @@
         leadIn,
         type Lane,
     } from '#lib/calendar/lanes.ts';
-    import { dayOfYear, monthDay, monthName, shortDay } from '#lib/calendar/dates.ts';
+    import { dayOfYear } from '#lib/calendar/dates.ts';
+    import { formatDayMonth, formatWeekday, monthName, pad } from '#lib/utils/dates.ts';
     import { area, curveBasis, line } from 'd3';
     import { fillColor, themeHsl } from '#lib/visualizations/themeColors.ts';
     import { categoricalColor, otherColor } from '#lib/utils/dimensionColors.ts';
@@ -103,7 +104,7 @@
     const months = $derived(
         Array.from({ length: 12 }, (_, month) => ({
             name: monthName(month),
-            share: dayOfYear(`${year}-${String(month + 1).padStart(2, '0')}-01`) / count,
+            share: dayOfYear(`${year}-${pad(month + 1)}-01`) / count,
         }))
     );
 
@@ -318,8 +319,8 @@
         const unit = laneUnit(lane.module, context.measure);
         const glyph = lane.state === 'data' ? glyphs[lane.module] : undefined;
         if (!glyph) return unit;
-        const from = glyph.from ? `, from ${monthDay(glyph.from)}` : '';
-        const to = glyph.to ? `, to ${monthDay(glyph.to)}` : '';
+        const from = glyph.from ? `, from ${formatDayMonth(glyph.from)}` : '';
+        const to = glyph.to ? `, to ${formatDayMonth(glyph.to)}` : '';
         return `${unit} · ${year}: ${yearTotalText(lane.module, glyph.total, context.measure)}${from}${to}`;
     }
 
@@ -376,7 +377,7 @@
                 class="pin"
                 style:left="calc({LEFT}px + (100% - {LEFT}px) * {selectedShare + 0.5 / count})"
             >
-                {shortDay(selected)}
+                {formatWeekday(selected)}
             </span>
         {/if}
     </div>
@@ -496,7 +497,7 @@
 
             {#if tail !== null && tail < 1}
                 <div class="hatch tail" style:left="{tail * 100}%">
-                    Exports end {end ? monthDay(end) : ''}
+                    Exports end {end ? formatDayMonth(end) : ''}
                 </div>
             {/if}
 

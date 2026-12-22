@@ -7,15 +7,11 @@
  * send their data anywhere — not that they can't.
  */
 
+import { localDate } from '#lib/utils/dates.ts';
+
 /** `buho-top-artists-2026-08-25.mp4` */
 export function exportFilename(stem: string, ext: string): string {
-    const today = new Date();
-    const date = [
-        today.getFullYear(),
-        String(today.getMonth() + 1).padStart(2, '0'),
-        String(today.getDate()).padStart(2, '0'),
-    ].join('-');
-    return `buho-${slugify(stem)}-${date}.${ext}`;
+    return `buho-${slugify(stem)}-${localDate(new Date())}.${ext}`;
 }
 
 export function slugify(text: string): string {

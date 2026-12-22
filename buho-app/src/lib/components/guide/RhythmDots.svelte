@@ -1,5 +1,6 @@
 <script lang="ts">
-    import { clock, labelledReadings, type RhythmRow } from '#lib/visualizations/healthGuide.ts';
+    import { labelledReadings, type RhythmRow } from '#lib/visualizations/healthGuide.ts';
+    import { clock } from '#lib/utils/dates.ts';
 
     /**
      * A short window of readings, one row per signal and one dot per reading,

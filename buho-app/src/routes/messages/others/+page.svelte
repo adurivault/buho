@@ -1,4 +1,6 @@
 <script lang="ts">
+    import { formatDelay } from '#lib/utils/duration.ts';
+    import { formatShortDay } from '#lib/utils/dates.ts';
     import { dataStore } from '#lib/stores/dataStore.svelte.ts';
     import {
         getMessageMacroStats,
@@ -14,14 +16,13 @@
         type ContactReplyTimes,
         type ReactionCount,
         type ContactReactionRate,
-    } from '#lib/data/queries/messageQueries.ts';
+    } from '#lib/data/queries/messagesQueries.ts';
     import {
         conversationBalanceChart,
         conversationStartersChart,
         replyTimeQuadrantChart,
         contactRidgelineChart,
         reactionBreakdownChart,
-        formatDuration,
     } from '#lib/visualizations/d3/messageCharts.ts';
     import ChartFrame from '#lib/components/ChartFrame.svelte';
     import BarChartRace, { type RaceRow } from '#lib/components/visualizations/BarChartRace.svelte';
@@ -30,10 +31,9 @@
     import { moduleById } from '#lib/data/modules.ts';
     import GuidePage from '#lib/components/guide/GuidePage.svelte';
     import GuideSection from '#lib/components/guide/GuideSection.svelte';
-    import { NETWORK_LABELS } from '#lib/types/messages.ts';
 
     /** Services present in the store, so the guide can name what it's mixing. */
-    const networks = $derived(dataStore.messagesSummary);
+    const networks = $derived(dataStore.rowsBySource('messages'));
 
     const dbReady = $derived(dataStore.loaded.messages && !dataStore.isLoading);
 
@@ -104,11 +104,6 @@
         mine: balance.reduce((s, b) => s + b.sessionsIStarted, 0),
         total: balance.reduce((s, b) => s + b.sessions, 0),
     });
-
-    function formatDay(date: string): string {
-        const d = new Date(`${date}T00:00:00`);
-        return Number.isNaN(d.getTime()) ? date : d.toLocaleDateString();
-    }
 </script>
 
 <GuidePage>
@@ -153,7 +148,7 @@
                     <div class="value">
                         {stats.myMedianReplySeconds === null
                             ? '—'
-                            : formatDuration(stats.myMedianReplySeconds)}
+                            : formatDelay(stats.myMedianReplySeconds)}
                     </div>
                     <div class="label">Your median reply</div>
                 </div>
@@ -169,8 +164,8 @@
                 </div>
             </div>
             <p class="coverage">
-                From <b>{formatDay(stats.firstDay ?? '')}</b> to
-                <b>{formatDay(stats.lastDay ?? '')}</b>, across
+                From <b>{formatShortDay(stats.firstDay ?? '')}</b> to
+                <b>{formatShortDay(stats.lastDay ?? '')}</b>, across
                 <b>{stats.activeDays.toLocaleString()}</b> days with at least one message. Half of
                 everything you exchanged went to
                 <b>{halfOfEverything}</b>
@@ -179,12 +174,11 @@
             {#if networks.length > 1}
                 <p class="coverage">
                     Across {networks.length} services —
-                    {#each networks as summary, i (summary.network)}{i > 0 ? ', ' : ''}<b>
-                            {NETWORK_LABELS[summary.network]}
+                    {#each networks as { source, label, rows }, i (source)}{i > 0 ? ', ' : ''}<b>
+                            {label}
                         </b>
-                        ({summary.messages.toLocaleString()}){/each}. Someone you talk to on two of
-                    them counts as two contacts here: nothing in the exports links one identity to
-                    the other.
+                        ({rows.toLocaleString()}){/each}. Someone you talk to on two of them counts
+                    as two contacts here: nothing in the exports links one identity to the other.
                 </p>
             {/if}
         </GuideSection>
@@ -213,8 +207,7 @@
                     <b>{myDoubleTexts.toLocaleString()}</b> times without waiting for an answer.
                 </p>
                 <ChartFrame
-                    chartFn={conversationBalanceChart}
-                    data={balance}
+                    chart={() => conversationBalanceChart(balance)}
                     share={{ name: 'conversation-balance' }}
                 />
             {:else}
@@ -234,8 +227,7 @@
                     <b>{share(openings.mine, openings.total)}%</b>.
                 </p>
                 <ChartFrame
-                    chartFn={conversationStartersChart}
-                    data={balance}
+                    chart={() => conversationStartersChart(balance)}
                     share={{ name: 'conversation-starters' }}
                 />
             {:else}
@@ -253,18 +245,17 @@
                     You answer in <b>
                         {stats.myMedianReplySeconds === null
                             ? '—'
-                            : formatDuration(stats.myMedianReplySeconds)}
+                            : formatDelay(stats.myMedianReplySeconds)}
                     </b>
                     on median, they answer you in
                     <b>
                         {stats.theirMedianReplySeconds === null
                             ? '—'
-                            : formatDuration(stats.theirMedianReplySeconds)}
+                            : formatDelay(stats.theirMedianReplySeconds)}
                     </b>.
                 </p>
                 <ChartFrame
-                    chartFn={replyTimeQuadrantChart}
-                    data={replyTimes}
+                    chart={() => replyTimeQuadrantChart(replyTimes)}
                     share={{ name: 'reply-times' }}
                 />
             {:else}
@@ -282,8 +273,7 @@
             {#if ridgeRows.length}
                 <div class="bleed">
                     <ChartFrame
-                        chartFn={contactRidgelineChart}
-                        data={ridgeRows}
+                        chart={() => contactRidgelineChart(ridgeRows)}
                         share={{ name: 'contact-ridgeline' }}
                     />
                 </div>
@@ -306,8 +296,7 @@
                     </p>
                 {/if}
                 <ChartFrame
-                    chartFn={reactionBreakdownChart}
-                    data={reactions}
+                    chart={() => reactionBreakdownChart(reactions)}
                     share={{ name: 'reaction-breakdown' }}
                 />
             {:else}

@@ -1,7 +1,6 @@
+import { localTimestamp } from '#lib/utils/dates.ts';
 import type { MessageRow, Network, ParsedMessage, ParsedThread } from '#lib/types/messages.ts';
 import { countEmoji, countWords } from './text';
-
-const pad = (n: number) => String(n).padStart(2, '0');
 
 /** A gap this long or longer opens a new conversation session. */
 const SESSION_GAP_SECONDS = 6 * 3600;
@@ -13,12 +12,6 @@ const DOUBLE_TEXT_SECONDS = 300;
  * a reaction, so SQL can split the column back into individual emojis.
  */
 export const REACTION_SEPARATOR = ',';
-
-/** Local wall-clock rendering of an epoch instant, "YYYY-MM-DD HH:MM:SS". */
-function wallClock(ms: number): string {
-    const d = new Date(ms);
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-}
 
 /**
  * Who the export belongs to, within one network: the participant that appears in
@@ -63,14 +56,6 @@ export function detectSelf(threads: ParsedThread[]): string | null {
     return best;
 }
 
-/** Which identity was taken as "me" on each network, for the import summary. */
-export type SelfByNetwork = Partial<Record<Network, string>>;
-
-export interface BuildRowsResult {
-    rows: MessageRow[];
-    self: SelfByNetwork;
-}
-
 /**
  * Turn parsed threads into table rows, deriving each message's conversational
  * context: the gap to the previous message, the reply delay when the speaker
@@ -84,7 +69,7 @@ export interface BuildRowsResult {
  * Messages without a usable timestamp are dropped; threads are walked in
  * chronological order regardless of the order the export listed them in.
  */
-export function buildMessageRows(threads: ParsedThread[]): BuildRowsResult {
+export function buildMessageRows(threads: ParsedThread[]): MessageRow[] {
     // Grouped by export, not just by service: Meta's standard download and its
     // secure-storage download are both Messenger, yet each spells the owner's
     // name its own way. Voting across both would elect one and mislabel every
@@ -97,23 +82,12 @@ export function buildMessageRows(threads: ParsedThread[]): BuildRowsResult {
         else byGroup.set(key, [thread]);
     }
 
-    const self: SelfByNetwork = {};
     /** Every name that turned out to be the user; direction is judged against all. */
     const selves = new Set<string>();
-    const selfWeight = new Map<Network, number>();
 
     for (const groupThreads of byGroup.values()) {
         const me = detectSelf(groupThreads);
-        if (me === null) continue;
-        selves.add(me);
-        const network = groupThreads[0].network;
-        // Keep the identity from the export that carried the most messages, so
-        // the summary names the one the user will recognise.
-        const existing = self[network];
-        if (!existing || countMessages(groupThreads) > (selfWeight.get(network) ?? 0)) {
-            self[network] = me;
-            selfWeight.set(network, countMessages(groupThreads));
-        }
+        if (me !== null) selves.add(me);
     }
 
     const rows: MessageRow[] = [];
@@ -160,7 +134,7 @@ export function buildMessageRows(threads: ParsedThread[]): BuildRowsResult {
         }
     }
 
-    return { rows, self };
+    return rows;
 }
 
 interface DerivedContext {
@@ -171,10 +145,6 @@ interface DerivedContext {
     isSessionStart: boolean;
 }
 
-function countMessages(threads: ParsedThread[]): number {
-    return threads.reduce((total, t) => total + t.messages.length, 0);
-}
-
 function buildRow(
     network: Network,
     thread: ParsedThread,
@@ -183,7 +153,7 @@ function buildRow(
     selves: Set<string>,
     derived: DerivedContext
 ): MessageRow {
-    const timestamp = wallClock(message.timestampMs);
+    const timestamp = localTimestamp(new Date(message.timestampMs));
     return {
         network,
         timestamp,

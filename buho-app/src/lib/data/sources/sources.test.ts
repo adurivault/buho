@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readDrop, routeEntries, buildArchiveContext } from './registry';
-import { metaJsonParser } from './metaJson/parser';
+import { metaJsonParser, metaNetwork } from './metaJson/parser';
 import { whatsappTextParser, inferDayFirst, parseWhatsappChat } from './whatsappText/parser';
 import { normalizedJsonParser } from './normalizedJson/parser';
 import { PEEK_LENGTH, type ImportEntry } from './types';
@@ -169,7 +169,6 @@ describe('routeEntries', () => {
             {
                 path: 'UploadedFiles_0-_Part1.zip/jules.marin_123.fit',
                 name: 'jules.marin_123.fit',
-                binary: true,
                 peek: async () => {
                     peeks += 1;
                     return '';
@@ -196,7 +195,6 @@ describe('routeEntries', () => {
         const fit = (path: string): ImportEntry => ({
             path,
             name: path.split('/').pop() ?? path,
-            binary: true,
             peek: async () => '',
             text: async () => '',
             bytes: async () => new Uint8Array([0x0e, 0x10]),
@@ -220,7 +218,6 @@ describe('routeEntries', () => {
             ['11817773229.gpx', '20774542872.fit.gz', '2385994471.tcx.gz'].map((name) => ({
                 path: `activities/${name}`,
                 name,
-                binary: !name.endsWith('.gpx'),
                 peek: async () => '',
                 text: async () => '<gpx />',
                 bytes: async () => new Uint8Array([0x1f, 0x8b]),
@@ -267,7 +264,7 @@ describe('metaJsonParser', () => {
     ]);
 
     it('repairs the latin1 mojibake Meta ships', async () => {
-        const [thread] = await metaJsonParser.parse(
+        const { threads: [thread] = [] } = await metaJsonParser.parse(
             [entry('messages/inbox/noemi_123/message_1.json', META_THREAD)],
             ctx
         );
@@ -278,7 +275,7 @@ describe('metaJsonParser', () => {
     });
 
     it('collapses the attachment buckets into one media kind', async () => {
-        const [thread] = await metaJsonParser.parse(
+        const { threads: [thread] = [] } = await metaJsonParser.parse(
             [entry('messages/inbox/noemi_123/message_1.json', META_THREAD)],
             ctx
         );
@@ -287,7 +284,7 @@ describe('metaJsonParser', () => {
     });
 
     it('merges message_1/message_2 of the same folder into one thread', async () => {
-        const threads = await metaJsonParser.parse(
+        const { threads = [] } = await metaJsonParser.parse(
             [
                 entry('messages/inbox/noemi_123/message_1.json', META_THREAD),
                 entry('messages/inbox/noemi_123/message_2.json', META_THREAD),
@@ -352,10 +349,10 @@ describe('metaJsonParser', () => {
         ]);
         const bare = buildArchiveContext([entry('messages/inbox/x/message_1.json', META_THREAD)]);
 
-        expect(metaJsonParser.network(instagram)).toBe('instagram');
-        expect(metaJsonParser.network(messenger)).toBe('messenger');
+        expect(metaNetwork(instagram)).toBe('instagram');
+        expect(metaNetwork(messenger)).toBe('messenger');
         // Nothing names the service: saying so beats guessing.
-        expect(metaJsonParser.network(bare)).toBe('unknown');
+        expect(metaNetwork(bare)).toBe('unknown');
     });
 });
 
@@ -372,7 +369,7 @@ describe('normalizedJsonParser', () => {
     });
 
     it('strips the numeric suffix from the thread name', async () => {
-        const [thread] = await normalizedJsonParser.parse(
+        const { threads: [thread] = [] } = await normalizedJsonParser.parse(
             [entry('Dana Fox_0.json', NORMALIZED_THREAD)],
             buildArchiveContext([])
         );

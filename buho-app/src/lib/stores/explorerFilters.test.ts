@@ -26,34 +26,28 @@ describe('explorer filter analytics', () => {
     });
 
     it('reports the dimension and the view it came from', () => {
-        filters.setFilter('artist_name', 'Daft Punk', 'sunburst');
+        filters.setFilter('artist_name', 'Daft Punk', 'treemap');
 
         expect(payloads('filter-set')[0]).toMatchObject({
             page: 'listening',
             mode: 'explore',
             dimension: 'artist_name',
-            origin: 'sunburst',
-            dimOrigin: 'artist_name@sunburst',
-            values: '1',
+            origin: 'treemap',
+            dimOrigin: 'artist_name@treemap',
         });
     });
 
     it('never sends the selected value', () => {
         filters.setFilter('artist_name', 'Daft Punk', 'pie');
-        filters.setFilter('year', new Set([2023, 2024]), 'bar');
+        filters.setFilter('cadence', { min: 2023, max: 2024 }, 'bar');
 
         const serialized = JSON.stringify(track.mock.calls);
         expect(serialized).not.toContain('Daft Punk');
         expect(serialized).not.toContain('2023');
     });
 
-    it('counts multi-select values in a bucket', () => {
-        filters.setFilter('album', [2019, 2020, 2021, 2022, 2023], 'bar');
-        expect(payloads('filter-set')[0]).toMatchObject({ values: '4-10' });
-    });
-
     it('reports which dimensions are used together', () => {
-        filters.setFilter('hour_of_day', 20, 'constellation');
+        filters.setFilter('hour_of_day', '20', 'pie');
         filters.setFilter('device', 'phone', 'pie');
 
         const combos = payloads('filter-combo').map((p) => (p as { combo: string }).combo);
@@ -73,5 +67,35 @@ describe('explorer filter analytics', () => {
     it('stays silent when removing a filter that is not applied', () => {
         filters.removeFilter('skipped', 'pie');
         expect(payloads('filter-remove')).toHaveLength(0);
+    });
+});
+
+describe('explorer filters', () => {
+    let filters: ExplorerFiltersStore;
+
+    beforeEach(() => {
+        filters = new ExplorerFiltersStore();
+    });
+
+    it('starts empty', () => {
+        expect(filters.activeFilters).toEqual({});
+        expect(filters.hasActiveFilters).toBe(false);
+    });
+
+    it('sets, removes and clears them', () => {
+        filters.setFilter('artist_name', 'Daft Punk');
+        filters.setFilter('cadence', { min: 100, max: null });
+        expect(filters.hasActiveFilters).toBe(true);
+        expect(filters.activeFilters).toEqual({
+            artist_name: 'Daft Punk',
+            cadence: { min: 100, max: null },
+        });
+
+        filters.removeFilter('artist_name');
+        expect(filters.activeFilters).toEqual({ cadence: { min: 100, max: null } });
+
+        filters.clearAll();
+        expect(filters.activeFilters).toEqual({});
+        expect(filters.hasActiveFilters).toBe(false);
     });
 });

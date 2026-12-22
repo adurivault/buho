@@ -6,15 +6,10 @@
  * recorded; everything the lanes, the week calendar and the parallel
  * coordinates draw is derived here.
  */
+import type { DayAmount } from '#lib/data/queries/common.ts';
+import { DAY_MS, isoDay } from '#lib/utils/dates.ts';
 import { DATA_MODULES, type ModuleId } from '#lib/data/modules.ts';
 import { LANE_SCALES, laneScale } from './scales';
-
-/** One module's figure for one day. */
-export interface DayValue {
-    /** 'YYYY-MM-DD' */
-    date: string;
-    value: number;
-}
 
 /** The first and last day a module holds anything on, across every year. */
 export interface Coverage {
@@ -41,15 +36,6 @@ export const SILENCE_IS_ZERO: Record<ModuleId, boolean> = {
     photos: true,
 };
 
-const DAY_MS = 86_400_000;
-const pad = (n: number) => String(n).padStart(2, '0');
-
-/** 'YYYY-MM-DD' of a UTC-midnight epoch, the way DuckDB's `epoch(date)` counts. */
-export function isoDay(ms: number): string {
-    const d = new Date(ms);
-    return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
-}
-
 /** Every day of `year`, in order. 365 or 366 of them. */
 export function daysOfYear(year: number): string[] {
     const days: string[] = [];
@@ -65,7 +51,7 @@ export function daysOfYear(year: number): string[] {
  */
 export function layOnYear(
     days: string[],
-    values: DayValue[],
+    values: DayAmount[],
     coverage: Coverage | undefined,
     silenceIsZero: boolean
 ): (number | null)[] {
@@ -141,7 +127,7 @@ export interface YearDays {
  */
 export function buildYearDays(
     year: number,
-    series: Partial<Record<ModuleId, DayValue[]>>,
+    series: Partial<Record<ModuleId, DayAmount[]>>,
     coverage: Partial<Record<ModuleId, Coverage>>
 ): YearDays {
     const days = daysOfYear(year);

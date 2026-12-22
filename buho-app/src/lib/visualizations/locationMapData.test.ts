@@ -7,16 +7,18 @@ import {
     lodLevel,
     representatives,
 } from './locationMapData';
-import type { LocationBasePoint } from '#lib/data/queries/positionsQueries.ts';
+import type { PositionBasePoint } from '#lib/data/queries/positionsQueries.ts';
 
 /** Minimal base point carrying only what the map helpers read (lat/lon). */
-function mk(lat: unknown, lon: unknown): LocationBasePoint {
+function mk(lat: number, lon: number): PositionBasePoint {
     return {
         segId: 0,
+        at: '',
         x: 0,
         y: 0,
         matched: true,
-        metadata: { lat, lon },
+        lat,
+        lon,
         fSource: 'google-timeline',
         fSegmentType: 'moving',
         fActivityType: 'Unknown',
@@ -53,7 +55,7 @@ describe('buildPositions', () => {
     });
 
     it('drops points with non-finite coordinates and realigns mapPoints', () => {
-        const bad = [mk(NaN, 1), mk(1, null), mk(undefined, 2), mk('48.8', '2.3'), mk(Infinity, 3)];
+        const bad = [mk(NaN, 1), mk(1, NaN), mk(Infinity, 3)];
         const { positions, mapPoints } = buildPositions([PARIS, ...bad, LONDON]);
         expect(positions.length).toBe(4); // only Paris + London survive
         expect(mapPoints).toEqual([PARIS, LONDON]);
@@ -77,7 +79,7 @@ describe('computeBounds', () => {
     });
 
     it('ignores invalid points when computing the box', () => {
-        expect(computeBounds([mk(NaN, NaN), PARIS, mk(1, null)])).toEqual([
+        expect(computeBounds([mk(NaN, NaN), PARIS, mk(1, NaN)])).toEqual([
             [2.3522, 48.8566],
             [2.3522, 48.8566],
         ]);
@@ -85,7 +87,7 @@ describe('computeBounds', () => {
 
     it('returns null with no finite points', () => {
         expect(computeBounds([])).toBeNull();
-        expect(computeBounds([mk(NaN, 1), mk(undefined, undefined)])).toBeNull();
+        expect(computeBounds([mk(NaN, 1), mk(NaN, NaN)])).toBeNull();
     });
 });
 

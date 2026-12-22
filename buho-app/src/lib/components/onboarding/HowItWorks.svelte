@@ -8,28 +8,18 @@
      * would look at.
      *
      * It is drawn in the owl's register — flat shapes, one stroke weight,
-     * `currentColor` — and not in the app's. A faithful miniature of a real
-     * chart was the first attempt and it was the wrong instinct twice over: at
-     * this size a dense scatter is grey mush, and anything that looks like real
-     * output invites the question of whose data it is. A mark promises; a
-     * screenshot claims. Only the first one is honest before you have imported
-     * anything.
+     * `currentColor` — and not in the app's: at this size a dense scatter is grey
+     * mush, and anything that looks like real output invites the question of
+     * whose data it is.
      *
-     * Four rules the geometry follows, all learnt the hard way:
+     * Four rules the geometry follows:
      *
-     *   - **Downloads go downwards.** The file used to cross the diagram
-     *     horizontally and park on the owl's head, where it read as a smudge on
-     *     the logo. It now drops out of the cloud and is handed over. There is
-     *     no drawn arrow between them: one was tried at several weights and
-     *     every version was clutter — the fall itself is the arrow.
+     *   - **Downloads go downwards.** The file drops out of the cloud and is
+     *     handed over; the fall itself is the arrow.
      *   - **The three stations sit on the thirds of the viewBox**, because the
-     *     prose underneath is a three-column grid of the same width. Any other
-     *     width and each station floats over the wrong column.
-     *   - **The scan is amber, so that it can come from the eyes.** Rays in
-     *     `currentColor` were invisible for their first half: the owl is a
-     *     solid light fill and so were they. Starting them at its chin instead
-     *     was legible and meaningless — nothing said where the light came
-     *     from. Colour solves what geometry could not.
+     *     prose underneath is a three-column grid of the same width.
+     *   - **The scan is amber, so that it can come from the eyes.** The owl is a
+     *     solid light fill, and rays in `currentColor` would not show against it.
      *   - **Two movements, not four.** One beat delivers (fall, then slide),
      *     one beat reads (scan, then the screen fills). The third only changes
      *     the emphasis.
@@ -78,10 +68,7 @@
      * unrelated events; the charts appearing under the scan bar is the whole
      * claim. Step three then only brightens what is already there.
      *
-     * It clears again at the top of each loop. Keeping the charts up made the
-     * screen the one thing that never reset, so the loop stopped reading as a
-     * loop — and an empty screen is no longer a hole in the diagram now that
-     * the monitor around it is always drawn.
+     * It clears again at the top of each loop, which is what makes it read as one.
      */
     const drawn = $derived(beat >= 1);
 
@@ -145,13 +132,8 @@
     })();
 
     /**
-     * France, and Corsica.
-     *
-     * Drawn by hand twice before this, and wrong both times — the second
-     * attempt read as a rock with a spike on it. Hand-drawing a country is a
-     * bad use of anyone's time when the outline is already in the repo, so this
-     * comes out of `static/geo/geo_zones.topojson`: 140 departments merged into
-     * one outline, projected the way France is normally drawn, and reduced to
+     * France, and Corsica: the departments of `static/geo/geo_zones.topojson` merged
+     * into one outline, projected the way France is normally drawn, and reduced to
      * 61 points. Regenerate with `node scripts/france-path.mjs`.
      */
     const FRANCE =

@@ -1,5 +1,6 @@
 import { ACTIVITY_KINDS, ACTIVITY_OTHER } from '#lib/data/queries/positionsQueries.ts';
-import { weekdayFromMonday, weekdayName } from '#lib/calendar/dates.ts';
+import { weekdayFromMonday } from '#lib/calendar/dates.ts';
+import { weekdayName } from '#lib/utils/dates.ts';
 import type { RelativeTrack } from './relativeTraces.ts';
 
 /**

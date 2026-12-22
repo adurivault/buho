@@ -3,8 +3,6 @@ import type { DayPacket } from '#lib/data/queries/stepsGuideQueries.ts';
 import {
     cadenceRows,
     counterListing,
-    focusDay,
-    formatKm,
     formatSpan,
     medianSteps,
     packetMarks,
@@ -68,9 +66,9 @@ describe('cadenceRows', () => {
 
 describe('days', () => {
     const days = (counts: number[]) =>
-        counts.map((steps, index) => ({
+        counts.map((value, index) => ({
             date: `2024-03-${String(index + 1).padStart(2, '0')}`,
-            steps,
+            value,
         }));
 
     it('finds the middle day', () => {
@@ -78,18 +76,12 @@ describe('days', () => {
         expect(medianSteps(days([4, 1, 3, 2]))).toBe(2.5);
         expect(medianSteps([])).toBeNull();
     });
-
-    it('opens on a full day, not the record', () => {
-        expect(focusDay(days([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 99_999]))).toBe('2024-03-10');
-    });
 });
 
 describe('wording', () => {
-    it('words a window and a distance', () => {
+    it('words a window', () => {
         expect(formatSpan(60)).toBe('1 minute');
         expect(formatSpan(900)).toBe(`${(15).toLocaleString()} minutes`);
         expect(formatSpan(7200)).toBe(`${(2).toLocaleString()} hours`);
-        expect(formatKm(4630)).toBe(`${(4.6).toLocaleString()} km`);
-        expect(formatKm(123_400)).toBe(`${(123).toLocaleString()} km`);
     });
 });

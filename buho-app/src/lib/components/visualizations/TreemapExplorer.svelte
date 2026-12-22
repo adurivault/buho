@@ -4,14 +4,14 @@
     import type { ExplorerFilterStore } from '#lib/types/filters.ts';
     import {
         bucketByShare,
-        type OtherNames,
-        type SunburstNode,
-    } from '#lib/visualizations/sunburstHierarchy.ts';
+        type TreemapLevel,
+        type TreemapNode,
+    } from '#lib/visualizations/treemapHierarchy.ts';
     import {
-        createSunburstColorScale,
+        createTreemapColorScale,
         type ColorNode,
-        type SunburstColorMode,
-    } from '#lib/visualizations/sunburstColors.ts';
+        type TreemapColorMode,
+    } from '#lib/visualizations/treemapColors.ts';
     import {
         fitText,
         headerHeight,
@@ -22,7 +22,6 @@
         type TreemapTile,
     } from '#lib/visualizations/treemapLayout.ts';
     import {
-        filterScalar,
         hasSelection,
         isSelected,
         nodeMatches,
@@ -31,43 +30,39 @@
         selectionFocus,
     } from '#lib/visualizations/hierarchySelection.ts';
     import { CHART } from '#lib/visualizations/d3/chart.ts';
-    import { percent } from '#lib/visualizations/listeningGuide.ts';
+    import { percent } from '#lib/utils/format.ts';
     import { otherColor } from '#lib/utils/dimensionColors.ts';
+    import { hasOpenModifier, openLink } from '#lib/utils/links.ts';
     import { themeStore } from '#lib/stores/themeStore.svelte.ts';
+    import { placeTooltip } from '#lib/visualizations/tooltip.ts';
 
     /**
-     * A zoomable treemap over the same hierarchy the sunburst draws, wired to
-     * the same cross-filter: a click filters on the tile's path, and the view
-     * follows the filter down to the deepest selected node that has children.
-     * Two levels show at once; the path row above stands in for the sunburst's
-     * centre, one crumb per level to step back out.
+     * A zoomable treemap over a hierarchy, wired to the cross-filter: a click
+     * filters on the tile's path, and the view follows the filter down to the
+     * deepest selected node that has children. Two levels show at once; the
+     * path row above has one crumb per level to step back out.
      */
 
-    type Node = d3.HierarchyNode<SunburstNode>;
-    type Tile = TreemapTile<SunburstNode> & { key: string };
+    type Node = d3.HierarchyNode<TreemapNode>;
+    type Tile = TreemapTile<TreemapNode> & { key: string };
     type TileSel = d3.Selection<SVGGElement, Tile, SVGGElement, unknown>;
     type TileTransition = d3.Transition<SVGGElement, Tile, SVGGElement, unknown>;
 
     interface Props {
-        /** Raw hierarchy (pre-bucketing), as for the sunburst. */
-        data: SunburstNode;
+        /** The whole hierarchy: small children are folded here, by the pixels they get. */
+        data: TreemapNode;
         width: number;
         /** Room for the path row and the plot together. */
         height?: number;
         filters: ExplorerFilterStore;
-        /** depth (1-based) → store filter key. */
-        keyByDepth: Record<number, string>;
+        /** The hierarchy's levels, outermost first. A branch may skip some. */
+        levels: readonly TreemapLevel[];
         /** The first crumb, naming the whole hierarchy. */
         rootLabel: string;
         formatValue?: (value: number) => string;
-        /** Bucket label per level for the "Other …" rollup, or a function of what it folds. */
-        otherLabels?: OtherNames;
-        /** Open a tile externally (e.g. Spotify). Return true if handled (skips filtering). */
-        onLeafOpen?: (node: SunburstNode, event: MouseEvent) => boolean;
-        canOpen?: (node: SunburstNode) => boolean;
+        /** What a ⌘/Ctrl+click does on the tiles that have an `href`, for their tooltip. */
         openHint?: string;
-        colorMode?: SunburstColorMode;
-        testId?: string;
+        colorMode?: TreemapColorMode;
     }
 
     let {
@@ -75,15 +70,11 @@
         width,
         height = 560,
         filters,
-        keyByDepth,
+        levels,
         rootLabel,
         formatValue = (v: number) => Math.round(v).toLocaleString(),
-        otherLabels = ['Other'],
-        onLeafOpen,
-        canOpen,
         openHint,
         colorMode = 'spectrum',
-        testId = 'treemap-explorer',
     }: Props = $props();
 
     /** The path row and the gap under it; fixed in the CSS below. */
@@ -102,7 +93,7 @@
     } as const;
     const DIMMED = 0.15;
 
-    const keys = $derived(Object.values(keyByDepth));
+    const keys = $derived(levels.map(({ key }) => key));
     const hasData = $derived(!!data.children && data.children.length > 0);
     const plotWidth = $derived(Math.max(240, Math.floor(width)));
     const plotHeight = $derived(Math.max(200, Math.floor(height - CRUMBS_HEIGHT)));
@@ -112,14 +103,11 @@
      * into "Other" is what would be too small to see, so a bigger plot keeps
      * more; the theme never re-buckets.
      */
-    const bucketed = $derived(
-        bucketByShare(data, minTileShare(plotWidth, plotHeight), 0, otherLabels)
-    );
+    const bucketed = $derived(bucketByShare(data, minTileShare(plotWidth, plotHeight), levels));
 
-    // Persistent, so an artist keeps its colour when the time window changes;
-    // the same scale as the sunburst, so it keeps it across the two as well.
+    // Persistent, so an artist keeps its colour when the time window changes.
     const colorScale = $derived(
-        createSunburstColorScale(colorMode, themeStore.theme === 'light' ? 'light' : 'dark')
+        createTreemapColorScale(colorMode, themeStore.theme === 'light' ? 'light' : 'dark')
     );
 
     let svgEl = $state<SVGSVGElement>();
@@ -144,13 +132,7 @@
     let zooming = false;
     let zoomToken = 0;
 
-    /**
-     * A node's cross-filter dimension: explicit on geo nodes, whose levels can
-     * be skipped, positional otherwise.
-     */
-    const keyOf = (node: Node) => node.data.filterKey ?? keyByDepth[node.depth];
-
-    const displayName = (node: SunburstNode) => node.label ?? node.name;
+    const displayName = (node: TreemapNode) => node.label ?? node.name;
 
     function tileColor(node: Node): string {
         if (node.data.isOther) return otherColor();
@@ -176,7 +158,7 @@
 
     function tileOpacity(t: Tile): number {
         const state = filters.activeFilters;
-        return hasSelection(state, keys) && !nodeMatches(t.node, state, keys, keyOf) ? DIMMED : 1;
+        return hasSelection(state, keys) && !nodeMatches(t.node, state, keys) ? DIMMED : 1;
     }
 
     function setFocus(node: Node) {
@@ -187,12 +169,12 @@
     /** Make the filter name `node`'s path and nothing deeper. The root clears it. */
     function selectPath(node: Node) {
         const state = filters.activeFilters;
-        const wanted = new Map(pathFilters(node, keyOf));
+        const wanted = new Map(pathFilters(node));
         for (const key of keys) {
             if (!wanted.has(key)) filters.removeFilter(key, 'treemap');
         }
         for (const [key, value] of wanted) {
-            if (filterScalar(state, key) !== value) filters.setFilter(key, value, 'treemap');
+            if (state[key] !== value) filters.setFilter(key, value, 'treemap');
         }
     }
 
@@ -203,39 +185,29 @@
     const clickTarget = (t: Tile) => (t.level === 2 && t.node.parent ? t.node.parent : t.node);
 
     function onTileClick(event: MouseEvent, t: Tile) {
-        if (!t.node.data.isOther && onLeafOpen?.(t.node.data, event)) {
+        const { href } = t.node.data;
+        if (hasOpenModifier(event) && openLink(href)) {
             event.preventDefault();
             return;
         }
         const node = clickTarget(t);
         if (node.data.isOther) return;
         // A second click on what is selected steps back out of it.
-        const selected = isSelected(node, filters.activeFilters, keys, keyOf);
+        const selected = isSelected(node, filters.activeFilters, keys);
         selectPath(selected && node.parent ? node.parent : node);
     }
 
     function positionTooltip(event: PointerEvent) {
-        if (!hostEl) return;
-        const rect = hostEl.getBoundingClientRect();
-        let x = event.clientX - rect.left + 14;
-        let y = event.clientY - rect.top + 14;
-        const tw = 240;
-        const th = 56;
-        if (x + tw > rect.width) x = event.clientX - rect.left - tw - 14;
-        if (y + th > rect.height) y = event.clientY - rect.top - th - 14;
-        tooltip.x = Math.max(0, x);
-        tooltip.y = Math.max(0, y);
+        Object.assign(tooltip, placeTooltip(event, hostEl, { width: 240, height: 56 }));
     }
 
     /**
      * A tile's share of the view, which is the share of the plot it covers: of
-     * everything at the top, of the node zoomed into below. The smallest tiles
-     * drawn are under a tenth of a percent, and would read as "0%".
+     * everything at the top, of the node zoomed into below.
      */
     function shareOfView(node: Node, focus: Node): string {
         const share = (node.value ?? 0) / (focus.value || 1);
-        const figure = share < 0.0005 ? `<${percent(0.001)}` : percent(share);
-        return `${figure} of ${focus.parent ? displayName(focus.data) : 'the total'}`;
+        return `${percent(share)} of ${focus.parent ? displayName(focus.data) : 'the total'}`;
     }
 
     function showTooltip(event: PointerEvent, t: Tile) {
@@ -247,7 +219,7 @@
             .join(' → ');
         const value = formatValue(t.node.value ?? 0);
         tooltip.value = focusNode ? `${value} · ${shareOfView(t.node, focusNode)}` : value;
-        tooltip.openable = !t.node.data.isOther && !!canOpen?.(t.node.data);
+        tooltip.openable = !!t.node.data.href;
         tooltip.visible = true;
         positionTooltip(event);
     }
@@ -387,18 +359,18 @@
         }
 
         const root = d3
-            .hierarchy<SunburstNode>(bucketed)
+            .hierarchy<TreemapNode>(bucketed)
             .sum((d) => d.value ?? 0)
             .sort(
                 (a, b) =>
                     Number(a.data.isOther ?? false) - Number(b.data.isOther ?? false) ||
                     (b.value ?? 0) - (a.value ?? 0)
             );
-        // Hand out the colours in rank order, as the sunburst's first ring
-        // does, even when the view opens zoomed in.
+        // Hand out the colours in rank order, even when the view opens
+        // zoomed in.
         for (const child of root.children ?? []) tileColor(child);
         rootNode = root;
-        setFocus(selectionFocus(root, filters.activeFilters, keyOf));
+        setFocus(selectionFocus(root, filters.activeFilters));
         tiles = viewTiles(focusNode!);
 
         stopMotion();
@@ -515,7 +487,7 @@
         const state = filters.activeFilters;
         untrack(() => {
             if (!rootNode || !focusNode) return;
-            const target = selectionFocus(rootNode, state, keyOf);
+            const target = selectionFocus(rootNode, state);
             if (target !== focusNode) zoomTo(target);
             else updateHighlight();
         });
@@ -548,7 +520,6 @@
             width={plotWidth}
             height={plotHeight}
             viewBox={`0 0 ${plotWidth} ${plotHeight}`}
-            data-testid={testId}
         >
             <g class="tiles"></g>
         </svg>
@@ -605,7 +576,7 @@
         flex: none;
     }
 
-    .crumbs li:last-child {
+    .crumbs li:last-child:not(:first-child) {
         flex-shrink: 0;
         max-width: 60%;
     }

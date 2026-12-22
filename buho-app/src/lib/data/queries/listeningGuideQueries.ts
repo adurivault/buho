@@ -1,7 +1,16 @@
 import { query } from '../db';
 import type { PlaySource } from '#lib/types/play.ts';
 import { trackKeySql } from '../sql/trackKey';
-import type { SqlNumber, SqlText } from './common';
+import { measureConditions, measureSql, type Measure } from '../sql/measure';
+import {
+    tableWithin,
+    whereClause,
+    type DateRange,
+    type DayAmount,
+    type WeekHourCell,
+} from './common';
+import { TIME_POINT_SQL } from './points';
+import type { TimePoint } from '#lib/visualizations/constellation.ts';
 
 /**
  * The listening guides' questions about single fields of `plays`: how long a
@@ -33,30 +42,26 @@ export interface PlayLengthBin {
  * Only rows that carry a duration: a Last.fm scrobble has none, and counting it
  * as a play of zero seconds would invent a pile of skips.
  */
-export async function getPlayLengthBins(source: PlaySource): Promise<PlayLengthBin[]> {
+export async function getPlayLengthBins(
+    source: PlaySource,
+    dateRange?: DateRange
+): Promise<PlayLengthBin[]> {
     const sql = `
         SELECT
             CAST(LEAST(FLOOR(ms_played / ${PLAY_LENGTH_BIN_MS}), ${PLAY_LENGTH_LAST_BIN}) AS INTEGER) AS bin,
-            CAST(COUNT(*) AS INTEGER) AS plays,
-            CAST(SUM(ms_played) / 60000.0 AS DOUBLE) AS minutes
-        FROM plays
+            COUNT(*) AS plays,
+            SUM(ms_played) / 60000.0 AS minutes
+        FROM ${tableWithin('plays', dateRange)}
         WHERE source = ? AND ms_played IS NOT NULL AND ms_played >= 0
         GROUP BY 1
         ORDER BY 1
     `;
-    try {
-        const rows = await query<{ bin: SqlNumber; plays: SqlNumber; minutes: SqlNumber }>(sql, [
-            source,
-        ]);
-        return rows.map((row) => ({
-            bin: Number(row.bin),
-            plays: Number(row.plays ?? 0),
-            minutes: Number(row.minutes ?? 0),
-        }));
-    } catch (error) {
-        console.error('Error fetching play lengths:', error);
-        return [];
-    }
+    const rows = await query<{ bin: number; plays: number; minutes: number | null }>(sql, [source]);
+    return rows.map((row) => ({
+        bin: row.bin,
+        plays: row.plays,
+        minutes: row.minutes ?? 0,
+    }));
 }
 
 export interface ReasonCount {
@@ -71,33 +76,31 @@ export interface PlayReasons {
 }
 
 /** How plays began and how they stopped, most common first. Spotify rows only carry these. */
-export async function getPlayReasons(source: PlaySource): Promise<PlayReasons> {
+export async function getPlayReasons(
+    source: PlaySource,
+    dateRange?: DateRange
+): Promise<PlayReasons> {
     const sql = `
-        SELECT 'start' AS side, reason_start AS reason, CAST(COUNT(*) AS INTEGER) AS plays
-        FROM plays
+        SELECT 'start' AS side, reason_start AS reason, COUNT(*) AS plays
+        FROM ${tableWithin('plays', dateRange)}
         WHERE source = ? AND reason_start IS NOT NULL AND reason_start <> ''
         GROUP BY reason_start
         UNION ALL
-        SELECT 'end' AS side, reason_end AS reason, CAST(COUNT(*) AS INTEGER) AS plays
-        FROM plays
+        SELECT 'end' AS side, reason_end AS reason, COUNT(*) AS plays
+        FROM ${tableWithin('plays', dateRange)}
         WHERE source = ? AND reason_end IS NOT NULL AND reason_end <> ''
         GROUP BY reason_end
         ORDER BY plays DESC, reason
     `;
-    try {
-        const rows = await query<{ side: string; reason: string; plays: SqlNumber }>(sql, [
-            source,
-            source,
-        ]);
-        const pick = (side: string) =>
-            rows
-                .filter((row) => row.side === side)
-                .map((row) => ({ reason: row.reason, plays: Number(row.plays ?? 0) }));
-        return { start: pick('start'), end: pick('end') };
-    } catch (error) {
-        console.error('Error fetching play reasons:', error);
-        return { start: [], end: [] };
-    }
+    const rows = await query<{ side: string; reason: string; plays: number }>(sql, [
+        source,
+        source,
+    ]);
+    const pick = (side: string) =>
+        rows
+            .filter((row) => row.side === side)
+            .map((row) => ({ reason: row.reason, plays: row.plays }));
+    return { start: pick('start'), end: pick('end') };
 }
 
 export type PresenceKind = 'device' | 'country';
@@ -118,40 +121,27 @@ export interface PresenceCell {
  * those rows drop out of their lane rather than forming one. `ZZ` is the code
  * Spotify writes when it could not place the connection.
  */
-export async function getPresenceByMonth(source: PlaySource): Promise<PresenceCell[]> {
+export async function getPresenceByMonth(
+    source: PlaySource,
+    dateRange?: DateRange
+): Promise<PresenceCell[]> {
     const sql = `
         SELECT 'device' AS kind, platform_clean AS lane, strftime(date, '%Y-%m') AS month,
-               CAST(COUNT(*) AS INTEGER) AS plays
-        FROM plays
-        WHERE source = ? AND date IS NOT NULL AND platform_clean IS NOT NULL
+               COUNT(*) AS plays
+        FROM ${tableWithin('plays', dateRange)}
+        WHERE source = ? AND platform_clean IS NOT NULL
           AND platform_clean <> 'Unknown'
         GROUP BY platform_clean, month
         UNION ALL
         SELECT 'country' AS kind, upper(country) AS lane, strftime(date, '%Y-%m') AS month,
-               CAST(COUNT(*) AS INTEGER) AS plays
-        FROM plays
-        WHERE source = ? AND date IS NOT NULL AND country IS NOT NULL
+               COUNT(*) AS plays
+        FROM ${tableWithin('plays', dateRange)}
+        WHERE source = ? AND country IS NOT NULL
           AND upper(country) NOT IN ('', 'ZZ')
         GROUP BY upper(country), month
         ORDER BY month
     `;
-    try {
-        const rows = await query<{
-            kind: PresenceKind;
-            lane: string;
-            month: string;
-            plays: SqlNumber;
-        }>(sql, [source, source]);
-        return rows.map((row) => ({
-            kind: row.kind,
-            lane: row.lane,
-            month: row.month,
-            plays: Number(row.plays ?? 0),
-        }));
-    } catch (error) {
-        console.error('Error fetching devices and countries:', error);
-        return [];
-    }
+    return query<PresenceCell>(sql, [source, source]);
 }
 
 /** Each flag, counted over the rows that record it at all. */
@@ -161,31 +151,21 @@ export interface PlayFlags {
     incognito: { known: number; on: number };
 }
 
-export async function getPlayFlags(source: PlaySource): Promise<PlayFlags> {
+export async function getPlayFlags(source: PlaySource, dateRange?: DateRange): Promise<PlayFlags> {
     const sql = `
         SELECT
-            CAST(COUNT(shuffle) AS INTEGER) AS shuffle_known,
-            CAST(COUNT(*) FILTER (WHERE shuffle) AS INTEGER) AS shuffle_on,
-            CAST(COUNT(offline) AS INTEGER) AS offline_known,
-            CAST(COUNT(*) FILTER (WHERE offline) AS INTEGER) AS offline_on,
-            CAST(COUNT(incognito_mode) AS INTEGER) AS incognito_known,
-            CAST(COUNT(*) FILTER (WHERE incognito_mode) AS INTEGER) AS incognito_on
-        FROM plays
+            COUNT(shuffle) AS shuffle_known,
+            COUNT(*) FILTER (WHERE shuffle) AS shuffle_on,
+            COUNT(offline) AS offline_known,
+            COUNT(*) FILTER (WHERE offline) AS offline_on,
+            COUNT(incognito_mode) AS incognito_known,
+            COUNT(*) FILTER (WHERE incognito_mode) AS incognito_on
+        FROM ${tableWithin('plays', dateRange)}
         WHERE source = ?
     `;
-    const none = { known: 0, on: 0 };
-    try {
-        const [row] = await query<Record<string, SqlNumber>>(sql, [source]);
-        if (!row) return { shuffle: none, offline: none, incognito: none };
-        const flag = (name: string) => ({
-            known: Number(row[`${name}Known`] ?? 0),
-            on: Number(row[`${name}On`] ?? 0),
-        });
-        return { shuffle: flag('shuffle'), offline: flag('offline'), incognito: flag('incognito') };
-    } catch (error) {
-        console.error('Error fetching play flags:', error);
-        return { shuffle: none, offline: none, incognito: none };
-    }
+    const [row] = await query<Record<`${keyof PlayFlags}${'Known' | 'On'}`, number>>(sql, [source]);
+    const flag = (name: keyof PlayFlags) => ({ known: row[`${name}Known`], on: row[`${name}On`] });
+    return { shuffle: flag('shuffle'), offline: flag('offline'), incognito: flag('incognito') };
 }
 
 /** One Spotify row, every column `plays` keeps of it. */
@@ -242,115 +222,45 @@ export async function getStoredSpotifyRow(playedAt: string): Promise<StoredSpoti
         WHERE source = 'spotify' AND CAST(timestamp AS VARCHAR) = ?
         LIMIT 1
     `;
-    try {
-        const [row] = await query<{
-            playedAt: string;
-            msPlayed: SqlNumber;
-            platform: SqlText;
-            country: SqlText;
-            track: SqlText;
-            artist: SqlText;
-            album: SqlText;
-            trackUri: SqlText;
-            episodeName: SqlText;
-            episodeShowName: SqlText;
-            episodeUri: SqlText;
-            reasonStart: SqlText;
-            reasonEnd: SqlText;
-            shuffle: boolean | null;
-            skipped: boolean | null;
-            offline: boolean | null;
-            incognitoMode: boolean | null;
-            mediaType: SqlText;
-        }>(sql, [playedAt]);
-        if (!row) return null;
-        return {
-            playedAt: row.playedAt,
-            msPlayed: row.msPlayed == null ? null : Number(row.msPlayed),
-            platform: row.platform ?? null,
-            country: row.country ?? null,
-            track: row.track ?? null,
-            artist: row.artist ?? null,
-            album: row.album ?? null,
-            trackUri: row.trackUri ?? null,
-            episodeName: row.episodeName ?? null,
-            episodeShowName: row.episodeShowName ?? null,
-            episodeUri: row.episodeUri ?? null,
-            reasonStart: row.reasonStart ?? null,
-            reasonEnd: row.reasonEnd ?? null,
-            shuffle: row.shuffle ?? null,
-            skipped: row.skipped ?? null,
-            offline: row.offline ?? null,
-            incognitoMode: row.incognitoMode ?? null,
-            mediaType: row.mediaType === 'podcast' ? 'podcast' : 'track',
-        };
-    } catch (error) {
-        console.error('Error fetching the stored row:', error);
-        return null;
-    }
+    const [row] = await query<Omit<StoredSpotifyRow, 'mediaType'> & { mediaType: string | null }>(
+        sql,
+        [playedAt]
+    );
+    if (!row) return null;
+    return { ...row, mediaType: row.mediaType === 'podcast' ? 'podcast' : 'track' };
 }
 
 export interface ListeningSummary {
     plays: number;
-    firstDate: string | null;
-    lastDate: string | null;
-    /** Days with at least one play. */
-    days: number;
+    /** Time listened, in minutes; null where no play has a length: scrobbles. */
+    minutes: number | null;
+    /** Distinct tracks, a title and its artist. */
+    tracks: number;
+    artists: number;
     /** Plays whose length the export did not record: Deezer's `-1`, every scrobble. */
     unknownLength: number;
     /** Distinct recordings by their ISRC, which only Deezer writes. */
     isrcs: number;
-    /** Distinct tracks, a title and its artist. */
-    tracks: number;
 }
 
 /** What one service's export added up to. */
-export async function getListeningSummary(source: PlaySource): Promise<ListeningSummary> {
+export async function getListeningSummary(
+    source: PlaySource,
+    dateRange?: DateRange
+): Promise<ListeningSummary> {
     const sql = `
         SELECT
-            CAST(COUNT(*) AS INTEGER) AS plays,
-            CAST(MIN(date) AS VARCHAR) AS first_date,
-            CAST(MAX(date) AS VARCHAR) AS last_date,
-            CAST(COUNT(DISTINCT date) AS INTEGER) AS days,
-            CAST(COUNT(*) FILTER (WHERE ms_played IS NULL) AS INTEGER) AS unknown_length,
-            CAST(COUNT(DISTINCT isrc) AS INTEGER) AS isrcs,
-            CAST(COUNT(DISTINCT ${trackKeySql()}) FILTER (WHERE track_name IS NOT NULL) AS INTEGER) AS tracks
-        FROM plays
+            COUNT(*) AS plays,
+            SUM(ms_played) / 60000.0 AS minutes,
+            COUNT(DISTINCT ${trackKeySql()}) FILTER (WHERE track_name IS NOT NULL) AS tracks,
+            COUNT(DISTINCT artist_name) AS artists,
+            COUNT(*) FILTER (WHERE ms_played IS NULL) AS unknown_length,
+            COUNT(DISTINCT isrc) AS isrcs
+        FROM ${tableWithin('plays', dateRange)}
         WHERE source = ?
     `;
-    const empty: ListeningSummary = {
-        plays: 0,
-        firstDate: null,
-        lastDate: null,
-        days: 0,
-        unknownLength: 0,
-        isrcs: 0,
-        tracks: 0,
-    };
-    try {
-        const [row] = await query<{
-            plays: SqlNumber;
-            firstDate: SqlText;
-            lastDate: SqlText;
-            days: SqlNumber;
-            unknownLength: SqlNumber;
-            isrcs: SqlNumber;
-            tracks: SqlNumber;
-        }>(sql, [source]);
-        if (!row) return empty;
-        return {
-            plays: Number(row.plays ?? 0),
-            firstDate: row.firstDate ?? null,
-            lastDate: row.lastDate ?? null,
-            days: Number(row.days ?? 0),
-            unknownLength: Number(row.unknownLength ?? 0),
-            isrcs: Number(row.isrcs ?? 0),
-            tracks: Number(row.tracks ?? 0),
-        };
-    } catch (error) {
-        console.error('Error fetching the listening summary:', error);
-        return empty;
-    }
+    const [row] = await query<ListeningSummary>(sql, [source]);
+    return row;
 }
 
 export interface DayPlay {
@@ -381,29 +291,7 @@ export async function getDayPlays(source: PlaySource, date: string): Promise<Day
         WHERE source = ? AND date = CAST(? AS DATE)
         ORDER BY timestamp
     `;
-    try {
-        const rows = await query<{
-            playedAt: string;
-            endMinute: SqlNumber;
-            msPlayed: SqlNumber;
-            track: SqlText;
-            artist: SqlText;
-            reasonEnd: SqlText;
-            source: string;
-        }>(sql, [source, date]);
-        return rows.map((row) => ({
-            playedAt: row.playedAt,
-            endMinute: Number(row.endMinute ?? 0),
-            msPlayed: row.msPlayed == null ? null : Number(row.msPlayed),
-            track: row.track ?? null,
-            artist: row.artist ?? null,
-            reasonEnd: row.reasonEnd ?? null,
-            source: row.source,
-        }));
-    } catch (error) {
-        console.error('Error fetching the day plays:', error);
-        return [];
-    }
+    return query<DayPlay>(sql, [source, date]);
 }
 
 /** One Deezer or Last.fm play, the columns its export has. */
@@ -442,32 +330,9 @@ export async function getStoredPlay(
         WHERE source = ? AND CAST(timestamp AS VARCHAR) = ?
         LIMIT 1
     `;
-    try {
-        const [row] = await query<{
-            playedAt: string;
-            track: SqlText;
-            artist: SqlText;
-            album: SqlText;
-            isrc: SqlText;
-            ipAddr: SqlText;
-            msPlayed: SqlNumber;
-            platform: SqlText;
-        }>(sql, [source, playedAt]);
-        if (!row) return null;
-        return {
-            playedAt: row.playedAt,
-            track: row.track ?? null,
-            artist: row.artist ?? null,
-            album: row.album ?? null,
-            isrc: row.isrc ?? null,
-            ipAddr: row.ipAddr ?? null,
-            msPlayed: row.msPlayed == null ? null : Number(row.msPlayed),
-            platform: row.platform ?? null,
-        };
-    } catch (error) {
-        console.error('Error fetching the stored play:', error);
-        return null;
-    }
+    const [row] = await query<StoredPlay>(sql, [source, playedAt]);
+    if (!row) return null;
+    return row;
 }
 
 export interface TrackCount {
@@ -477,42 +342,146 @@ export interface TrackCount {
 }
 
 /** The tracks played most on one service, a title and its artist together. */
-export async function getTopTracks(source: PlaySource, limit = 1): Promise<TrackCount[]> {
+export async function getTopTracks(
+    source: PlaySource,
+    limit = 1,
+    dateRange?: DateRange
+): Promise<TrackCount[]> {
     const sql = `
-        SELECT track_name AS track, artist_name AS artist, CAST(COUNT(*) AS INTEGER) AS plays
-        FROM plays
+        SELECT track_name AS track, artist_name AS artist, COUNT(*) AS plays
+        FROM ${tableWithin('plays', dateRange)}
         WHERE source = ? AND track_name IS NOT NULL
         GROUP BY track_name, artist_name
         ORDER BY plays DESC, track_name
         LIMIT ${Math.max(1, Math.floor(limit))}
     `;
-    try {
-        const rows = await query<{ track: string; artist: SqlText; plays: SqlNumber }>(sql, [
-            source,
-        ]);
-        return rows.map((row) => ({
-            track: row.track,
-            artist: row.artist ?? null,
-            plays: Number(row.plays ?? 0),
-        }));
-    } catch (error) {
-        console.error('Error fetching the top tracks:', error);
-        return [];
-    }
+    return query<TrackCount>(sql, [source]);
 }
 
-/** Plays per service, for the guides' picker and for which guide opens first. */
-export async function getPlaysBySource(): Promise<Array<{ source: string; rows: number }>> {
-    const sql = `
-        SELECT source, CAST(COUNT(*) AS INTEGER) AS rows
-        FROM plays
-        GROUP BY source
-    `;
-    try {
-        const rows = await query<{ source: string; rows: SqlNumber }>(sql);
-        return rows.map((row) => ({ source: row.source, rows: Number(row.rows ?? 0) }));
-    } catch (error) {
-        console.error('Error counting the plays by service:', error);
-        return [];
-    }
+export interface PlayPoint extends TimePoint {
+    track: string | null;
+    artist: string | null;
+}
+
+/** Every play as a dot, by day and time of day. */
+export async function getPlayPoints(
+    source: PlaySource,
+    dateRange?: DateRange
+): Promise<PlayPoint[]> {
+    return query<PlayPoint>(
+        `SELECT ${TIME_POINT_SQL}, track_name AS track, artist_name AS artist
+         FROM ${tableWithin('plays', dateRange)}
+         WHERE source = ?
+         ORDER BY timestamp`,
+        [source]
+    );
+}
+
+export interface ArtistMonth {
+    name: string;
+    /** First day of the month, `YYYY-MM-DD`. */
+    month: string;
+    /** In the unit of the measure it was asked for: minutes, or plays. */
+    value: number;
+}
+
+/** What each month was worth to each artist. */
+export async function getArtistMonths(
+    source: PlaySource,
+    measure: Measure,
+    dateRange?: DateRange
+): Promise<ArtistMonth[]> {
+    return query<ArtistMonth>(
+        `SELECT
+            artist_name AS name,
+            CAST(DATE_TRUNC('month', date)::DATE AS VARCHAR) AS month,
+            ${measureSql(measure)} AS value
+         FROM ${tableWithin('plays', dateRange)}
+         ${whereClause(['source = ?', 'artist_name IS NOT NULL', ...measureConditions(measure)])}
+         GROUP BY ALL
+         ORDER BY month, value DESC, name`,
+        [source]
+    );
+}
+
+/**
+ * The days with a play, and what each was worth. A day without one is absent
+ * rather than zero, so there are as many rows as days with music.
+ */
+export async function getListeningDays(
+    source: PlaySource,
+    measure: Measure,
+    dateRange?: DateRange
+): Promise<DayAmount[]> {
+    return query<DayAmount>(
+        `SELECT CAST(plays.date AS VARCHAR) AS date, ${measureSql(measure)} AS value
+         FROM ${tableWithin('plays', dateRange)}
+         ${whereClause(['source = ?', ...measureConditions(measure)])}
+         GROUP BY plays.date
+         ORDER BY plays.date`,
+        [source]
+    );
+}
+
+/** Every Monday 8am of the history in one cell, and so on round the week. */
+export async function getListeningWeek(
+    source: PlaySource,
+    measure: Measure,
+    dateRange?: DateRange
+): Promise<WeekHourCell[]> {
+    return query<WeekHourCell>(
+        `SELECT
+            DAYOFWEEK(timestamp) AS dow,
+            HOUR(timestamp) AS hour,
+            ${measureSql(measure)} AS value
+         FROM ${tableWithin('plays', dateRange)}
+         ${whereClause(['source = ?', ...measureConditions(measure)])}
+         GROUP BY ALL
+         ORDER BY dow, hour`,
+        [source]
+    );
+}
+
+export interface DiscoveryCohort {
+    /** First day of the listening month, `YYYY-MM-DD`. */
+    month: string;
+    /** First day of the month those tracks were first heard, `YYYY-MM-DD`. */
+    cohort: string;
+    plays: number;
+}
+
+/**
+ * Plays per month, split by the month each track was first heard.
+ *
+ * Unlike recency, a track's cohort never changes, so a song discovered in 2018
+ * keeps its colour: old discoveries settle at the bottom, fresh ones pile on
+ * top. The first listen is the service's own, over its whole history rather
+ * than the window shown, so cohorts hold still when the window moves.
+ */
+export async function getDiscoveryCohorts(
+    source: PlaySource,
+    dateRange?: DateRange
+): Promise<DiscoveryCohort[]> {
+    return query<DiscoveryCohort>(
+        `WITH named AS (
+            SELECT *, ${trackKeySql()} AS track_key
+            FROM plays
+            WHERE source = $1 AND track_name IS NOT NULL
+         ),
+         dated AS (
+            SELECT
+                date,
+                DATE_TRUNC('month', date)::DATE AS month,
+                DATE_TRUNC('month', MIN(date) OVER (PARTITION BY track_key))::DATE AS cohort
+            FROM named
+         )
+         SELECT
+            CAST(month AS VARCHAR) AS month,
+            CAST(cohort AS VARCHAR) AS cohort,
+            COUNT(*) AS plays
+         FROM ${tableWithin('dated', dateRange)}
+         GROUP BY ALL
+         ORDER BY month, cohort`,
+        [source]
+    );
 }

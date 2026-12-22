@@ -1,20 +1,19 @@
-import type {
-    DayPlay,
-    PlayLengthBin,
-    PresenceCell,
-    PresenceKind,
-    StoredPlay,
-    StoredSpotifyRow,
-    TrackCount,
+import { pad } from '#lib/utils/dates.ts';
+import {
+    type DayPlay,
+    type PlayLengthBin,
+    type PresenceCell,
+    type PresenceKind,
+    type StoredPlay,
+    type StoredSpotifyRow,
+    type TrackCount,
+    type ReasonCount,
+    PLAY_LENGTH_BIN_MS,
 } from '#lib/data/queries/listeningGuideQueries.ts';
+import type { DayAmount } from '#lib/data/queries/common.ts';
 import type { RankedRow } from '#lib/components/guide/RankedBars.svelte';
-import type { GuideSource } from '#lib/guideSources.ts';
-import type { PlaySource } from '#lib/types/play.ts';
-import type { ConnectablePoint } from '#lib/data/queries/behaviorQueries.ts';
 import type { DayMark } from '#lib/components/guide/DayLine.svelte';
 import { formatPlayReason } from '#lib/utils/spotify.ts';
-import { dayKeyOf } from './listeningStory';
-import { PLAY_LENGTH_BIN_MS } from '#lib/data/queries/listeningGuideQueries.ts';
 import type { RawSpotifyEntry } from '#lib/data/sources/spotify/types.ts';
 import { jsonLines, jsonScalar, type RecordLine } from './jsonListing';
 
@@ -22,39 +21,6 @@ import { jsonLines, jsonScalar, type RecordLine } from './jsonListing';
  * What the listening guides work out from their queries before drawing: plain
  * functions over plain rows, so each figure the prose quotes can be tested.
  */
-
-/* --- one guide per service --------------------------------------------------- */
-
-/** The services with a guide of their own, in the order the picker lists them. */
-export const LISTENING_SOURCES: GuideSource<PlaySource>[] = [
-    {
-        id: 'spotify',
-        label: 'Spotify',
-        title: 'Inside a Spotify streaming history',
-        seoTitle: 'Spotify streaming history, explained play by play — Buho',
-        description:
-            "What Spotify's extended streaming history records about every play: ms_played, reason_start, conn_country, incognito_mode and more, read play by play.",
-        about: 'Spotify extended streaming history',
-    },
-    {
-        id: 'deezer',
-        label: 'Deezer',
-        title: 'Inside a Deezer listening history',
-        seoTitle: 'Deezer listening history, explained play by play — Buho',
-        description:
-            "What Deezer's personal data export records about every play: the song and its ISRC, how long you listened, the device and the IP address, read play by play.",
-        about: 'Deezer personal data export',
-    },
-    {
-        id: 'lastfm',
-        label: 'Last.fm',
-        title: 'Inside a Last.fm scrobbles export',
-        seoTitle: 'Last.fm scrobbles export, explained scrobble by scrobble — Buho',
-        description:
-            'What a Last.fm scrobbles export holds: the artist, album and title of every track your players reported, with its time, over every year since the first.',
-        about: 'Last.fm scrobbles export',
-    },
-];
 
 /**
  * Spotify's own line between a listen and a pass: a play only counts as a
@@ -102,7 +68,7 @@ export function monthsBetween(first: string, last: string): string[] {
     const endMonth = Number(last.slice(5, 7));
     if (!year || !month || !endYear || !endMonth) return months;
     while (year < endYear || (year === endYear && month <= endMonth)) {
-        months.push(`${year}-${String(month).padStart(2, '0')}`);
+        months.push(`${year}-${pad(month)}`);
         month += 1;
         if (month > 12) {
             month = 1;
@@ -113,7 +79,10 @@ export function monthsBetween(first: string, last: string): string[] {
 }
 
 export interface PresenceLane {
+    /** A device family, or a country's code. */
     lane: string;
+    /** The same in words. */
+    label: string;
     plays: number;
     /** First and last month with a play, `YYYY-MM`. */
     first: string;
@@ -140,7 +109,14 @@ export function presenceLanes(cells: PresenceCell[], kind: PresenceKind): Presen
     for (const cell of ofKind) {
         let lane = lanes.get(cell.lane);
         if (!lane) {
-            lane = { lane: cell.lane, plays: 0, first: cell.month, last: cell.month, cells: [] };
+            lane = {
+                lane: cell.lane,
+                label: kind === 'country' ? countryName(cell.lane) : cell.lane,
+                plays: 0,
+                first: cell.month,
+                last: cell.month,
+                cells: [],
+            };
             lanes.set(cell.lane, lane);
         }
         lane.plays += cell.plays;
@@ -180,11 +156,26 @@ export function countryName(code: string): string {
 }
 
 /** The lane with the most plays: for countries, where the rest of the export happened. */
-export function busiestLane<T extends PresenceLane>(lanes: T[]): T | null {
-    return lanes.reduce<T | null>(
+export function busiestLane(lanes: PresenceLane[]): PresenceLane | null {
+    return lanes.reduce<PresenceLane | null>(
         (best, lane) => (!best || lane.plays > best.plays ? lane : best),
         null
     );
+}
+
+/** The share of plays that began, or stopped, for this reason; null where none is recorded. */
+export function reasonShare(counts: ReasonCount[], reason: string): number | null {
+    const total = counts.reduce((sum, count) => sum + count.plays, 0);
+    if (total === 0) return null;
+    return (counts.find((count) => count.reason === reason)?.plays ?? 0) / total;
+}
+
+/** The years from the first play to the last, and how many of them have none. */
+export function yearsCovered(days: DayAmount[]): { span: number; silent: number } {
+    if (days.length === 0) return { span: 0, silent: 0 };
+    const years = days.map((day) => Number(day.date.slice(0, 4)));
+    const span = years[years.length - 1] - years[0] + 1;
+    return { span, silent: span - new Set(years).size };
 }
 
 /* --- one row, as the file holds it ---------------------------------------- */
@@ -405,30 +396,22 @@ export function playMarks(plays: DayPlay[]): DayMark[] {
     });
 }
 
-/** The play a day opens on: its longest, which is never a skip if there is anything else. */
-export function defaultPlay(plays: DayPlay[]): DayPlay | null {
-    return plays.reduce<DayPlay | null>(
-        (best, play) => (!best || (play.msPlayed ?? 0) > (best.msPlayed ?? 0) ? play : best),
-        null
-    );
-}
-
-/** The days there are, in order, from a history's points. */
-export function playDays(points: ConnectablePoint[]): string[] {
-    return [...new Set(points.map(dayKeyOf))].sort();
+/**
+ * The play a day opens on, by its place in the day: the longest, which is never
+ * a skip if there is anything else. -1 on a day without plays.
+ */
+export function longestPlay(plays: DayPlay[]): number {
+    let longest = -1;
+    plays.forEach((play, index) => {
+        if (longest < 0 || (play.msPlayed ?? 0) > (plays[longest].msPlayed ?? 0)) longest = index;
+    });
+    return longest;
 }
 
 /** `212040` → `3:32`: how a play length reads next to its milliseconds. */
 export function clockLength(ms: number): string {
     const seconds = Math.round(ms / 1000);
-    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-}
-
-/** A share as a whole percentage, or with one decimal under 10%: "37%", "4.2%". */
-export function percent(share: number): string {
-    const value = share * 100;
-    if (value > 0 && value < 10) return `${(Math.round(value * 10) / 10).toLocaleString()}%`;
-    return `${Math.round(value).toLocaleString()}%`;
+    return `${Math.floor(seconds / 60)}:${pad(seconds % 60)}`;
 }
 
 /* --- Deezer's row, Last.fm's scrobble -------------------------------------------- */
@@ -492,7 +475,6 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 /** A moment as Last.fm's API words it: "14 Mar 2024, 07:52", in UTC. */
 function utcWords(seconds: number): string {
     const at = new Date(seconds * 1000);
-    const pad = (n: number) => String(n).padStart(2, '0');
     return `${pad(at.getUTCDate())} ${MONTHS[at.getUTCMonth()]} ${at.getUTCFullYear()}, ${pad(at.getUTCHours())}:${pad(at.getUTCMinutes())}`;
 }
 

@@ -1,7 +1,6 @@
-import type { Play } from '#lib/types/play.ts';
 import type { RawSpotifyEntry } from '#lib/data/sources/spotify/types.ts';
 import { isSpotifyEntry, parseSpotifyData } from './parse';
-import type { ImportEntry, SourceParser } from '../types';
+import type { ImportEntry, SourceParser, ParsedRows } from '../types';
 
 /**
  * Spotify's extended streaming history.
@@ -53,10 +52,8 @@ function firstObject(peek: string): Record<string, unknown> | null {
     return null;
 }
 
-export const spotifyJsonParser: SourceParser<'listening'> = {
+export const spotifyJsonParser: SourceParser = {
     id: 'spotify-json',
-    label: 'Spotify (streaming history)',
-    dataset: 'listening',
 
     match(entry: ImportEntry, peek: string): number {
         if (!/\.json$/i.test(entry.name)) return 0;
@@ -69,7 +66,7 @@ export const spotifyJsonParser: SourceParser<'listening'> = {
         return Math.min(1, score);
     },
 
-    async parse(entries: ImportEntry[]): Promise<Play[]> {
+    async parse(entries: ImportEntry[]): Promise<ParsedRows> {
         const raw: RawSpotifyEntry[] = [];
         for (const entry of entries) {
             try {
@@ -82,6 +79,6 @@ export const spotifyJsonParser: SourceParser<'listening'> = {
                 // One unreadable file shouldn't sink an export of eighty.
             }
         }
-        return parseSpotifyData(raw);
+        return { plays: parseSpotifyData(raw) };
     },
 };

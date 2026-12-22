@@ -5,7 +5,7 @@ import ImportDialog from './ImportDialog.svelte';
 import { pickFile } from './pickFile.testing.ts';
 import { tick } from 'svelte';
 import { dataStore } from '#lib/stores/dataStore.svelte.ts';
-import { uiStore } from '#lib/stores/uiStore.svelte.ts';
+import { modals } from '#lib/stores/modals.svelte.ts';
 import { CATALOG_SOURCES } from '#lib/data/sources/catalog.ts';
 import type { LoadedSource } from '#lib/data/queries/inventory.ts';
 import type { ModuleId } from '#lib/data/modules.ts';
@@ -107,7 +107,7 @@ describe('ImportDialog', () => {
     });
 
     it('lists what is loaded, with a way to take it back out', async () => {
-        dataStore.inventory = [
+        dataStore.sources = [
             source({ id: 'spotify', label: 'Spotify' }),
             source({
                 id: 'garmin',
@@ -129,7 +129,7 @@ describe('ImportDialog', () => {
 
     it('asks twice before removing, since nothing here is persisted', async () => {
         const remove = vi.spyOn(dataStore, 'removeSource').mockImplementation(async () => {});
-        dataStore.inventory = [source({ id: 'deezer', label: 'Deezer' })];
+        dataStore.sources = [source({ id: 'deezer', label: 'Deezer' })];
         open();
 
         await fireEvent.click(screen.getByRole('button', { name: 'Remove Deezer' }));
@@ -143,7 +143,8 @@ describe('ImportDialog', () => {
         // The store keeps demo plays out of the inventory (they are not
         // something you imported), so there is nothing here to take back out —
         // just the warning that they're about to be cleared.
-        dataStore.loadDemoData('listening');
+        dataStore.loaded.listening = true;
+        dataStore.demoModules.listening = true;
         open();
 
         expect(
@@ -160,17 +161,17 @@ describe('ImportDialog', () => {
     it('holds the window overlay back for as long as it is open', async () => {
         const { onClose } = open();
         await tick();
-        expect(uiStore.modalOpen).toBe(true);
+        expect(modals.open).toBe(true);
 
         await fireEvent.keyDown(window, { key: 'Escape' });
         await tick();
         expect(onClose).toHaveBeenCalled();
-        expect(uiStore.modalOpen).toBe(false);
+        expect(modals.open).toBe(false);
     });
 
     it('takes a drop itself, and only once', async () => {
         const handle = vi.spyOn(dataStore, 'handleImport').mockImplementation(async () => {});
-        dataStore.inventory = [source({ id: 'spotify', label: 'Spotify' })];
+        dataStore.sources = [source({ id: 'spotify', label: 'Spotify' })];
         open();
 
         // Stands in for the window-wide overlay: if the event reaches here, the

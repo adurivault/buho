@@ -12,7 +12,6 @@ async function gzippedFixture(name = '2025-03.json.gz'): Promise<ImportEntry> {
     return {
         path: `Monthly/${name}`,
         name,
-        binary: true,
         // Routing skips an entry whose peek throws, so a peek would show up as
         // the file going unclaimed.
         peek: async () => {
@@ -42,7 +41,7 @@ describe('arcParser', () => {
     it('reads the same rows gzipped or inflated', async () => {
         const plain = await readDrop(fixtureEntries('arc'));
         const gzipped = await readDrop([await gzippedFixture()]);
-        expect(gzipped.failedParsers).toEqual([]);
+        expect(gzipped.failures).toEqual([]);
         expect(gzipped.positions).toEqual(plain.positions);
     });
 
@@ -70,13 +69,12 @@ describe('arcParser', () => {
         const broken: ImportEntry = {
             path: 'Monthly/2025-02.json.gz',
             name: '2025-02.json.gz',
-            binary: true,
             peek: async () => '',
             text: async () => '',
             bytes: async () => new Uint8Array([0x1f, 0x8b, 0x08, 0x00, 0xde, 0xad]),
         };
-        const { positions, failedParsers } = await readDrop([broken, await gzippedFixture()]);
-        expect(failedParsers).toEqual([]);
+        const { positions, failures } = await readDrop([broken, await gzippedFixture()]);
+        expect(failures).toEqual([]);
         expect(positions.length).toBeGreaterThan(0);
     });
 });

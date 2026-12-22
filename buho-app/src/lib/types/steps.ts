@@ -66,14 +66,6 @@ export type StepSource = 'garmin' | 'apple-health';
  */
 export type GaitMetric = 'walking_speed' | 'step_length' | 'double_support' | 'walking_asymmetry';
 
-/** In reading order: the two anyone understands first, then the clinical two. */
-export const GAIT_METRICS: { id: GaitMetric; label: string; unit: string }[] = [
-    { id: 'walking_speed', label: 'Walking speed', unit: 'km/h' },
-    { id: 'step_length', label: 'Step length', unit: 'cm' },
-    { id: 'double_support', label: 'Double support', unit: '%' },
-    { id: 'walking_asymmetry', label: 'Walking asymmetry', unit: '%' },
-];
-
 /** One row of the `gait_readings` table. A few dozen a day, each taken mid-walk. */
 export interface GaitReading {
     /** The export it came from, as a catalog id. */

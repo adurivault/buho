@@ -18,7 +18,7 @@ export function solarOffsetMinutes(lon: number): number {
 }
 
 /** What the importing machine's own zone was at that instant, DST included. */
-export function browserOffsetMinutes(instantMs: number): number {
+function browserOffsetMinutes(instantMs: number): number {
     return -new Date(instantMs).getTimezoneOffset();
 }
 

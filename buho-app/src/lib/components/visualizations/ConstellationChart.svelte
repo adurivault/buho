@@ -1,14 +1,13 @@
-<script lang="ts">
+<script lang="ts" generics="Point extends TimePoint">
     import { onDestroy, onMount, type Snippet } from 'svelte';
     import * as d3 from 'd3';
-    import type { ConnectablePoint } from '#lib/data/queries/behaviorQueries.ts';
     import { otherColor } from '#lib/utils/dimensionColors.ts';
     import {
         createPointCloud,
         packColors,
         type PointCloud,
     } from '#lib/visualizations/gl/pointCloud.ts';
-    import { hasOpenModifier } from '#lib/utils/spotify.ts';
+    import { hasOpenModifier } from '#lib/utils/links.ts';
     import { chartColors, chartFont, vizColors } from '#lib/visualizations/themeColors.ts';
     import { themeStore } from '#lib/stores/themeStore.svelte.ts';
     import { trackControl } from '#lib/analytics.ts';
@@ -27,65 +26,45 @@
         sparseSizing,
         timeAxisTicks,
         type BarWeighting,
+        type ColorCategory,
         type PointPass,
         type ScaledPoint,
+        type TimePoint,
+        type TooltipInfo,
     } from '#lib/visualizations/constellation.ts';
 
-    interface ColorCategory {
-        value: string;
-        color: string;
-    }
-
-    /** Tooltip content for a hovered point, built by the caller from metadata. */
-    interface TooltipInfo {
-        title?: string;
-        lines?: string[];
-        hint?: string;
-    }
-
     interface Props {
-        data: ConnectablePoint[];
+        data: Point[];
         width: number;
         height: number;
-        timeDomain?: [number, number] | null;
         viewTimeDomain?: [number, number] | null;
         viewHourDomain?: [number, number] | null;
-        // Optional: when the caller keeps a stable `data` reference and only
-        // mutates the `matched` flag in place, it bumps this counter to trigger a
-        // redraw without rebuilding scaledData/quadtree (cf. /listening/explore).
-        // Leave at 0 → historical behavior.
+        /** Bumped when `matched` changed in place on the same `data`: redraws, without rebuilding the quadtree. */
         matchVersion?: number;
-        // Coloring by dimension. `colorField` = raw field carried by the points
-        // (e.g. "platform"); `colorCategories` = ordered values + colors (the last
-        // typically being "Other"). When provided, the matched points and the
-        // satellite barcharts are colored/stacked by this dimension.
+        /**
+         * What the matched points and the bars are painted by: a field of the
+         * points, and its values in stacking order ("Other" last, if at all).
+         */
         colorField?: string | null;
         colorCategories?: ColorCategory[];
-        // Fill for matched points when not coloring by dimension. Defaults to the
-        // Spotify green; the Google Maps explorer passes its red.
-        matchedColor?: string;
-        // Weight a point contributes to the satellite bar charts (monthly + hourly).
-        // Default 1 → bars count points. The Google Maps explorer passes the active
-        // measure (presence minutes / km) so the temporal bars track the toggle.
-        barValue?: (point: ConnectablePoint) => number;
-        // Tooltip content for the hovered point, derived from its metadata.
-        // When omitted, no tooltip is shown.
-        formatTooltip?: (metadata: Record<string, unknown>) => TooltipInfo;
-        // A picture on top of the tooltip, from the hovered point's metadata —
-        // the photos explorer shows the photo itself. Rendered by the caller.
-        tooltipPreview?: Snippet<[Record<string, unknown>]>;
-        // Told which point is hovered (its metadata), or null when none: the
-        // photos explorer marks the hovered photo on its other charts.
-        onHover?: (metadata: Record<string, unknown> | null) => void;
-        // ⌘/Ctrl+click handler. Receives the clicked point's metadata; returns
-        // true if it handled the click (the chart then prevents default).
-        onPointClick?: (metadata: Record<string, unknown>, event: MouseEvent) => boolean;
-        // A plain click on a point, without the modifier: the guide uses it to
-        // open the clicked play's day. Left out, a plain click does nothing.
-        onPointPick?: (metadata: Record<string, unknown>) => void;
-        // A key laid over the plot's top-left corner — the search's terms. Part
-        // of the exported plate, so it goes out with a shared image; mark its
-        // controls `data-export-hide`.
+        /** The matched points' colour when nothing else paints them. */
+        matchedColor: string;
+        /** What a point weighs in the two bar charts; one each by default. */
+        barValue?: (point: Point) => number;
+        /** What a hovered point says; no tooltip without it. */
+        formatTooltip?: (point: Point) => TooltipInfo;
+        /** A picture on top of the tooltip. */
+        tooltipPreview?: Snippet<[Point]>;
+        /** Told which point is hovered, or null when none. */
+        onHover?: (point: Point | null) => void;
+        /** ⌘/Ctrl+click on a point; returns whether it was handled. */
+        onPointClick?: (point: Point, event: MouseEvent) => boolean;
+        /** A plain click on a point, without the modifier. */
+        onPointPick?: (point: Point) => void;
+        /**
+         * A key laid over the plot's top-left corner. Part of the exported plate, so
+         * it goes out with a shared image; mark its controls `data-export-hide`.
+         */
         legend?: Snippet;
     }
 
@@ -93,14 +72,12 @@
         data = [],
         width = 800,
         height = 600,
-        timeDomain = null,
         viewTimeDomain = $bindable(null),
         viewHourDomain = $bindable(null),
         matchVersion = 0,
         colorField = null,
         colorCategories = [],
-        // Every Explorer passes its module's peak, resolved for the canvas.
-        matchedColor = '#9658c6',
+        matchedColor,
         barValue = () => 1,
         formatTooltip,
         tooltipPreview,
@@ -126,15 +103,15 @@
     });
     const otherIndex = $derived(colorCategories.findIndex((c) => c.value === 'Other'));
 
-    function pointColorValue(point: ConnectablePoint): string {
+    function pointColorValue(point: Point): string {
         return colorField
             ? ((point as unknown as Record<string, unknown>)[colorField] as string)
             : '';
     }
-    function colorFor(point: ConnectablePoint): string {
+    function colorFor(point: Point): string {
         return colorMap.get(pointColorValue(point)) ?? otherColor();
     }
-    function segmentIndex(point: ConnectablePoint): number {
+    function segmentIndex(point: Point): number {
         const i = valueIndex.get(pointColorValue(point));
         if (i !== undefined) return i;
         return otherIndex; // -1 if no "Other" bucket → ignored in the stacking
@@ -271,15 +248,15 @@
         visible: false,
         x: 0,
         y: 0,
-        meta: null as Record<string, unknown> | null,
+        point: null as Point | null,
     });
 
     $effect(() => {
-        onHover?.(tooltip.visible ? tooltip.meta : null);
+        onHover?.(tooltip.visible ? tooltip.point : null);
     });
 
     const tooltipInfo = $derived(
-        tooltip.visible && tooltip.meta && formatTooltip ? formatTooltip(tooltip.meta) : null
+        tooltip.visible && tooltip.point && formatTooltip ? formatTooltip(tooltip.point) : null
     );
 
     /* The inside of each panel, as the browser reports it. */
@@ -289,33 +266,21 @@
     let bottomBoxHeight = $state(0);
 
     /**
-     * The boxes the three panels are drawn in — measured, not calculated.
+     * The boxes the three panels are drawn in — measured, not calculated: each
+     * panel carries a 1px border that a sum of the layout's constants leaves out,
+     * and the layers would not take the two pixels the same way. A canvas is
+     * stretched to its box by `width: 100%`; an `<svg>` with no viewBox is not. The
+     * ticks on one would drift from the brush handles on the other.
      *
-     * This used to be arithmetic: the container's width, less the side column,
-     * less the gap. Which is the same sum the CSS grid does, and it came out two
-     * pixels bigger every time, because each panel carries a 1px border that the
-     * sum knew nothing about. Two pixels would be nothing if every layer swallowed
-     * them the same way, and the trouble is that they do not:
+     * `clientWidth` is the padding box, which is what `width: 100%` resolves
+     * against and what an absolutely positioned `inset: 0` layer spans, so a model
+     * pixel, a CSS pixel and a displayed pixel are the same.
      *
-     *  - a canvas is stretched to its box by `width: 100%`, so its drawing was
-     *    quietly rescaled by (box − 2) / box;
-     *  - an `<svg>` with no viewBox is *not* rescaled — its user units stay CSS
-     *    pixels whatever the viewport does.
+     * The grid template is driven by the *constants* below, never by these
+     * measurements: sizing the columns from the box they produce is how you get a
+     * panel that shrinks by two pixels on every frame.
      *
-     * So the axis ticks on the canvas and the brush handles on the SVG above it
-     * agreed at the left edge and were nearly two pixels apart at the right. The
-     * points and the grid drifted from the axes the same way.
-     *
-     * Measuring removes the second opinion: `clientWidth` is the padding box,
-     * which is exactly what `width: 100%` resolves against and exactly what an
-     * absolutely positioned `inset: 0` layer spans. Model pixel, CSS pixel and
-     * displayed pixel become the same pixel, and nothing is scaled by anything.
-     *
-     * The grid template is still driven by the *constants* below, never by these
-     * measurements — sizing the columns from the box they produce is how you get
-     * a panel that shrinks by two pixels on every frame.
-     *
-     * The arithmetic survives as a fallback for the frame before the first
+     * The constants stand in for the frame before the first
      * measurement lands, where a zero would invert the scales.
      */
     const panel = $derived.by(() => ({
@@ -346,7 +311,7 @@
         bottom: yRange[1],
     }));
 
-    const effectiveTimeDomain = $derived(resolveTimeDomain(timeDomain, data));
+    const effectiveTimeDomain = $derived(resolveTimeDomain(data));
 
     let viewXDomain = $state<[number, number]>([0, 1]);
     let viewYDomain = $state<[number, number]>([0, 24]);
@@ -375,7 +340,7 @@
 
     const yScale = $derived.by(() => d3.scaleLinear().domain(viewYDomain).range(yRange));
 
-    const scaledData = $derived.by((): ScaledPoint[] =>
+    const scaledData = $derived.by((): ScaledPoint<Point>[] =>
         data.map((point) => ({
             x: xScale(point.x),
             y: yScale(point.y),
@@ -405,7 +370,7 @@
     const segCount = $derived(colorActive ? colorCategories.length : 0);
 
     /** How both satellite bar charts weigh and split the matched points. */
-    const barWeighting = $derived<BarWeighting>({
+    const barWeighting = $derived<BarWeighting<Point>>({
         // Default: 1 per point, i.e. a count; explorers with a measure pass
         // minutes, km…
         weight: barValue,
@@ -485,23 +450,18 @@
 
         // The first pass is the dimmed points; the matched ones follow, at their own size.
         pointPasses().forEach((pass, index) => {
-            drawPointSlice(
-                pass,
-                0,
-                pass.points.length,
-                index === 0 ? POINT_SIZE : sizing.pointSize
-            );
+            drawPass(pass, index === 0 ? POINT_SIZE : sizing.pointSize);
         });
         ctx.globalAlpha = 1;
     }
 
     // What the GL buffers were last filled from, so each upload happens once.
-    let glDataRef: ConnectablePoint[] | null = null;
+    let glDataRef: Point[] | null = null;
     let glMatchVersion = -1;
     let glColorKey = '';
     let glSizeKey = '';
     let glXDomain: [number, number] = [0, 1];
-    /** `y` is an hour of day by the ConnectablePoint contract. */
+    /** `y` is an hour of day by the Point contract. */
     const GL_Y_DOMAIN: [number, number] = [0, 24];
 
     /**
@@ -633,20 +593,12 @@
         );
     }
 
-    /** Draw at most `count` points of a pass from `from`, `size` CSS px across; returns where it stopped. */
-    function drawPointSlice(pass: PointPass, from: number, count: number, size: number): number {
-        if (!mainCtx) return pass.points.length;
-        const ctx = mainCtx;
-        ctx.fillStyle = pass.color;
-        ctx.globalAlpha = pass.alpha;
-        const pts = pass.points;
-        const end = Math.min(from + count, pts.length);
-        const half = size / 2;
-        for (let i = from; i < end; i++) {
-            const point = pts[i];
-            ctx.fillRect(point.x - half, point.y - half, size, size);
-        }
-        return end;
+    /** Draw a pass's points as squares `size` CSS px across. */
+    function drawPass({ color, alpha, points }: PointPass, size: number) {
+        if (!mainCtx) return;
+        mainCtx.fillStyle = color;
+        mainCtx.globalAlpha = alpha;
+        for (const { x, y } of points) mainCtx.fillRect(x - size / 2, y - size / 2, size, size);
     }
 
     function drawBottomPanel() {
@@ -804,7 +756,7 @@
     const HIT_RADIUS = 12;
 
     /** Nearest matching point within `HIT_RADIUS` (see `nearestMatched`). */
-    function findMatchedPoint(mx: number, my: number): ScaledPoint | null {
+    function findMatchedPoint(mx: number, my: number): ScaledPoint<Point> | null {
         return nearestMatched(quadtree, mx, my, Math.max(HIT_RADIUS, sizing.hitRadius));
     }
 
@@ -834,7 +786,7 @@
             visible: true,
             x: Math.max(0, tx),
             y: Math.max(0, ty),
-            meta: hit.original.metadata,
+            point: hit.original,
         };
         hoverAt = { x: hit.x, y: hit.y };
     }
@@ -851,10 +803,10 @@
         const hit = findMatchedPoint(mx, my);
         if (!hit) return;
         if (!modified) {
-            onPointPick?.(hit.original.metadata);
+            onPointPick?.(hit.original);
             return;
         }
-        if (onPointClick?.(hit.original.metadata, event)) {
+        if (onPointClick?.(hit.original, event)) {
             event.preventDefault();
             event.stopPropagation();
         }
@@ -915,19 +867,8 @@
             .brushX()
             .handleSize(2)
             .extent(brushExtent)
-            // "brush": live update during the drag. We also emit the domain
-            // downstream so the sunburst updates in real time; the consumer
-            // throttles the cadence (cf. +page).
-            .on('brush', (event) => {
-                const nextX = xFromSelection(event);
-                if (!nextX) return;
-                viewXDomain = nextX;
-                committedXDomain = nextX;
-                viewTimeDomain = nextX;
-                scheduleRender();
-            })
-            // "end": final value on release (guarantees the last state).
-            .on('end', (event) => {
+            // Every step of the drag, and where it ends.
+            .on('brush end', (event) => {
                 const nextX = xFromSelection(event);
                 if (!nextX) return;
                 viewXDomain = nextX;
@@ -954,15 +895,7 @@
             .brushY()
             .handleSize(2)
             .extent(brushExtent)
-            .on('brush', (event) => {
-                const nextY = yFromSelection(event);
-                if (!nextY) return;
-                viewYDomain = nextY;
-                committedYDomain = nextY;
-                viewHourDomain = nextY;
-                scheduleRender();
-            })
-            .on('end', (event) => {
+            .on('brush end', (event) => {
                 const nextY = yFromSelection(event);
                 if (!nextY) return;
                 viewYDomain = nextY;
@@ -1101,18 +1034,11 @@
 </script>
 
 <div class="constellation-shell">
-    <!--
-        Both of the plot's own controls, in one row.
-
-        They used to be two separately positioned things reaching for the same
-        corner, which is how a share button ends up sitting on top of a reset
-        button. A flex row lines them up and lets each keep its own width.
-
-        Outside the plot area rather than in it, because that area is
-        `overflow: hidden` for the zoom and would slice the share panel off at
-        its edge. Outside the captured plate too, so neither ends up in an
-        export — the corner they share is the corner every chart's chrome wants.
-    -->
+    <!-- Both of the plot's own controls, in one row, so neither can sit on top of the other.
+         
+         Outside the plot area rather than in it, because that area is `overflow: hidden` for the zoom
+         and would slice the share panel off at its edge. Outside the captured plate too, so neither
+         ends up in an export. -->
     <div class="plot-toolbar">
         <button
             class="reset-btn"
@@ -1168,8 +1094,8 @@
                     data-export-hide
                     style={`left:${tooltip.x}px; top:${tooltip.y}px;`}
                 >
-                    {#if tooltipPreview && tooltip.meta}
-                        <div class="tooltip-preview">{@render tooltipPreview(tooltip.meta)}</div>
+                    {#if tooltipPreview && tooltip.point}
+                        <div class="tooltip-preview">{@render tooltipPreview(tooltip.point)}</div>
                     {/if}
                     {#if tooltipInfo.title}
                         <strong>{tooltipInfo.title}</strong>

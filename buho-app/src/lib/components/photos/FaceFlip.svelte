@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { formatShortDay } from '#lib/utils/dates.ts';
     import { onDestroy } from 'svelte';
     import type { FlipFace } from '#lib/data/queries/photosQueries.ts';
     import type { FaceAttributeId } from '#lib/types/photos.ts';
@@ -120,13 +121,6 @@
         if (cut) drawCut(context, cut, 0, 0, px, FILL, levelled);
     });
 
-    const when = (taken: string) =>
-        new Date(taken.replace(' ', 'T')).toLocaleDateString(undefined, {
-            day: 'numeric',
-            month: 'short',
-            year: 'numeric',
-        });
-
     /** Photos' guesses about the face shown, the flags only when they fired. */
     const guesses = $derived.by(() => {
         if (!face) return [];
@@ -154,7 +148,9 @@
             {/if}
             {#if face}
                 <span class="date">
-                    {blend ? `${Math.min(BLEND, faces.length)} faces blended` : when(face.taken)}
+                    {blend
+                        ? `${Math.min(BLEND, faces.length)} faces blended`
+                        : formatShortDay(face.taken)}
                 </span>
             {/if}
         </div>

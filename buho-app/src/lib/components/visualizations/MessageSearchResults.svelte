@@ -13,6 +13,7 @@
 </script>
 
 <script lang="ts">
+    import { formatShortDay } from '#lib/utils/dates.ts';
     import Highlighted from './Highlighted.svelte';
     import type { SearchTerm } from '#lib/explorer/search.ts';
 
@@ -34,15 +35,6 @@
     }
 
     let { hits, total, terms, colors, onOpen, onShowMore }: Props = $props();
-
-    const parse = (sentAt: string) => new Date(sentAt.replace(' ', 'T'));
-
-    function formatWhen(sentAt: string): string {
-        const d = parse(sentAt);
-        return Number.isNaN(d.getTime())
-            ? sentAt
-            : d.toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' });
-    }
 
     /** Who wrote it, where the row alone would not say. */
     function author(hit: MessageHit): string | null {
@@ -74,7 +66,7 @@
                         <span class="meta">
                             <span class="contact">{hit.contact}</span>
                             <time datetime={hit.sentAt.replace(' ', 'T')}>
-                                {formatWhen(hit.sentAt)}
+                                {formatShortDay(hit.sentAt)}
                             </time>
                         </span>
                         <span class="text">

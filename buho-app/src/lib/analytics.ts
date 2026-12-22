@@ -29,11 +29,6 @@
 //            vite.config.ts). Added automatically, so any figure splits by
 //            deploy: "did the last release fix it?"
 //
-// `source` is deliberately not a property name any more: it used to mean the
-// page's dataset on some events and the export id on others, which made the
-// upload breakdown unreadable (and "none" on every route the page list had
-// never been extended to).
-//
 // Budget: the Umami Cloud free tier counts every pageview *and* every custom
 // event against 100k/month. Continuous interactions must therefore go through
 // `trackThrottled` / `trackOnce`, and a hard per-page cap guards against a
@@ -104,17 +99,12 @@ export type EventName =
     | 'third-party-error';
 
 /**
- * Which page an event was fired from, derived from the route.
+ * Which page an event was fired from, derived from the route. The module routes are named after the
+ * data, so these are the module ids.
  *
- * The dataset routes are named after the data — /listening, /steps — so these
- * are the module ids, and the list has to hold every one of them: it used to
- * name three exports and answered "none" everywhere else, which is why a Garmin
- * or Google Activity import looked like it came from nowhere.
- *
- * Kept as a literal list rather than derived from `DATA_MODULES`: analytics is
- * a leaf that the store imports, and reading the module catalogue here would
- * close the cycle. `analytics.test.ts` fails if a module is ever missing from
- * it.
+ * Kept as a literal list rather than derived from `DATA_MODULES`: analytics is a leaf that the
+ * store imports, and reading the module list here would close the cycle. `analytics.test.ts` fails
+ * if a module is ever missing from it.
  */
 export type PageKey =
     | 'listening'

@@ -1,6 +1,5 @@
-import type { SqlNumber, SqlText } from './common';
+import { EXPLORER_POINT_SQL, type ExplorerPoint } from './points';
 import { query, tableExists } from '#lib/data/db/index.ts';
-import type { ConnectablePoint } from '#lib/data/queries/behaviorQueries.ts';
 
 // ---------------------------------------------------------------------------
 // Explorer base points
@@ -59,7 +58,7 @@ const INTENSITY_BUCKET_SQL = `
  * Gait bands, for the pies. Walking speed in km/h: under 4 is a stroll, 5 and
  * up is walking somewhere late. Step length in cm, around a typical 70.
  */
-export const SPEED_BANDS: CadenceBand[] = [
+const SPEED_BANDS: CadenceBand[] = [
     { label: '< 4', min: 0, max: 4 },
     { label: '4–4.5', min: 4, max: 4.5 },
     { label: '4.5–5', min: 4.5, max: 5 },
@@ -67,7 +66,7 @@ export const SPEED_BANDS: CadenceBand[] = [
     { label: '5.5+', min: 5.5, max: Infinity },
 ];
 
-export const STRIDE_BANDS: CadenceBand[] = [
+const STRIDE_BANDS: CadenceBand[] = [
     { label: '< 60', min: 0, max: 60 },
     { label: '60–70', min: 60, max: 70 },
     { label: '70–80', min: 70, max: 80 },
@@ -131,18 +130,17 @@ const SPAN_BUCKET_SQL = `
 
 /**
  * A step packet as the explorer holds it: constellation coordinates plus the
- * normalized dimension fields used to recompute `matched`/pies in JS. Same
- * scheme as every other explorer — x = day epoch (ms), y = fractional hour.
+ * dimension fields the pies count and the filters read. x = day epoch (ms), y = fractional hour.
  */
-export interface StepBasePoint extends ConnectablePoint {
+export interface StepBasePoint extends ExplorerPoint {
     stepId: number;
     fCadence: string; // cadence band, or Unknown
     fIntensity: string; // Sedentary | Moderate | Vigorous
     fSpan: string; // how long the packet's window ran
     fSpeed: string; // walking speed band, or Not measured
     fStride: string; // step length band, or Not measured
-    dow: string;
-    year: string;
+    /** Wall-clock time the window opened; `at` is when it closed. */
+    startedAt: string;
     steps: number;
     /** Movement counted inside the window — the packet's "real" duration. */
     activeMins: number;
@@ -169,140 +167,44 @@ export interface StepBasePoint extends ConnectablePoint {
 }
 
 /**
- * All constellation points, loaded ONCE. The point set never changes with the
- * filters (`matched` is recomputed in JS), which avoids rebuilding the quadtree
- * on every interaction — same contract as the three other explorers.
+ * Every point of the explorer, whatever the filters: they are applied in the page.
  */
 export async function getStepBasePoints(): Promise<StepBasePoint[]> {
-    const sql = `
+    return query<StepBasePoint>(`
         WITH gait AS (${await gaitPerPacketSql()})
         SELECT
-            step_id as stepId,
-            CAST(epoch(DATE(timestamp)) * 1000 AS BIGINT) as x,
-            CAST(hour(timestamp) + (minute(timestamp) / 60.0) + (second(timestamp) / 3600.0) AS DOUBLE) as y,
-            CAST(timestamp AS VARCHAR) as recordedAt,
-            CAST(start_timestamp AS VARCHAR) as startedAt,
-            ${CADENCE_BUCKET_SQL} as fCadence,
-            ${INTENSITY_BUCKET_SQL} as fIntensity,
-            ${SPAN_BUCKET_SQL} as fSpan,
-            ${bandSql('gait.walking_speed', SPEED_BANDS)} as fSpeed,
-            ${bandSql('gait.step_length', STRIDE_BANDS)} as fStride,
-            gait.walking_speed as walkingSpeed,
-            gait.step_length as stepLength,
-            CAST(DAYOFWEEK(timestamp) AS VARCHAR) as dow,
-            CAST(YEAR(timestamp) AS VARCHAR) as year,
-            CAST(steps AS INTEGER) as steps,
-            CAST(active_seconds / 60.0 AS DOUBLE) as activeMins,
-            CAST(span_seconds / 60.0 AS DOUBLE) as spanMins,
-            CAST(COALESCE(distance_meters, 0) AS DOUBLE) as distanceMeters,
-            cadence_spm as cadenceSpm,
+            step_id,
+            ${EXPLORER_POINT_SQL},
+            CAST(start_timestamp AS VARCHAR) AS started_at,
+            ${CADENCE_BUCKET_SQL} AS f_cadence,
+            ${INTENSITY_BUCKET_SQL} AS f_intensity,
+            ${SPAN_BUCKET_SQL} AS f_span,
+            ${bandSql('gait.walking_speed', SPEED_BANDS)} AS f_speed,
+            ${bandSql('gait.step_length', STRIDE_BANDS)} AS f_stride,
+            gait.walking_speed,
+            gait.step_length,
+            steps,
+            COALESCE(active_seconds, 0) / 60.0 AS active_mins,
+            span_seconds / 60.0 AS span_mins,
+            COALESCE(distance_meters, 0) AS distance_meters,
+            cadence_spm,
             -- Walking is the remainder: only the walking and running counters
             -- are collected, so the totals are exactly their sum.
-            CAST(steps - COALESCE(running_steps, 0) AS INTEGER) as walkSteps,
-            CAST((active_seconds - COALESCE(running_active_seconds, 0)) / 60.0 AS DOUBLE) as walkActiveMins,
+            steps - COALESCE(running_steps, 0) AS walk_steps,
+            (COALESCE(active_seconds, 0) - COALESCE(running_active_seconds, 0)) / 60.0
+                AS walk_active_mins,
             CASE
                 WHEN active_seconds - COALESCE(running_active_seconds, 0) > 0
-                THEN CAST((steps - COALESCE(running_steps, 0))
-                    / (active_seconds - COALESCE(running_active_seconds, 0)) * 60 AS DOUBLE)
-            END as walkCadenceSpm,
-            CAST(COALESCE(running_steps, 0) AS INTEGER) as runSteps,
-            CAST(COALESCE(running_active_seconds, 0) / 60.0 AS DOUBLE) as runActiveMins,
+                THEN (steps - COALESCE(running_steps, 0))
+                    / (active_seconds - COALESCE(running_active_seconds, 0)) * 60
+            END AS walk_cadence_spm,
+            COALESCE(running_steps, 0) AS run_steps,
+            COALESCE(running_active_seconds, 0) / 60.0 AS run_active_mins,
             CASE
-                WHEN COALESCE(running_active_seconds, 0) > 0
-                THEN CAST(running_steps / running_active_seconds * 60 AS DOUBLE)
-            END as runCadenceSpm
+                WHEN running_active_seconds > 0 THEN running_steps / running_active_seconds * 60
+            END AS run_cadence_spm
         FROM steps
         LEFT JOIN gait USING (step_id)
-        WHERE timestamp IS NOT NULL
-        ORDER BY x ASC
-    `;
-
-    try {
-        const result = await query<{
-            stepId: SqlNumber;
-            x: SqlNumber;
-            y: SqlNumber;
-            steps: SqlNumber;
-            activeMins: SqlNumber;
-            spanMins: SqlNumber;
-            distanceMeters: SqlNumber;
-            cadenceSpm: SqlNumber;
-            walkSteps: SqlNumber;
-            walkActiveMins: SqlNumber;
-            walkCadenceSpm: SqlNumber;
-            runSteps: SqlNumber;
-            runActiveMins: SqlNumber;
-            runCadenceSpm: SqlNumber;
-            dow: SqlText;
-            year: SqlText;
-            recordedAt: string;
-            startedAt: string;
-            fCadence: string;
-            fIntensity: string;
-            fSpan: string;
-            fSpeed: string;
-            fStride: string;
-            walkingSpeed: SqlNumber;
-            stepLength: SqlNumber;
-        }>(sql);
-        return result.map((row) => ({
-            stepId: Number(row.stepId) || 0,
-            x: Number(row.x),
-            y: Number(row.y),
-            matched: true,
-            metadata: {
-                steps: Number(row.steps) || 0,
-                activeMins: Number(row.activeMins) || 0,
-                spanMins: Number(row.spanMins) || 0,
-                distanceMeters: Number(row.distanceMeters) || 0,
-                cadenceSpm: row.cadenceSpm == null ? null : Number(row.cadenceSpm),
-                recordedAt: row.recordedAt,
-                startedAt: row.startedAt,
-                walkingSpeed: row.walkingSpeed == null ? null : Number(row.walkingSpeed),
-                stepLength: row.stepLength == null ? null : Number(row.stepLength),
-            },
-            fCadence: row.fCadence,
-            fIntensity: row.fIntensity,
-            fSpan: row.fSpan,
-            fSpeed: row.fSpeed,
-            fStride: row.fStride,
-            dow: String(row.dow),
-            year: String(row.year),
-            steps: Number(row.steps) || 0,
-            activeMins: Number(row.activeMins) || 0,
-            spanMins: Number(row.spanMins) || 0,
-            distanceMeters: Number(row.distanceMeters) || 0,
-            cadenceSpm: row.cadenceSpm == null ? null : Number(row.cadenceSpm),
-            walkSteps: Number(row.walkSteps) || 0,
-            walkActiveMins: Number(row.walkActiveMins) || 0,
-            walkCadenceSpm: row.walkCadenceSpm == null ? null : Number(row.walkCadenceSpm),
-            runSteps: Number(row.runSteps) || 0,
-            runActiveMins: Number(row.runActiveMins) || 0,
-            runCadenceSpm: row.runCadenceSpm == null ? null : Number(row.runCadenceSpm),
-            walkingSpeed: row.walkingSpeed == null ? null : Number(row.walkingSpeed),
-            stepLength: row.stepLength == null ? null : Number(row.stepLength),
-        }));
-    } catch (error) {
-        console.error('Failed to load step base points:', error);
-        return [];
-    }
-}
-
-/** [min, max] of the stored days, in epoch ms — the constellation's x domain. */
-export async function getStepsTimeDomain(): Promise<[number, number] | null> {
-    const sql = `
-        SELECT
-            CAST(epoch(DATE(MIN(timestamp))) * 1000 AS BIGINT) as lo,
-            CAST(epoch(DATE(MAX(timestamp))) * 1000 AS BIGINT) as hi
-        FROM steps
-        WHERE timestamp IS NOT NULL
-    `;
-
-    try {
-        const [row] = await query<{ lo: SqlNumber; hi: SqlNumber }>(sql);
-        if (!row || row.lo == null || row.hi == null) return null;
-        return [Number(row.lo), Number(row.hi)];
-    } catch {
-        return null;
-    }
+        ORDER BY timestamp
+    `);
 }

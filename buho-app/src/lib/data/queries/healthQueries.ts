@@ -1,5 +1,5 @@
 import { query } from '#lib/data/db/index.ts';
-import { type DateRange, whereClause } from './common';
+import { type DateRange, tableWithin, whereClause } from './common';
 
 /**
  * Reads of `health_readings`, for the exploratory health page.
@@ -20,46 +20,30 @@ export interface HealthMetricSummary {
     /**
      * The far end of the tail — the 99.5th percentile.
      *
-     * A ramp that stops at p95 paints every effort the same colour: for heart
-     * rate that is a brisk walk and a sprint on the same red. This is where the
-     * ramp is allowed to run on to, and it is a percentile rather than the
-     * maximum so one mis-read beat cannot own the whole top of the scale.
+     * What the colour ramp runs on to past p95, so that an effort is not one more
+     * red among others. A percentile rather than the maximum, so one mis-read beat
+     * cannot own the whole top of the scale.
      */
     peak: number;
 }
 
 /** What the table actually holds — the page builds its controls from this. */
-export async function getHealthMetrics(): Promise<HealthMetricSummary[]> {
+export async function getHealthMetrics(dateRange?: DateRange): Promise<HealthMetricSummary[]> {
     const sql = `
         SELECT
             metric,
-            CAST(COUNT(*) AS BIGINT) as readings,
+            COUNT(*) as readings,
             CAST(MIN(DATE(timestamp)) AS VARCHAR) as firstDay,
             CAST(MAX(DATE(timestamp)) AS VARCHAR) as lastDay,
             CAST(quantile_cont(value, 0.05) AS DOUBLE) as low,
             CAST(quantile_cont(value, 0.5) AS DOUBLE) as median,
             CAST(quantile_cont(value, 0.95) AS DOUBLE) as high,
             CAST(quantile_cont(value, 0.995) AS DOUBLE) as peak
-        FROM health_readings
+        FROM ${tableWithin('health_readings', dateRange)}
         GROUP BY metric
     `;
 
-    try {
-        const rows = await query<Record<string, unknown>>(sql);
-        return rows.map((row) => ({
-            metric: String(row.metric),
-            readings: Number(row.readings) || 0,
-            firstDay: String(row.firstDay),
-            lastDay: String(row.lastDay),
-            low: Number(row.low) || 0,
-            median: Number(row.median) || 0,
-            high: Number(row.high) || 0,
-            peak: Number(row.peak) || 0,
-        }));
-    } catch (error) {
-        console.error('Failed to summarise health metrics:', error);
-        return [];
-    }
+    return query<HealthMetricSummary>(sql);
 }
 
 /**
@@ -95,7 +79,7 @@ export interface HealthSlot {
 export async function getHealthSlots(metric: string, dateRange?: DateRange): Promise<HealthSlot[]> {
     const sql = `
         SELECT
-            CAST(epoch(DATE(timestamp)) * 1000 AS BIGINT) as x,
+            epoch_ms(DATE(timestamp)::TIMESTAMP) as x,
             CAST(FLOOR((hour(timestamp) * 60 + minute(timestamp)) / ${SLOT_MINUTES}) AS INTEGER) as slot,
             CAST(AVG(value) AS DOUBLE) as value
         FROM health_readings
@@ -104,15 +88,5 @@ export async function getHealthSlots(metric: string, dateRange?: DateRange): Pro
         ORDER BY 1
     `;
 
-    try {
-        const rows = await query<Record<string, unknown>>(sql, [metric]);
-        return rows.map((row) => ({
-            x: Number(row.x),
-            slot: Number(row.slot),
-            value: Number(row.value) || 0,
-        }));
-    } catch (error) {
-        console.error(`Failed to load health slots for "${metric}":`, error);
-        return [];
-    }
+    return query<HealthSlot>(sql, [metric]);
 }

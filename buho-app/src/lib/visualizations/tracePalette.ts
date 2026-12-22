@@ -16,7 +16,7 @@ import { ACTIVITY_KINDS, ACTIVITY_OTHER } from '#lib/data/queries/positionsQueri
  * entry isolates it, which answers "which of these two is which" exactly,
  * rather than asking anyone to tell an olive from a red at 10% alpha.
  */
-export const CATEGORY_PALETTE: string[] = [
+const CATEGORY_PALETTE: string[] = [
     '#407E38',
     '#A98D14',
     '#23A5A2',
@@ -30,7 +30,7 @@ export const CATEGORY_PALETTE: string[] = [
  * days that started somewhere that is not one of the usual places. A warm
  * neutral rather than a hue, so a catch-all never reads as a category.
  */
-export const NEUTRAL = '#8C837A';
+const NEUTRAL = '#8C837A';
 
 const toRgb = (hex: string): [number, number, number] => [
     parseInt(hex.slice(1, 3), 16),
@@ -42,7 +42,7 @@ const toRgb = (hex: string): [number, number, number] => [
  * Colour for slot `i` of `count` categories: the fixed hues in order, with the
  * last slot going neutral when it is standing in for the tail.
  */
-export function categoryColor(i: number, count: number, tailIsOther = true): string {
+function categoryColor(i: number, count: number, tailIsOther = true): string {
     if (tailIsOther && i === count - 1) return NEUTRAL;
     return CATEGORY_PALETTE[i % CATEGORY_PALETTE.length];
 }
@@ -54,7 +54,7 @@ export const categoryRgb = (
 ): [number, number, number] => toRgb(categoryColor(i, count, tailIsOther));
 
 /** The activity buckets, indexed by their {@link ACTIVITY_KINDS} code. */
-export const ACTIVITY_PALETTE: string[] = [
+const ACTIVITY_PALETTE: string[] = [
     ...CATEGORY_PALETTE,
     NEUTRAL, // Other
 ];

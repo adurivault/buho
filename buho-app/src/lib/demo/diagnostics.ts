@@ -1,3 +1,4 @@
+import { DAY_MS } from '#lib/utils/dates.ts';
 import type { RawSpotifyEntry } from '#lib/data/sources/spotify/types.ts';
 
 /**
@@ -51,8 +52,6 @@ export interface ListeningStats {
     skipRate: number;
     medianMsPlayed: number;
 }
-
-const DAY_MS = 86_400_000;
 
 function median(values: number[]): number {
     if (values.length === 0) return 0;

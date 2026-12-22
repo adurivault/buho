@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { formatShortDay } from '#lib/utils/dates.ts';
     import { hierarchy, treemap, treemapSquarify } from 'd3';
     import type { OpenedPhoto } from '#lib/data/queries/photosGuideQueries.ts';
     import PhotoThumb from '../PhotoThumb.svelte';
@@ -46,14 +47,6 @@
             };
         });
     });
-
-    const formatDay = (date: string) =>
-        new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined, {
-            day: 'numeric',
-            month: 'short',
-            year: 'numeric',
-            timeZone: 'UTC',
-        });
 </script>
 
 <div class="mosaic" bind:this={frame} bind:clientWidth={width} style:height="{height}px">
@@ -66,7 +59,7 @@
             style:top="{tile.y}px"
             style:width="{tile.w}px"
             style:height="{tile.h}px"
-            aria-label="Viewed {tile.photo.views.toLocaleString()} times, taken {formatDay(
+            aria-label="Viewed {tile.photo.views.toLocaleString()} times, taken {formatShortDay(
                 tile.photo.date
             )}"
             aria-haspopup="dialog"
@@ -76,14 +69,14 @@
                 if (frame) peek = peekAt(tile.photo.uuid, event.currentTarget, frame);
             }}
         >
-            <PhotoThumb uuid={tile.photo.uuid} label={formatDay(tile.photo.date)} />
+            <PhotoThumb uuid={tile.photo.uuid} label={formatShortDay(tile.photo.date)} />
             {#if tile.w > 46 && tile.h > 30}
                 <span class="count">
                     {tile.photo.views.toLocaleString()}{#if tile.rank === 0}&nbsp;views{/if}
                 </span>
             {/if}
             {#if hovered === tile.photo.uuid && tile.w > 90 && tile.h > 54}
-                <span class="when">{formatDay(tile.photo.date)}</span>
+                <span class="when">{formatShortDay(tile.photo.date)}</span>
             {/if}
         </button>
     {/each}
@@ -91,7 +84,7 @@
         <PhotoPeek
             at={peek}
             {width}
-            title={formatDay(peeked.date)}
+            title={formatShortDay(peeked.date)}
             lines={[peeked.kind === 'video' ? 'A video' : 'A photo']}
             rows={[{ label: 'View count', value: peeked.views.toLocaleString() }]}
             onClose={() => (peek = null)}

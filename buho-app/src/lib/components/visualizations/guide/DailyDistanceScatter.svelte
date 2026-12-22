@@ -1,5 +1,6 @@
 <script lang="ts" module>
-    import type { DayRecord } from '#lib/data/queries/positionsQueries.ts';
+    import { clock } from '#lib/utils/dates.ts';
+    import type { DayRow } from '#lib/data/geo/daysDataset.ts';
     import { dayOfYearFraction } from '#lib/visualizations/dayRaceData.ts';
     import * as d3 from 'd3';
     import { rampPosition } from '#lib/visualizations/themeColors.ts';
@@ -12,22 +13,11 @@
         unit: string;
         scale: ScaleKind;
         clock?: boolean; // value is a fractional hour of day → HH:MM formatting
-        value: (d: DayRecord) => number; // number for all kinds (ms for dates)
+        value: (d: DayRow) => number; // number for all kinds (ms for dates)
     };
 
     const parseUtcDay = d3.utcParse('%Y-%m-%d');
-    const dayMs = (d: DayRecord) => parseUtcDay(d.day)?.getTime() ?? NaN;
-    const pad2 = (n: number) => String(n).padStart(2, '0');
-
-    function hhmm(v: number): string {
-        let h = Math.floor(v);
-        let m = Math.round((v - h) * 60);
-        if (m === 60) {
-            h += 1;
-            m = 0;
-        }
-        return `${pad2(h)}:${pad2(m)}`;
-    }
+    const dayMs = (d: DayRow) => parseUtcDay(d.day)?.getTime() ?? NaN;
 
     // Axis metrics. `scale` picks the transform: `time` for the date, `sqrt` for
     // the heavily right-skewed magnitudes, `linear` for small counts and clocks.
@@ -119,7 +109,7 @@
         m.scale === 'time'
             ? d3.utcFormat('%d %b %Y')(new Date(v))
             : m.clock
-              ? hhmm(v)
+              ? clock(Math.round(v * 60))
               : `${Math.round(v).toLocaleString()}${m.unit ? ' ' + m.unit : ''}`;
 
     const axisTitle = (m: Metric): string => (m.unit ? `${m.label} (${m.unit})` : m.label);
@@ -141,7 +131,7 @@
     const datePaint = (t: number) =>
         `color-mix(in lab, var(--module-peak) ${Math.round(rampPosition(t * 5, 6) * 100)}%, var(--module-soft))`;
 
-    const isWeekend = (d: DayRecord) => {
+    const isWeekend = (d: DayRow) => {
         const dt = parseUtcDay(d.day);
         const wd = dt ? dt.getUTCDay() : -1;
         return wd === 0 || wd === 6;
@@ -149,7 +139,7 @@
 
     type Coloring = {
         kind: 'cat' | 'seq';
-        fill: (d: DayRecord) => string;
+        fill: (d: DayRow) => string;
         items?: { label: string; color: string }[];
         stops?: string[];
         ticks?: { at: number; label: string }[];
@@ -161,7 +151,7 @@
     import { otherColor, stickyColor } from '#lib/utils/dimensionColors.ts';
     import { styleAxis } from '#lib/visualizations/d3/chart.ts';
 
-    let { data, width = 960 }: { data: DayRecord[]; width?: number } = $props();
+    let { data, width = 960 }: { data: DayRow[]; width?: number } = $props();
 
     const TOP_N = 8;
     const DUR = 750; // metric-switch transition (ms)
@@ -312,14 +302,14 @@
 
         const x = makeScale(xm, [0, innerW]);
         const y = makeScale(ym, [innerH, 0]);
-        const xVal = (d: DayRecord) => x(xm.value(d) as never);
-        const yVal = (d: DayRecord) => y(ym.value(d) as never);
+        const xVal = (d: DayRow) => x(xm.value(d) as never);
+        const yVal = (d: DayRow) => y(ym.value(d) as never);
 
         const ease = d3.easeCubicInOut;
         const xAxis = d3.axisBottom(x).ticks(7).tickSize(0);
         const yAxis = d3.axisLeft(y).ticks(5).tickSize(-innerW);
-        if (xm.clock) xAxis.tickFormat((v) => hhmm(+v));
-        if (ym.clock) yAxis.tickFormat((v) => hhmm(+v));
+        if (xm.clock) xAxis.tickFormat((v) => clock(Math.round(+v * 60)));
+        if (ym.clock) yAxis.tickFormat((v) => clock(Math.round(+v * 60)));
         gx.transition()
             .duration(DUR)
             .ease(ease)
@@ -334,7 +324,7 @@
         xLabel.attr('x', innerW).text(axisTitle(xm));
         yLabel.text(axisTitle(ym));
 
-        function showTip(event: MouseEvent, d: DayRecord) {
+        function showTip(event: MouseEvent, d: DayRow) {
             const lines = [
                 d.startCity !== 'Unknown' ? d.startCity : 'unknown start',
                 `${xm.label}: ${fmtValue(xm, xm.value(d))}`,
@@ -344,7 +334,7 @@
         }
 
         gDots
-            .selectAll<SVGCircleElement, DayRecord>('circle')
+            .selectAll<SVGCircleElement, DayRow>('circle')
             .data(rows, (d) => d.day)
             .join(
                 (enter) =>

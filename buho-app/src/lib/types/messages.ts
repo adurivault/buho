@@ -5,13 +5,6 @@
  */
 export type Network = 'messenger' | 'instagram' | 'whatsapp' | 'unknown';
 
-export const NETWORK_LABELS: Record<Network, string> = {
-    messenger: 'Messenger',
-    instagram: 'Instagram',
-    whatsapp: 'WhatsApp',
-    unknown: 'Unknown',
-};
-
 /** Coarse family of an attachment, derived from its file extension. */
 export type MediaKind = 'photo' | 'video' | 'voice' | 'gif' | 'other' | 'none';
 

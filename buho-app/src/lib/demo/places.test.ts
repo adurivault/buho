@@ -3,7 +3,6 @@ import { generateTimeline } from './places';
 import { buildAgenda } from './agenda';
 import { parseTimelineData } from '#lib/data/sources/googleTimeline/parse.ts';
 import { haversineMeters } from '#lib/data/geo/haversine.ts';
-import { moduleById } from '#lib/data/modules.ts';
 
 /**
  * The location sample, read by the Timeline parser like a real export, and
@@ -45,10 +44,6 @@ describe('the location sample goes through the Timeline parser', () => {
     it('does not cut the night at midnight', () => {
         const atMidnight = stays.filter((s) => s.timestamp.slice(11, 16) === '00:00');
         expect(atMidnight.length).toBeLessThan(days.size * 0.05);
-    });
-
-    it('declares the module it fills', () => {
-        expect(moduleById('positions').hasDemo).toBe(true);
     });
 });
 

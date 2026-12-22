@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildYearDays, daysOfYear, layOnYear, standoutModules, type DayValue } from './days';
+import type { DayAmount } from '#lib/data/queries/common.ts';
+import { buildYearDays, daysOfYear, layOnYear, standoutModules } from './days';
 
 describe('daysOfYear', () => {
     it('lists every day of the year once, leap days included', () => {
@@ -21,7 +22,7 @@ describe('daysOfYear', () => {
 
 describe('layOnYear', () => {
     const days = ['2025-01-01', '2025-01-02', '2025-01-03', '2025-01-04'];
-    const values: DayValue[] = [{ date: '2025-01-02', value: 7 }];
+    const values: DayAmount[] = [{ date: '2025-01-02', value: 7 }];
 
     it('reads a silent day inside the export as zero for a log', () => {
         const coverage = { first: '2025-01-02', last: '2025-01-03' };

@@ -1,7 +1,7 @@
 <script lang="ts">
     import Icon from '#lib/components/Icon.svelte';
-    import { moduleById, type ModuleId } from '#lib/data/modules.ts';
-    import { monthName } from '#lib/calendar/dates.ts';
+    import { moduleById, shortLabel, type ModuleId } from '#lib/data/modules.ts';
+    import { monthName, pad } from '#lib/utils/dates.ts';
     import {
         DIAL_ORDER,
         dialAt,
@@ -251,7 +251,7 @@
                     ></span>
                     <span class="range">{heart.range}</span>
                 {:else}
-                    <span class="name">{shown === 'activity' ? 'Activity' : info.label}</span>
+                    <span class="name">{shortLabel(shown)}</span>
                     <span class="ramp" aria-hidden="true">
                         {#each dial?.ramp ?? [] as color, k (k)}
                             <i style:background={color}></i>
@@ -274,7 +274,7 @@
         >
             {#each hours as label (label.hour)}
                 <text class="hour" x={geometry.cx} y={label.y}>
-                    {String(label.hour).padStart(2, '0')}
+                    {pad(label.hour)}
                 </text>
             {/each}
             {#each months as month (month.name)}

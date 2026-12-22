@@ -1,42 +1,23 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { ImportEntry } from '#lib/data/sources/types.ts';
+import { emptyDrop, type DropResult } from '#lib/data/sources/registry.ts';
 import type { ModuleId } from '#lib/data/modules.ts';
 import { runImport, uploadEventProps, type ImportHooks } from './runImport';
 import { ImportError } from './errors';
 
-const drop = vi.hoisted(() => ({
-    result: {
-        threads: [] as unknown[],
-        activity: [] as unknown[],
-        positions: [] as unknown[],
-        steps: [] as unknown[],
-        gait: [] as unknown[],
-        health: [] as unknown[],
-        plays: [] as unknown[],
-        photos: [] as unknown[],
-        photoFaces: [] as unknown[],
-        unrecognisedFiles: 0,
-        failedParsers: [] as string[],
-        parserErrors: new Map<string, unknown>(),
-    },
-}));
+const drop = vi.hoisted(() => ({ result: {} as Record<keyof DropResult, unknown> }));
 
-vi.mock('#lib/data/sources/registry.ts', () => ({
+vi.mock('#lib/data/sources/registry.ts', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('#lib/data/sources/registry.ts')>()),
     readDrop: vi.fn(async () => drop.result),
 }));
 
-vi.mock('#lib/data/db/index.ts', () => ({
+vi.mock('#lib/data/db/index.ts', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('#lib/data/db/index.ts')>()),
     initDuckDB: vi.fn(),
     isReady: vi.fn(() => true),
     dropTable: vi.fn(),
-    insertPlays: vi.fn(),
-    insertMessages: vi.fn(),
-    insertGoogleActivity: vi.fn(),
-    insertLocationSegments: vi.fn(),
-    insertStepPackets: vi.fn(),
-    insertHealthReadings: vi.fn(),
-    insertPhotos: vi.fn(),
-    insertPhotoFaces: vi.fn(),
+    insertRows: vi.fn(),
 }));
 
 import * as db from '#lib/data/db/index.ts';
@@ -50,14 +31,17 @@ const entry = (name: string): ImportEntry => ({
 });
 
 function hooks(samples: ModuleId[] = []) {
-    const calls = { replaced: [] as ModuleId[], positionsIncoming: 0, failed: [] as string[] };
+    const calls = {
+        replaced: [] as ModuleId[],
+        failed: [] as string[],
+    };
     const h: ImportHooks = {
         progress: vi.fn(),
         stage: vi.fn(),
         parserFailed: (parser) => calls.failed.push(parser),
         isSample: (module) => samples.includes(module),
         sampleReplaced: (module) => calls.replaced.push(module),
-        positionsIncoming: () => calls.positionsIncoming++,
+        moduleIncoming: async () => {},
     };
     return { h, calls };
 }
@@ -67,20 +51,7 @@ const segment = (source: string) => ({ source });
 
 beforeEach(() => {
     vi.clearAllMocks();
-    drop.result = {
-        threads: [],
-        activity: [],
-        positions: [],
-        steps: [],
-        gait: [],
-        health: [],
-        plays: [],
-        photos: [],
-        photoFaces: [],
-        unrecognisedFiles: 0,
-        failedParsers: [],
-        parserErrors: new Map(),
-    };
+    drop.result = emptyDrop();
 });
 
 describe('runImport', () => {
@@ -95,7 +66,7 @@ describe('runImport', () => {
             code: 'unrecognised',
         });
 
-        drop.result.failedParsers = ['spotify'];
+        drop.result.failures = [{ parser: 'spotify', error: new Error('unreadable') }];
         const { h: h2, calls } = hooks();
         const failure = await runImport([entry('a.json')], h2).catch((e) => e);
         expect(failure).toBeInstanceOf(ImportError);
@@ -142,9 +113,9 @@ describe('runImport', () => {
         const { h } = hooks();
         const { report, rowsByService } = await runImport([entry('Photos.sqlite')], h);
 
-        expect(db.insertPhotos).toHaveBeenCalledWith(drop.result.photos);
+        expect(db.insertRows).toHaveBeenCalledWith(db.PHOTOS_TABLE, drop.result.photos);
         // The faces ride beside the photos, and are not tallied.
-        expect(db.insertPhotoFaces).toHaveBeenCalledWith(drop.result.photoFaces);
+        expect(db.insertRows).toHaveBeenCalledWith(db.PHOTO_FACES_TABLE, drop.result.photoFaces);
         expect(report.modules).toEqual([{ module: 'photos', rows: 2, services: ['apple-photos'] }]);
         expect(rowsByService.get('apple-photos')).toBe(2);
     });
@@ -198,12 +169,12 @@ describe('runImport', () => {
         drop.result.steps = [{ source: 'garmin' }];
         const order: string[] = [];
         vi.mocked(db.dropTable).mockImplementation(async (name) => void order.push(`drop ${name}`));
-        vi.mocked(db.insertStepPackets).mockImplementation(async () => void order.push('insert'));
+        vi.mocked(db.insertRows).mockImplementation(async () => void order.push('insert'));
 
         const { h } = hooks(['steps']);
         await runImport([entry('a')], h);
 
-        expect(order).toEqual(['drop step_packets', 'insert']);
+        expect(order.slice(0, 2)).toEqual(['drop step_packets', 'insert']);
     });
 
     it('leaves a table of real rows alone', async () => {
@@ -216,14 +187,36 @@ describe('runImport', () => {
         expect(calls.replaced).toEqual([]);
     });
 
-    it('announces incoming positions and invalidates the daily table', async () => {
+    it('announces each module before writing to it', async () => {
         drop.result.positions = [segment('google-timeline')];
+        const order: string[] = [];
+        vi.mocked(db.insertRows).mockImplementation(async () => void order.push('insert'));
 
-        const { h, calls } = hooks();
+        const { h } = hooks();
+        h.moduleIncoming = async (module) => void order.push(`incoming ${module}`);
         await runImport([entry('a')], h);
 
-        expect(calls.positionsIncoming).toBe(1);
-        expect(db.dropTable).toHaveBeenCalledWith('position_days');
+        expect(order).toEqual(['incoming positions', 'insert']);
+    });
+
+    it('accepts a drop that holds nothing but heart rates', async () => {
+        drop.result.health = [{}, {}];
+
+        const { h } = hooks();
+        const { report } = await runImport([entry('a')], h);
+
+        expect(report.modules).toEqual([{ module: 'health', rows: 2, services: ['garmin'] }]);
+    });
+
+    it('stores the walking measures with the steps they come with', async () => {
+        drop.result.steps = [{ source: 'apple-health' }];
+        drop.result.gait = [{}];
+
+        const { h } = hooks();
+        const { report } = await runImport([entry('a')], h);
+
+        expect(db.insertRows).toHaveBeenCalledWith(db.GAIT_READINGS_TABLE, drop.result.gait);
+        expect(report.modules).toEqual([{ module: 'steps', rows: 1, services: ['apple-health'] }]);
     });
 });
 

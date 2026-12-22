@@ -1,3 +1,4 @@
+import { percent } from '#lib/utils/format.ts';
 import * as d3 from 'd3';
 import {
     PLAY_LENGTH_BIN_MS,
@@ -7,7 +8,6 @@ import {
 import {
     STREAM_THRESHOLD_MS,
     clockLength,
-    percent,
     type PresenceLane,
 } from '#lib/visualizations/listeningGuide.ts';
 import {
@@ -149,7 +149,7 @@ export function playLengthChart(
 
 export interface LaneGroup {
     title: string;
-    lanes: Array<PresenceLane & { label: string }>;
+    lanes: PresenceLane[];
 }
 
 const LANE_HEIGHT = 18;

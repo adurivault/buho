@@ -30,9 +30,11 @@ function bar(container: HTMLElement, contact: string) {
     };
 }
 
+const PROPS = { measureLabel: 'messages', selected: null, onSelect: () => {} };
+
 describe('ContactRankingPanel', () => {
     test('centres every bar and scales its length by total volume', () => {
-        const { container } = render(ContactRankingPanel, { props: { rows: ROWS } });
+        const { container } = render(ContactRankingPanel, { props: { ...PROPS, rows: ROWS } });
 
         // The biggest conversation spans the row, so the scale is Even's 220.
         const even = bar(container, 'Even');
@@ -46,7 +48,7 @@ describe('ContactRankingPanel', () => {
     });
 
     test('reads the imbalance off the boundary, not off the bar edges', () => {
-        const { container } = render(ContactRankingPanel, { props: { rows: ROWS } });
+        const { container } = render(ContactRankingPanel, { props: { ...PROPS, rows: ROWS } });
 
         // An even conversation puts the boundary dead centre, whatever its volume.
         expect(bar(container, 'Even').boundary).toBeCloseTo(50, 3);
@@ -59,6 +61,7 @@ describe('ContactRankingPanel', () => {
     test('gives every person in a group their own segment', () => {
         const { container } = render(ContactRankingPanel, {
             props: {
+                ...PROPS,
                 rows: [
                     {
                         contact: 'Crew',
@@ -85,7 +88,7 @@ describe('ContactRankingPanel', () => {
     });
 
     test('leaves a one-to-one thread as a single block per side', () => {
-        const { container } = render(ContactRankingPanel, { props: { rows: ROWS } });
+        const { container } = render(ContactRankingPanel, { props: { ...PROPS, rows: ROWS } });
 
         const row = [...container.querySelectorAll('button.row')].find((b) =>
             b.textContent?.includes('Loud')
@@ -94,7 +97,7 @@ describe('ContactRankingPanel', () => {
     });
 
     test('flags group threads, where "them" is several people', () => {
-        render(ContactRankingPanel, { props: { rows: ROWS } });
+        render(ContactRankingPanel, { props: { ...PROPS, rows: ROWS } });
 
         const group = screen.getAllByText('group');
         expect(group).toHaveLength(1);
@@ -104,6 +107,7 @@ describe('ContactRankingPanel', () => {
     test('answers for the hovered segment, not for the whole row', async () => {
         const { container } = render(ContactRankingPanel, {
             props: {
+                ...PROPS,
                 rows: [
                     {
                         contact: 'Crew',
@@ -134,7 +138,7 @@ describe('ContactRankingPanel', () => {
 
     test('falls back to the whole conversation off the segments', async () => {
         const { container } = render(ContactRankingPanel, {
-            props: { rows: ROWS, measureLabel: 'words' },
+            props: { ...PROPS, rows: ROWS, measureLabel: 'words' },
         });
 
         const row = [...container.querySelectorAll('button.row')].find((b) =>
@@ -152,7 +156,7 @@ describe('ContactRankingPanel', () => {
     test('toggles the selection off when the selected row is clicked again', async () => {
         const onSelect = vi.fn();
         const { container } = render(ContactRankingPanel, {
-            props: { rows: ROWS, selected: 'Loud', onSelect },
+            props: { ...PROPS, rows: ROWS, selected: 'Loud', onSelect },
         });
 
         const rowFor = (contact: string) =>

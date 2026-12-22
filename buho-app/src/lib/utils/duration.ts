@@ -1,3 +1,5 @@
+import { pad } from './dates';
+
 /**
  * Format a duration in minutes into a human-readable string.
  * Raw minute counts ("5000 min") are hard to grasp; switch to hours
@@ -59,4 +61,24 @@ export function formatDurationLong(minutes: number): string {
         `${n.toLocaleString()} ${label}${n === 1 ? '' : 's'}`;
 
     return secondary[0] > 0 ? `${unit(primary)} ${unit(secondary)}` : unit(primary);
+}
+
+/** Seconds as hours and minutes, the way an outing's length is read: "1 h 05", "42 min". */
+export function formatHoursMinutes(seconds: number): string {
+    const minutes = Math.round(seconds / 60);
+    if (minutes < 60) return `${minutes.toLocaleString()} min`;
+    return `${Math.floor(minutes / 60).toLocaleString()} h ${pad(minutes % 60)}`;
+}
+
+/** Seconds between two messages, from the second to the day: "40 s", "1 h 20", "3.0 d". */
+export function formatDelay(seconds: number): string {
+    if (!Number.isFinite(seconds) || seconds < 0) return '—';
+    if (seconds < 60) return `${Math.round(seconds)} s`;
+    if (seconds < 86_400) {
+        const minutes = Math.round(seconds / 60);
+        if (minutes < 60) return `${minutes} min`;
+        const rest = minutes % 60;
+        return `${Math.floor(minutes / 60)} h${rest === 0 ? '' : ` ${pad(rest)}`}`;
+    }
+    return `${(seconds / 86_400).toFixed(1)} d`;
 }

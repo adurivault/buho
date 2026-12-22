@@ -4,30 +4,23 @@ import {
     runImport,
     uploadEventProps,
     type ImportContext,
+    type ImportOrigin,
     type ImportReport,
 } from '#lib/data/import/runImport.ts';
 import type { ImportEntry } from '#lib/data/sources/types.ts';
-import { DATA_MODULES, moduleById, type ModuleId } from '#lib/data/modules.ts';
+import { DATA_MODULES, type ModuleId } from '#lib/data/modules.ts';
 import {
     getInventory,
     removeSource as removeSourceRows,
     type LoadedSource,
+    type SourceCount,
 } from '#lib/data/queries/inventory.ts';
-import { getNetworkSummary, type NetworkSummary } from '#lib/data/queries/messageQueries.ts';
-import { getListeningDateBounds as getDateBounds } from '#lib/data/queries/common.ts';
+import { getListeningDateBounds } from '#lib/data/queries/common.ts';
 import * as db from '#lib/data/db/index.ts';
-import { loadGeoAssets } from '#lib/data/geo/loadGeoAssets.ts';
-import { attributeZones } from '#lib/data/geo/attributeZones.ts';
-import { buildDays } from '#lib/data/geo/buildDays.ts';
+import { explorerFilters } from '#lib/stores/explorerFilters.svelte.ts';
+import { geoEnrichment } from '#lib/stores/geoEnrichment.svelte.ts';
 import { listeningFilterStore } from '#lib/stores/listeningFilterStore.svelte.ts';
 import { listeningMeasure } from '#lib/stores/listeningMeasure.svelte.ts';
-import type { ExplorerFiltersStore } from '#lib/stores/explorerFilters.svelte.ts';
-import { listeningExplorerFilters } from '#lib/stores/listeningExplorerFilters.svelte.ts';
-import { photosExplorerFilters } from '#lib/stores/photosExplorerFilters.svelte.ts';
-import { messagesExplorerFilters } from '#lib/stores/messagesExplorerFilters.svelte.ts';
-import { positionsExplorerFilters } from '#lib/stores/positionsExplorerFilters.svelte.ts';
-import { activityExplorerFilters } from '#lib/stores/activityExplorerFilters.svelte.ts';
-import { stepsExplorerFilters } from '#lib/stores/stepsExplorerFilters.svelte.ts';
 import {
     trackEvent,
     fileBucket,
@@ -37,51 +30,15 @@ import {
 } from '#lib/analytics.ts';
 import type { ImportStage } from '#lib/data/import/errors.ts';
 
-export type { ImportReport, ModuleImportCount } from '#lib/data/import/runImport.ts';
-
-/**
- * How the files were handed over, for the import analytics.
- *
- * `pick` and `surface` are two questions, not one: dropping onto the window and
- * dropping into the dialog are the same gesture in different places, and which
- * of the two is failing is only answerable if they are told apart.
- */
-export type ImportPick = 'drop' | 'file' | 'folder';
-export type ImportSurface =
-    'window' | 'dialog' | 'onboarding' | 'source-page' | 'module' | 'calendar' | 'unknown';
-
-export interface ImportOrigin {
-    pick?: ImportPick;
-    surface?: ImportSurface;
-    /**
-     * The export the user said they were about to drop, where they were asked —
-     * only the onboarding funnel asks. Everywhere else the format is sniffed and
-     * nothing is declared, so this is the one place "what they meant to import"
-     * can be compared with what actually arrived.
-     */
-    expected?: string;
-}
-
 const noModules = (): Record<ModuleId, boolean> =>
     Object.fromEntries(DATA_MODULES.map((module) => [module.id, false])) as Record<
         ModuleId,
         boolean
     >;
 
-/** Each module's Explorer filters, for the modules whose Explorer has any. */
-const EXPLORER_FILTERS: Partial<Record<ModuleId, ExplorerFiltersStore>> = {
-    listening: listeningExplorerFilters,
-    messages: messagesExplorerFilters,
-    positions: positionsExplorerFilters,
-    activity: activityExplorerFilters,
-    steps: stepsExplorerFilters,
-    photos: photosExplorerFilters,
-};
-
 export interface LoadingState {
     status: string;
     message: string;
-    itemsFound?: number;
     /** Completion fraction in [0, 1] for a determinate progress bar. */
     progress?: number;
 }
@@ -91,31 +48,8 @@ export interface ErrorState {
     link?: string;
 }
 
-/**
- * Progress of the background geo enrichment (zone attribution + daily summary).
- * Kept apart from `loading` on purpose: the routes gate on `loading`, so this
- * phase must never re-block them — the map and the constellation are already
- * usable while it runs, and the views that need geo columns wait on `geoVersion`.
- */
-export interface GeoState {
-    status: 'running' | 'done' | 'failed';
-    message: string;
-    progress?: number;
-}
-
 class DataStore {
-    /**
-     * Which modules are showing invented data right now.
-     *
-     * This was a single boolean for as long as Listening was the only module
-     * with a sample, and a single boolean becomes a lie the moment there are
-     * two: load the sample conversations, then import your own music, and one
-     * flag has to choose between calling your plays invented and calling the
-     * invented conversations yours.
-     *
-     * Keyed like `loaded`, so both answer the same question — "what is in this
-     * module?" — at the same granularity.
-     */
+    /** Which modules are showing the sample rather than the visitor's own rows. */
     demoModules = $state<Record<ModuleId, boolean>>(noModules());
     /**
      * Which modules hold data, counted from their own table. Several can be
@@ -127,54 +61,41 @@ class DataStore {
      * is the inventory's question — see {@link inventory}.
      */
     loaded = $state<Record<ModuleId, boolean>>(noModules());
-    /**
-     * The module most recently filled. Answers "where did that drop go?"; it is
-     * **not** an answer to "is X available?" — use `loaded[x]` for that.
-     */
-    lastModule = $state<ModuleId | null>(null);
-
     loading = $state<LoadingState | null>(null);
     error = $state<ErrorState | null>(null);
 
     /** Outcome of the most recent import, whatever it turned out to hold. */
     lastImport = $state<ImportReport | null>(null);
 
-    /**
-     * Every export currently loaded, with what it holds. This is what makes an
-     * import undoable — see `queries/inventory.ts`.
-     */
-    inventory = $state<LoadedSource[]>([]);
+    /** Every export with rows in the tables, a sample's among them. */
+    sources = $state.raw<LoadedSource[]>([]);
 
     /**
-     * What is stored per messaging service. The only per-module summary left:
-     * every header reads the inventory instead, and the messages guide is the
-     * one view that wants the breakdown for itself.
+     * The exports imported, with what each holds. This is what makes an import
+     * undoable (see `queries/inventory.ts`), so a sample's rows are left out:
+     * they are not something you imported, and go on their own at the next
+     * import that fills the same module.
      */
-    messagesSummary = $state<NetworkSummary[]>([]);
+    readonly inventory = $derived(
+        this.sources.filter((source) =>
+            source.holdings.some((holding) => !this.demoModules[holding.module])
+        )
+    );
 
-    // Background geo enrichment of the Google Maps import (see enrichGeo).
-    geo = $state<GeoState | null>(null);
-    /** Bumped once enrichment lands; views needing geo columns watch this. */
-    geoVersion = $state(0);
-    /**
-     * Bumped every time `position_days` is (re)built: once straight from the
-     * raw segments, then again once attribution has filled the place names. The
-     * day-based views watch this so they don't wait on the whole attribution.
-     */
-    daysVersion = $state(0);
-    /** Incremented per Timeline import, so a superseded enrichment can bail out. */
-    private importGeneration = 0;
-
-    get geoReady(): boolean {
-        return this.geo?.status === 'done';
+    /** How many of a module's rows each source brought, a sample's included. */
+    rowsBySource(module: ModuleId): SourceCount[] {
+        return this.sources.flatMap(({ id, label, holdings }) =>
+            holdings
+                .filter((holding) => holding.module === module)
+                .map(({ rows }) => ({ source: id, label, rows }))
+        );
     }
 
     /**
      * Whether anything on screen is invented.
      *
-     * The global question still has callers — the import dialog's warning, and
-     * the guide sections that only need *a* signal to recompute on. Anything
-     * deciding what to say about one module asks {@link isSample} instead.
+     * For the import dialog's warning. Anything deciding what to say about one
+     * module asks {@link isSample} instead.
      */
     get isDemo(): boolean {
         return Object.values(this.demoModules).some(Boolean);
@@ -202,24 +123,15 @@ class DataStore {
         );
     }
 
-    loadDemoData(module: ModuleId | null = 'listening') {
+    /** The sample was written into this module's table: say so, and open its views. */
+    async loadDemoData(module: ModuleId) {
         // The sample is a dataset to look at, not an export to import — so it is
         // reported by module, like every other "which page is this about?".
-        trackEvent('demo-load', { module: module ?? 'unknown' });
-        if (module) this.demoModules[module] = true;
-        this.markLoaded(module);
-    }
-
-    /**
-     * Declare a module loaded without going through an import.
-     *
-     * The import path doesn't use this — it counts rows instead, see
-     * `refreshLoaded` — but seeding the state directly is how the demo
-     * transition and the tests set a starting point.
-     */
-    loadUserData(module: ModuleId | null = 'listening') {
-        if (module) this.demoModules[module] = false;
-        this.markLoaded(module);
+        trackEvent('demo-load', { module });
+        this.demoModules[module] = true;
+        await this.rowsChanged([module]);
+        this.error = null;
+        this.loading = null;
     }
 
     /**
@@ -231,14 +143,28 @@ class DataStore {
      */
     private forgetSample(module: ModuleId) {
         this.demoModules[module] = false;
-        EXPLORER_FILTERS[module]?.reset();
+        explorerFilters[module].reset();
     }
 
-    private markLoaded(module: ModuleId | null) {
-        if (module) this.loaded[module] = true;
-        this.lastModule = module;
-        this.error = null;
-        this.loading = null;
+    /** These modules are about to be written to or emptied: stop what reads them. */
+    async rowsChanging(modules: ModuleId[]) {
+        if (modules.includes('positions')) await geoEnrichment.clear();
+    }
+
+    /**
+     * The rows of these modules changed, whichever way: count again what is
+     * loaded, and rebuild what is derived from them. The one path for an
+     * import, a removal and a sample coming or going.
+     */
+    async rowsChanged(modules: ModuleId[]) {
+        await this.refreshLoaded();
+        await this.refreshInventory();
+        // Bounds come from the whole table, not this drop: a Deezer import
+        // reaching back to 2011 has to widen a range Spotify's export set.
+        if (modules.includes('listening')) {
+            listeningFilterStore.setBounds(await getListeningDateBounds());
+        }
+        if (modules.includes('positions') && this.loaded.positions) void geoEnrichment.start();
     }
 
     setLoading(loading: LoadingState | null) {
@@ -257,16 +183,11 @@ class DataStore {
     reset() {
         this.demoModules = noModules();
         this.loaded = noModules();
-        this.lastModule = null;
         this.loading = null;
         this.error = null;
         this.lastImport = null;
-        this.inventory = [];
-        this.messagesSummary = [];
-        this.geo = null;
-        this.geoVersion = 0;
-        this.daysVersion = 0;
-        this.importGeneration += 1;
+        this.sources = [];
+        geoEnrichment.reset();
         listeningMeasure.reset();
         forgetLibraries();
     }
@@ -276,10 +197,8 @@ class DataStore {
      * pipeline itself. This is the part that belongs to the app: the progress
      * bar, the sample flags, what is loaded afterwards, the analytics.
      *
-     * Only what the first screen needs is awaited: read → parse → insert. Zone
-     * attribution and the daily summary are far slower than all of that and
-     * nothing visible depends on them, so they run in the background afterwards
-     * (see enrichGeo).
+     * Only what the first screen needs is awaited: read → parse → insert. What
+     * is derived from positions follows in the background (see `geoEnrichment`).
      */
     async handleImport(
         source: ImportEntry[] | (() => Promise<ImportEntry[]>),
@@ -299,12 +218,6 @@ class DataStore {
             // the second import is the one that says people came back.
             adding: Object.values(this.loaded).some(Boolean),
         };
-        // Bumped only by a drop carrying positions. The generation is what lets
-        // a newer import cancel an enrichment still running over the row set it
-        // was reading, and a music-only drop has nothing to cancel.
-        let generation = this.importGeneration;
-        let positionsImported = false;
-
         this.setLoading({ status: 'reading', message: 'Reading files...', progress: 0.05 });
         // Unzipping and parsing are plain JavaScript; only storing needs the
         // engine. Starting it here lets it download while they run.
@@ -333,38 +246,19 @@ class DataStore {
                     }),
                 isSample: (module) => this.demoModules[module],
                 sampleReplaced: (module) => this.forgetSample(module),
-                positionsIncoming: () => {
-                    generation = ++this.importGeneration;
-                    positionsImported = true;
-                    this.geo = null;
-                },
+                moduleIncoming: (module) => this.rowsChanging([module]),
             });
             const { report } = outcome;
 
             this.error = null;
-            await this.refreshLoaded();
-            await this.refreshSummaries();
+            await this.rowsChanged(report.modules.map((m) => m.module));
             this.lastImport = report;
-
-            // What the drop was mostly about, for anything asking "where did that
-            // go?". `loaded` is the answer to "is X available?" — a drop can fill
-            // three modules at once.
-            const primary = [...report.modules].sort((a, b) => b.rows - a.rows)[0];
-            if (primary) this.lastModule = primary.module;
-
-            // Bounds come from the whole table, not this drop: a Deezer import
-            // reaching back to 2011 has to widen a range Spotify's export set.
-            if (report.modules.some((m) => m.module === 'listening')) {
-                listeningFilterStore.setBounds(await getDateBounds(), { resetRange: true });
-            }
 
             this.setLoading({ status: 'done', message: 'Done', progress: 1 });
             await new Promise((r) => setTimeout(r, 300));
             this.loading = null;
 
             trackEvent('upload', uploadEventProps(outcome, context, Date.now() - startedAt));
-
-            if (positionsImported) void this.enrichGeo(generation);
         } catch (e) {
             console.error(e);
             trackEvent('upload-error', {
@@ -386,7 +280,6 @@ class DataStore {
             this.setError({
                 message: e instanceof Error ? e.message : 'Failed to process files',
             });
-            this.loading = null;
         }
     }
 
@@ -403,49 +296,20 @@ class DataStore {
     /**
      * Throw a sample away and leave the module empty.
      *
-     * Until now the only exit from the demo was to import something over it,
-     * which is the wrong shape: somebody who loaded the sample to see what Buho
-     * does, and then wants the page to stop lying to them, has nothing to drop.
-     *
      * The whole table goes rather than a subset of its rows. That is safe
-     * precisely because sample and real rows never coexist — `handleImport`
-     * drops the table on the way in whenever the sample is loaded — and it is
-     * why this cannot reuse `removeSource`, which deletes by the catalog id that
-     * invented rows do not carry.
+     * precisely because sample and real rows never coexist — an import drops the
+     * table on the way in whenever it holds the sample — and it is why this
+     * cannot reuse `removeSource`, which deletes by the catalog id that invented
+     * rows do not carry.
      */
     async clearDemo(id: ModuleId) {
-        const module = moduleById(id);
         if (!this.demoModules[id]) return;
-
-        this.setLoading({ status: 'removing', message: 'Clearing the sample...', progress: 0.3 });
-
-        try {
-            await db.initDuckDB();
-            await db.dropTable(module.table);
-            if (module.id === 'positions') {
-                // Derived from the segments, so meaningless once they are gone.
-                await db.dropTable('position_days');
-                this.geo = null;
-                this.daysVersion += 1;
-            }
+        await this.takeOut('Clearing the sample...', 'Failed to clear the sample', async () => {
+            await this.rowsChanging([id]);
+            await db.dropTable(db.tableOf(id));
             this.forgetSample(id);
-
-            await this.refreshLoaded();
-            await this.refreshSummaries();
-            if (module.id === 'listening') {
-                listeningFilterStore.setBounds(await getDateBounds(), { resetRange: true });
-            }
-
-            this.lastImport = null;
-            this.error = null;
-            this.loading = null;
-        } catch (e) {
-            console.error(e);
-            this.setError({
-                message: e instanceof Error ? e.message : 'Failed to clear the sample',
-            });
-            this.loading = null;
-        }
+            return [id];
+        });
     }
 
     /**
@@ -457,70 +321,43 @@ class DataStore {
      * services sharing its table stay where they are.
      */
     async removeSource(id: string) {
-        this.setLoading({ status: 'removing', message: 'Removing...', progress: 0.3 });
-
-        try {
-            await db.initDuckDB();
+        await this.takeOut('Removing...', 'Failed to remove that source', async () => {
             const touched = await removeSourceRows(id);
+            await this.rowsChanging(touched);
             // The pictures go with the rows they belong to.
             if (touched.includes('photos')) forgetLibraries();
+            return touched;
+        });
+    }
 
-            if (touched.includes('positions')) {
-                // Derived from the segments, so meaningless the moment some go.
-                await db.dropTable('position_days');
-                this.geo = null;
-                this.daysVersion += 1;
-            }
-
-            await this.refreshLoaded();
-            await this.refreshSummaries();
-            if (touched.includes('listening')) {
-                listeningFilterStore.setBounds(await getDateBounds(), { resetRange: true });
-            }
-
+    /** Run a removal behind the progress bar; `remove` returns the modules that lost rows. */
+    private async takeOut(message: string, failure: string, remove: () => Promise<ModuleId[]>) {
+        this.setLoading({ status: 'removing', message, progress: 0.3 });
+        try {
+            await db.initDuckDB();
+            await this.rowsChanged(await remove());
             // It described an import that no longer fully stands.
             this.lastImport = null;
             this.error = null;
             this.loading = null;
-
-            // Whatever positions are left need re-enriching: the daily table has
-            // just been dropped, and attribution ran over a row set that changed.
-            if (touched.includes('positions') && this.loaded.positions) {
-                void this.enrichGeo(++this.importGeneration);
-            }
         } catch (e) {
             console.error(e);
-            this.setError({
-                message: e instanceof Error ? e.message : 'Failed to remove that source',
-            });
-            this.loading = null;
+            this.setError({ message: e instanceof Error ? e.message : failure });
         }
-    }
-
-    /**
-     * Rebuild what is derived from the positions table — the daily summary and
-     * the place labels — in the background, as after an import of positions.
-     * The sample's way in, since it stores its segments without `runImport`.
-     */
-    rederivePositions() {
-        this.geo = null;
-        void this.enrichGeo(++this.importGeneration);
     }
 
     /**
      * Which modules hold data, counted from the tables themselves.
      *
-     * The single writer of `loaded` on the import and removal paths. Counting
-     * rather than setting a flag is what makes removal work: a flag left standing
-     * is a sidebar entry lighting up for an empty module. And after a drop that
-     * filled three modules at once there is no one module to set anyway.
-     * (`loadDemoData` is the exception — it is told what it loaded.)
+     * The single writer of `loaded`. Counting rather than setting a flag is what
+     * makes removal work: a flag left standing is a sidebar entry lighting up
+     * for an empty module.
      */
     async refreshLoaded() {
         try {
             const next = noModules();
             for (const module of DATA_MODULES) {
-                if ((await db.countRows(module.table)) > 0) next[module.id] = true;
+                if ((await db.countRows(db.tableOf(module.id))) > 0) next[module.id] = true;
             }
             // Which measures the listening views can offer is a property of the
             // same rows and changes with them: a scrobbles export brings plays
@@ -534,112 +371,13 @@ class DataStore {
         }
     }
 
-    /** Everything the headers and the inventory read, refreshed together. */
-    async refreshSummaries() {
-        await Promise.all([this.refreshMessagesSummary(), this.refreshInventory()]);
-    }
-
-    /** What is loaded, export by export — drives the removal list. */
+    /** What is loaded, export by export. */
     async refreshInventory() {
         try {
-            const loaded = await getInventory();
-            // Sample rows sit in the same tables as real ones, but they are not
-            // something you imported — so they are not something to offer to
-            // remove either. They go on their own, at the next import that fills
-            // the same module.
-            const invented = new Set(
-                DATA_MODULES.filter((module) => this.demoModules[module.id]).map(
-                    (module) => module.id
-                )
-            );
-            this.inventory =
-                invented.size === 0
-                    ? loaded
-                    : loaded.filter((source) =>
-                          source.holdings.some((holding) => !invented.has(holding.module))
-                      );
+            this.sources = await getInventory();
         } catch (error) {
             console.error('Failed to list what is loaded:', error);
-            this.inventory = [];
-        }
-    }
-
-    /** What is currently stored, per network — drives the header pill. */
-    async refreshMessagesSummary() {
-        try {
-            this.messagesSummary = await getNetworkSummary();
-        } catch (error) {
-            console.error('Failed to summarise imported messages:', error);
-            this.messagesSummary = [];
-        }
-    }
-
-    /**
-     * Second, background phase of a Timeline import: derive the per-day mobility
-     * table, locate every point (zone attribution), then derive it again so the
-     * days carry their place names. Reports into `geo`, never into `loading`, so
-     * the explorer stays interactive throughout; `daysVersion` releases the
-     * day-based views up front, `geoVersion` the ones needing geo columns.
-     *
-     * A newer import supersedes this run (`generation`), which then stops between
-     * two batches rather than writing into the freshly rebuilt tables.
-     */
-    private async enrichGeo(generation: number) {
-        const startedAt = Date.now();
-        const isStale = () => generation !== this.importGeneration;
-        const signal = {
-            get aborted() {
-                return isStale();
-            },
-        };
-        this.geo = { status: 'running', message: 'Building daily summary...', progress: 0.02 };
-
-        try {
-            // First pass over the segments: everything the daily table needs
-            // except the place labels, which attribution fills in below.
-            await buildDays();
-            if (signal.aborted) return;
-            this.daysVersion += 1;
-
-            await db.loadSpatial();
-            await loadGeoAssets();
-            if (signal.aborted) return;
-
-            this.geo = { status: 'running', message: 'Locating points...', progress: 0.05 };
-            const completed = await attributeZones((processed, total) => {
-                const fraction = total > 0 ? processed / total : 1;
-                this.geo = {
-                    status: 'running',
-                    message:
-                        total > 0
-                            ? `Locating points... ${processed.toLocaleString()} / ${total.toLocaleString()}`
-                            : 'Locating points...',
-                    progress: 0.05 + fraction * 0.9,
-                };
-            }, signal);
-            if (!completed || signal.aborted) return;
-
-            this.geo = { status: 'running', message: 'Naming your places...', progress: 0.96 };
-            await buildDays();
-            if (signal.aborted) return;
-            this.daysVersion += 1;
-
-            this.geo = { status: 'done', message: 'Location details ready', progress: 1 };
-            this.geoVersion += 1;
-            trackEvent('geo-enrich', {
-                status: 'done',
-                ms: durationBucket(Date.now() - startedAt),
-            });
-        } catch (geoError) {
-            // Best-effort: segments stay usable even if zone attribution fails.
-            console.error('Geo attribution failed:', geoError);
-            if (signal.aborted) return;
-            this.geo = { status: 'failed', message: 'Location details unavailable' };
-            trackEvent('geo-enrich', {
-                status: 'failed',
-                reason: failureReason(geoError),
-                ms: durationBucket(Date.now() - startedAt),
-            });
+            this.sources = [];
         }
     }
 }

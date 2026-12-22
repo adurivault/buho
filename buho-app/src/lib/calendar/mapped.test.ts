@@ -25,7 +25,7 @@ function track(day: string): DayTrack {
         lons: Float32Array.from([0, 0, 1, 1]),
         lats: Float32Array.from([0, 0, 2, 2]),
         gapAfter: new Uint8Array(4),
-        garmin: new Uint8Array(4),
+        watch: new Uint8Array(4),
     };
 }
 

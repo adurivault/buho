@@ -1,7 +1,4 @@
 import * as d3 from 'd3';
-import type { ArtistAnalysisData } from '#lib/data/queries/artistQueries.ts';
-import type { DailyAnalysisData } from '#lib/data/queries/temporalQueries.ts';
-import type { TrackAnalysisData } from '#lib/data/queries/trackQueries.ts';
 import {
     CHART,
     MARK,
@@ -15,27 +12,30 @@ import {
 
 type Scale = d3.ScaleLinear<number, number> | d3.ScaleTime<number, number>;
 
-interface MetricAxis<T> {
-    value: (row: T) => number;
+/** A figure every row carries, to put on either axis. */
+export interface Metric<Row> {
+    key: keyof Row;
     label: string;
     /** Epoch milliseconds, drawn on a time axis. */
-    isDate: boolean;
-    format: (value: number) => string;
+    isDate?: boolean;
+    /** How a value reads on the axis and in the tooltip; a plain number by default. */
+    format?: (value: number) => string;
 }
 
 /**
  * One dot per row on two picked metrics. A numeric axis always reaches zero, so
  * the distance from the axis means what it looks like it means.
  */
-function metricScatter<T>(options: {
-    data: T[];
-    x: MetricAxis<T>;
-    y: MetricAxis<T>;
-    name: (row: T) => string;
+export function metricsScatterChart<Row>(options: {
+    data: Row[];
+    x: Metric<Row>;
+    y: Metric<Row>;
+    name: (row: Row) => string;
     width: number;
     height: number;
 }): HTMLElement {
-    const { data, x: xm, y: ym, name, width, height } = options;
+    const { data, name, width, height } = options;
+    const [xm, ym] = [axisOf(options.x), axisOf(options.y)];
     const rows = data.filter((d) => Number.isFinite(xm.value(d)) && Number.isFinite(ym.value(d)));
     if (rows.length === 0) return emptyChart('Nothing to place on these two axes.', 320);
 
@@ -46,7 +46,7 @@ function metricScatter<T>(options: {
         label: `${ym.label} against ${xm.label}`,
     });
 
-    const scaleFor = (axis: MetricAxis<T>, range: [number, number]): Scale => {
+    const scaleFor = (axis: MetricAxis<Row>, range: [number, number]): Scale => {
         const [lo, hi] = d3.extent(rows, axis.value) as [number, number];
         if (axis.isDate) return d3.scaleTime().domain([lo, hi]).nice().range(range);
         return d3
@@ -83,7 +83,7 @@ function metricScatter<T>(options: {
             .attr('stroke', CHART.axis);
     }
 
-    const position = (d: T): [number, number] => [x(xm.value(d)), y(ym.value(d))];
+    const position = (d: Row): [number, number] => [x(xm.value(d)), y(ym.value(d))];
     chart.plot
         .append('g')
         .selectAll('circle')
@@ -114,85 +114,21 @@ function metricScatter<T>(options: {
     return chart.root;
 }
 
-interface ScatterOptions<T> {
-    data: T[];
-    xMetric: keyof T;
-    yMetric: keyof T;
-    xLabel?: string;
-    yLabel?: string;
-    width?: number;
-    height?: number;
+interface MetricAxis<Row> {
+    value: (row: Row) => number;
+    label: string;
+    isDate: boolean;
+    format: (value: number) => string;
 }
 
-const formatDate = (value: number) => new Date(value).toLocaleDateString();
-
-function axisOf<T>(
-    metric: keyof T,
-    label: string | undefined,
-    dateKey: keyof T,
-    format: (value: number) => string
-): MetricAxis<T> {
-    const isDate = metric === dateKey;
+function axisOf<Row>({ key, label, isDate = false, format }: Metric<Row>): MetricAxis<Row> {
     return {
-        value: (row) => Number(row[metric]),
-        label: label ?? String(metric),
+        // A rate no play could answer is null, which `Number` would place at zero.
+        value: (row) => (row[key] === null ? NaN : Number(row[key])),
+        label,
         isDate,
-        format: isDate ? formatDate : format,
+        format: isDate
+            ? (value) => new Date(value).toLocaleDateString()
+            : (format ?? ((value) => value.toLocaleString())),
     };
-}
-
-export function artistAnalysisScatterChart(options: ScatterOptions<ArtistAnalysisData>) {
-    const { data, xMetric, yMetric, xLabel, yLabel, width = 1400, height = 760 } = options;
-    const formatFor = (metric: keyof ArtistAnalysisData) => (value: number) =>
-        metric === 'listenDateVarianceDays2' ? value.toFixed(3) : value.toLocaleString();
-    return metricScatter({
-        data,
-        x: axisOf(xMetric, xLabel, 'meanListenDateEpochMs', formatFor(xMetric)),
-        y: axisOf(yMetric, yLabel, 'meanListenDateEpochMs', formatFor(yMetric)),
-        name: (d) => d.artist,
-        width,
-        height,
-    });
-}
-
-export function trackAnalysisScatterChart(options: ScatterOptions<TrackAnalysisData>) {
-    const { data, xMetric, yMetric, xLabel, yLabel, width = 1400, height = 760 } = options;
-    const formatFor = (metric: keyof TrackAnalysisData) => (value: number) => {
-        if (
-            metric === 'artistPrevalenceRate' ||
-            metric === 'intentionalityRate' ||
-            metric === 'skipRate'
-        ) {
-            return `${value.toFixed(1)}%`;
-        }
-        if (metric === 'recencyDays') return `${value.toFixed(1)} d`;
-        return value.toLocaleString();
-    };
-    // No track metric is a date; the key below never matches.
-    const noDate = '' as keyof TrackAnalysisData;
-    return metricScatter({
-        data,
-        x: axisOf(xMetric, xLabel, noDate, formatFor(xMetric)),
-        y: axisOf(yMetric, yLabel, noDate, formatFor(yMetric)),
-        name: (d) => `${d.track} — ${d.artist}`,
-        width,
-        height,
-    });
-}
-
-export function dailyAnalysisScatterChart(options: ScatterOptions<DailyAnalysisData>) {
-    const { data, xMetric, yMetric, xLabel, yLabel, width = 1400, height = 760 } = options;
-    const formatFor = (metric: keyof DailyAnalysisData) => (value: number) => {
-        if (metric === 'meanListenHour') return `${value.toFixed(2)}h`;
-        if (metric === 'repeatIntensity') return value.toFixed(3);
-        return value.toLocaleString();
-    };
-    return metricScatter({
-        data,
-        x: axisOf(xMetric, xLabel, 'dateEpochMs', formatFor(xMetric)),
-        y: axisOf(yMetric, yLabel, 'dateEpochMs', formatFor(yMetric)),
-        name: (d) => d.date,
-        width,
-        height,
-    });
 }

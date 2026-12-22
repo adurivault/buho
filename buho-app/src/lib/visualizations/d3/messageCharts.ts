@@ -1,10 +1,11 @@
+import { formatDelay } from '#lib/utils/duration.ts';
 import * as d3 from 'd3';
 import type {
     ContactBalance,
     ContactReplyTimes,
     MonthlyContactCount,
     ReactionCount,
-} from '#lib/data/queries/messageQueries.ts';
+} from '#lib/data/queries/messagesQueries.ts';
 import {
     CHART,
     MARK,
@@ -38,19 +39,6 @@ const oneToOne = <T extends { isGroup: boolean }>(rows: T[]) => rows.filter((row
 
 /** Past this many dots, naming every contact makes the quadrant unreadable. */
 const LABELLED_CONTACTS = 12;
-
-/** "2 min", "1 h 20", "3.0 d": compact durations for axes and tooltips. */
-export function formatDuration(seconds: number): string {
-    if (!Number.isFinite(seconds) || seconds < 0) return '—';
-    if (seconds < 60) return `${Math.round(seconds)} s`;
-    if (seconds < 3600) return `${Math.round(seconds / 60)} min`;
-    if (seconds < 86400) {
-        const hours = Math.floor(seconds / 3600);
-        const minutes = Math.round((seconds % 3600) / 60);
-        return minutes === 0 ? `${hours} h` : `${hours} h ${minutes}`;
-    }
-    return `${(seconds / 86400).toFixed(1)} d`;
-}
 
 /** One dot in a quadrant: two comparable numbers about the same contact. */
 interface QuadrantRow {
@@ -292,8 +280,8 @@ export function replyTimeQuadrantChart(
                 size: d.messages,
                 color: peakVar('messages'),
                 lines: [
-                    `I answer in ${formatDuration(mine)}`,
-                    `They answer in ${formatDuration(theirs)}`,
+                    `I answer in ${formatDelay(mine)}`,
+                    `They answer in ${formatDelay(theirs)}`,
                     `${d.messages.toLocaleString()} messages`,
                 ],
             };
@@ -312,7 +300,7 @@ export function replyTimeQuadrantChart(
         domain,
         xLabel: 'My median reply time',
         yLabel: 'Their median reply time',
-        tickFormat: formatDuration,
+        tickFormat: formatDelay,
         ticks: DURATION_TICKS,
         aboveLabel: 'They keep you waiting',
         belowLabel: 'You keep them waiting',
