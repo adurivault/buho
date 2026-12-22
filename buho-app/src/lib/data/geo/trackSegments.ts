@@ -124,3 +124,48 @@ export function trackSegments({
 
     return segments;
 }
+
+/** A stretch spent in one place, ready to become a segment. */
+export interface Stay {
+    source: LocationSource;
+    startMs: number;
+    endMs: number;
+    lat: number;
+    lon: number;
+    /** Minutes east of UTC at the place. */
+    offsetMinutes: number;
+    /** The recorder's own id for the place, when it settled on one. */
+    placeId?: string | null;
+}
+
+/** One stationary segment, from arrival to departure: what a track has none of. */
+export function staySegment({
+    source,
+    startMs,
+    endMs,
+    lat,
+    lon,
+    offsetMinutes,
+    placeId = null,
+}: Stay): LocationSegment {
+    const timestamp = wallClock(startMs, offsetMinutes);
+    return {
+        source,
+        timestamp,
+        date: timestamp.slice(0, 10),
+        endTimestamp: wallClock(endMs, offsetMinutes),
+        durationSeconds: (endMs - startMs) / 1000,
+        lat,
+        lon,
+        segmentType: 'stationary',
+        activityType: null,
+        semanticType: null,
+        placeId,
+        distanceMeters: null,
+        speedKmh: null,
+        azimuthDegrees: null,
+        altitudeMeters: null,
+        heartRate: null,
+        cadenceSpm: null,
+    };
+}

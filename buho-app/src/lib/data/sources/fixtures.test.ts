@@ -13,10 +13,12 @@ const EXPECTED: Record<FixtureSource, { parser: string; dataset: keyof Rows }> =
     lastfm: { parser: 'lastfm-json', dataset: 'plays' },
     googleTimeline: { parser: 'google-timeline', dataset: 'positions' },
     arc: { parser: 'arc', dataset: 'positions' },
+    dawarich: { parser: 'dawarich', dataset: 'positions' },
     googleActivity: { parser: 'google-activity', dataset: 'activity' },
     metaJson: { parser: 'meta-json', dataset: 'threads' },
     normalizedJson: { parser: 'normalized-json', dataset: 'threads' },
     whatsappText: { parser: 'whatsapp-text', dataset: 'threads' },
+    telegramJson: { parser: 'telegram-json', dataset: 'threads' },
     strava: { parser: 'strava', dataset: 'positions' },
     appleHealth: { parser: 'apple-health', dataset: 'steps' },
 };

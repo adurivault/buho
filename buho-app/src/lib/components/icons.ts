@@ -15,6 +15,7 @@ export type IconName =
     | 'lastfm'
     | 'map-pin'
     | 'arc'
+    | 'dawarich'
     | 'message'
     | 'google-activity'
     | 'footprints'

@@ -34,6 +34,26 @@ function thread(
 
 describe('buildMessageRows — identity across exports', () => {
     /**
+     * One chat where the other side wrote more: the vote alone would elect them.
+     * An export that names its owner, as Telegram's does, wins over the vote.
+     */
+    it('takes the owner an export names over the vote', () => {
+        const chatty = {
+            ...thread('telegram-json', 'Alice', 'Me', [
+                msg('Alice', 0),
+                msg('Alice', 1),
+                msg('Me', 2),
+            ]),
+            self: 'Me',
+        };
+
+        const rows = buildMessageRows([chatty]);
+
+        expect(rows.map((r) => r.direction)).toEqual(['received', 'received', 'sent']);
+        expect(rows.every((r) => r.contact === 'Alice')).toBe(true);
+    });
+
+    /**
      * Meta ships the same account under two different display names: the standard
      * download says "Jules Marin", the secure-storage download says
      * "Jules Du Marin". Both are Messenger. Voting across them elects one and

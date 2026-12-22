@@ -3,7 +3,7 @@
  * bug: an archive can be recognised as Meta JSON while its surrounding paths
  * give no way to tell Messenger from Instagram, and saying so beats guessing.
  */
-export type Network = 'messenger' | 'instagram' | 'whatsapp' | 'unknown';
+export type Network = 'messenger' | 'instagram' | 'whatsapp' | 'telegram' | 'imessage' | 'unknown';
 
 /** Coarse family of an attachment, derived from its file extension. */
 export type MediaKind = 'photo' | 'video' | 'voice' | 'gif' | 'other' | 'none';
@@ -47,6 +47,13 @@ export interface ParsedThread {
     participants: string[];
     isGroup: boolean;
     messages: ParsedMessage[];
+    /**
+     * The owner's sender name, when the export says outright which messages
+     * are theirs: Telegram names its account holder, Messages marks each one
+     * sent from the device. Overrides the vote in `detectSelf`, which is left to
+     * the exports that don't say.
+     */
+    self?: string;
 }
 
 /**

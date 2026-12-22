@@ -1,0 +1,13 @@
+{
+    "format_version": 2,
+    "dawarich_version": "1.24.0",
+    "exported_at": "2025-05-01T09:00:00Z",
+    "counts": {
+        "points": 11,
+        "visits": 1
+    },
+    "files": {
+        "points": ["points/2025/2025-04.jsonl"],
+        "visits": ["visits/2025/2025-04.jsonl"]
+    }
+}

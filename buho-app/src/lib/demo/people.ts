@@ -15,6 +15,13 @@ import type { Random } from './random';
  */
 
 /**
+ * The services the sample is drawn from. Not every `Network`: the demo tells one
+ * life across three, and a service nobody in the roster uses would only be an
+ * empty slice of the Network pie.
+ */
+export type DemoNetwork = Extract<Network, 'messenger' | 'instagram' | 'whatsapp'>;
+
+/**
  * Who the export belongs to, spelled the way each service spells it.
  *
  * Not one string, because it is not one string in real exports: Meta writes the
@@ -23,16 +30,15 @@ import type { Random } from './random';
  * and a sample where they agreed would be exercising an easier problem than the
  * one the importer actually has.
  */
-export const SELF: Record<Network, string> = {
+export const SELF: Record<DemoNetwork, string> = {
     messenger: 'Alex Moreau',
     instagram: 'Alex Moreau',
     whatsapp: 'Alex',
-    unknown: 'Alex',
 };
 
 export interface DemoPerson {
     name: string;
-    network: Exclude<Network, 'unknown'>;
+    network: DemoNetwork;
 }
 
 /**
@@ -76,7 +82,7 @@ export const DEMO_PEOPLE: DemoPerson[] = [
 
 export interface DemoGroup {
     name: string;
-    network: Exclude<Network, 'unknown'>;
+    network: DemoNetwork;
     members: string[];
 }
 

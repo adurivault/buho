@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { forEachTimelineItem } from './items';
+import { forEachJsonItem } from './jsonItems';
 
 const encode = (text: string) => new TextEncoder().encode(text);
 
@@ -10,11 +10,11 @@ async function itemsOf(text: string, size = Infinity): Promise<unknown[]> {
     const step = Number.isFinite(size) ? size : bytes.length;
     for (let at = 0; at < bytes.length; at += step) chunks.push(bytes.subarray(at, at + step));
     const items: unknown[] = [];
-    await forEachTimelineItem(chunks, (item) => items.push(item));
+    await forEachJsonItem(chunks, (item) => items.push(item));
     return items;
 }
 
-describe('forEachTimelineItem', () => {
+describe('forEachJsonItem', () => {
     const doc = JSON.stringify({
         timelineItems: [
             { itemId: 'a', samples: [{ date: 'x' }, { date: 'y' }], center: { latitude: 1 } },

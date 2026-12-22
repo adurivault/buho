@@ -5,8 +5,9 @@
  * carry what it takes to work that out: a watch records the offset it was set
  * to, Google Timeline stamps its own. A Strava `.gpx` records neither — the
  * whole file is normalised to UTC — and so does a `.fit` Strava converted from
- * one. Left at UTC, an evening run in Paris is filed at 17:00 and every
- * hour-of-day view built on it is wrong by an hour or two.
+ * one, and every point of a Dawarich export. Left at UTC, an evening run in
+ * Paris is filed at 17:00 and every hour-of-day view built on it is wrong by an
+ * hour or two.
  *
  * So it is inferred, from the two things actually available: the longitude of
  * the start, and the zone the browser doing the import is in.

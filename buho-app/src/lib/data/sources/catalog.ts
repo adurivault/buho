@@ -8,7 +8,7 @@ import { DATA_MODULES, type DataModule, type ModuleId } from '../modules';
  * Sources and modules are deliberately not the same list: one export can feed
  * two modules (a Garmin archive carries both GPS tracks and step counters) and
  * one module can be fed by several exports (positions come from Google and from
- * a watch; conversations from three different services). The /sources page is
+ * a watch; conversations from several different services). The /sources page is
  * the one place that relationship is stated in full.
  *
  * This is documentation, not routing — the parsers in `SOURCE_PARSERS` decide
@@ -140,7 +140,7 @@ export interface CatalogSource {
     /** The glyph standing for this source on /sources and in the import dialog. */
     icon: IconName;
     /**
-     * For the three messaging services, which share one glyph and one module:
+     * For the messaging services, which share one glyph and one module:
      * refines {@link icon} down to the individual service.
      */
     network?: Network;
@@ -351,6 +351,33 @@ export const CATALOG_SOURCES: CatalogSource[] = [
         },
     },
     {
+        id: 'dawarich',
+        label: 'Dawarich',
+        metaDescription:
+            'Export your location history from Dawarich, the whole account or one period as GeoJSON, and map it in your browser. Nothing leaves your device.',
+        icon: 'dawarich',
+        parserIds: ['dawarich'],
+        request: 'Export my data, from the account settings',
+        format: 'One .zip, or a GeoJSON file for a single period',
+        delay: 'A few minutes',
+        wait: 'minutes',
+        fills: ['positions'],
+        guide: {
+            intro: 'Dawarich is an open-source location history that many people host themselves. A phone app sends it a position every few seconds while you move. Buho reads those positions and works out the trips and the stays from them.',
+            get: 'Export it from Dawarich',
+            steps: [
+                'Open your <strong>account settings</strong>.',
+                'Under <strong>Data tools</strong>, click <strong>Export my data</strong>.',
+            ],
+            wait: {
+                title: 'Wait for the export to finish',
+                body: "A few minutes for years of positions. Dawarich notifies you, and lists the file on its <strong>Exports</strong> page as <code class='text-xs'>user_data_export_&lt;date&gt;.zip</code>.",
+            },
+            dropNote:
+                'Drop the zip as it is. If you once imported a Google Timeline into Dawarich, Buho reads the original file kept in the zip rather than Dawarich&rsquo;s copy. For a single period, <strong>Points</strong> &rarr; <strong>Export</strong> &rarr; <strong>GeoJSON</strong> works too, but not GPX.',
+        },
+    },
+    {
         id: 'google-activity',
         label: 'Google Takeout',
         metaDescription:
@@ -499,6 +526,94 @@ export const CATALOG_SOURCES: CatalogSource[] = [
                 body: "Use email, AirDrop or a cloud drive. Each conversation is a <code class='text-xs'>.txt</code> file.",
             },
             dropNote: 'You can drop all the files at once.',
+        },
+    },
+    {
+        id: 'telegram',
+        label: 'Telegram',
+        metaDescription:
+            'Export your Telegram chats as JSON from Telegram Desktop, without media, and chart every conversation in your browser. Nothing leaves your device.',
+        icon: 'message',
+        parserIds: ['telegram-json'],
+        network: 'telegram',
+        request: 'Export Telegram data → Machine-readable JSON, from Telegram Desktop',
+        format: 'One result.json, in a folder',
+        delay: 'A few minutes',
+        wait: 'minutes',
+        fills: ['messages'],
+        link: { href: 'https://desktop.telegram.org/', label: 'Get Telegram Desktop' },
+        guide: {
+            intro: 'Telegram exports all your chats at once from its computer app, Telegram Desktop. The phone apps have no export.',
+            get: 'Export it from Telegram Desktop',
+            steps: [
+                'Open <strong>Settings</strong> &rarr; <strong>Advanced</strong> &rarr; <strong>Export Telegram data</strong>.',
+                'Keep <strong>Account information</strong> ticked, which tells Buho which messages are yours, and tick <strong>Personal chats</strong> and <strong>Private groups</strong>. Buho leaves out channels and bots.',
+                'Untick photos, videos, voice messages and the other media. Buho only reads the text.',
+                'Set the format to <strong>Machine-readable JSON</strong>, not HTML, and click <strong>Export</strong>.',
+            ],
+            warning:
+                'Telegram may ask you to allow the export from your phone first. If you only just signed in on this computer, it can make you wait 24 hours.',
+            wait: {
+                title: 'Wait for the export to finish',
+                body: "Without media it takes a few minutes. Telegram Desktop saves a folder named <code class='text-xs'>DataExport_&lt;date&gt;</code> holding <code class='text-xs'>result.json</code>.",
+            },
+            dropNote:
+                'Drop the folder, or just <code>result.json</code>. A single chat works too: open its <strong>&vellip;</strong> menu, choose <strong>Export chat history</strong> and set the format to JSON.',
+        },
+    },
+    {
+        id: 'imessage',
+        label: 'iMessage',
+        metaDescription:
+            'Copy the Messages database off your Mac, iMessage and SMS in one file, and chart every conversation in your browser. Nothing leaves your device.',
+        icon: 'message',
+        parserIds: ['imessage'],
+        network: 'imessage',
+        request: 'Nothing to request: a copy of the Messages database, on your Mac',
+        format: 'chat.db, with chat.db-wal beside it',
+        delay: 'Immediate',
+        wait: 'instant',
+        fills: ['messages'],
+        local: {
+            name: 'Messages database',
+            where: 'From the Messages folder in your Mac’s Library. Drop chat.db and chat.db-wal together.',
+        },
+        guide: {
+            intro: 'Apple has no export for Messages. Your Mac keeps every conversation in one database file, chat.db, and Buho reads a copy of it. SMS and RCS messages are in it too.',
+            background: {
+                title: 'Before you copy it',
+                points: [
+                    'The Mac only holds what Messages shows there. To bring in the phone&rsquo;s history, turn on <strong>Messages in iCloud</strong> on both the Mac and the iPhone.',
+                    'There are no names in the file. People appear as their phone number or email address, and groups by the name you gave them.',
+                    'No Mac? An <strong>unencrypted</strong> iPhone backup holds the same database, under another name.',
+                ],
+            },
+            get: 'Copy the database',
+            steps: [],
+            platforms: [
+                {
+                    id: 'mac',
+                    label: 'Mac',
+                    steps: [
+                        'Quit <strong>Messages</strong>, so it writes its latest messages into the file.',
+                        'In the Finder, press <kbd>⇧⌘G</kbd>, type <code>~/Library/Messages</code> and press Enter.',
+                        'Copy <strong>chat.db</strong> to your Desktop, and <strong>chat.db-wal</strong> with it if it is there.',
+                    ],
+                },
+                {
+                    id: 'iphone-backup',
+                    label: 'iPhone backup',
+                    steps: [
+                        'Connect the iPhone and select it in the Finder sidebar (iTunes on Windows). Turn off <strong>Encrypt local backup</strong>, then click <strong>Back Up Now</strong>.',
+                        'In the Finder, press <kbd>⇧⌘G</kbd>, type <code>~/Library/Application Support/MobileSync/Backup</code>, press Enter and open your backup&rsquo;s folder.',
+                        'In its <code>3d</code> folder, copy the file named <code>3d0d7e5fb2ce288813306e4d4636395e047a3d28</code> to your Desktop. That is the database.',
+                    ],
+                },
+            ],
+            warning:
+                'If macOS says you don&rsquo;t have permission to open the folder, give the Finder <strong>Full Disk Access</strong> in System Settings &rarr; Privacy &amp; Security. You can take it back once the file is copied.',
+            dropNote:
+                'Drop <code>chat.db</code> and <code>chat.db-wal</code> together. The second holds the newest messages until Messages folds them into the first.',
         },
     },
     {

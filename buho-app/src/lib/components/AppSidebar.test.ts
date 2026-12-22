@@ -148,8 +148,8 @@ describe('AppSidebar', () => {
             'Your routes by time of day, with messages, music and searches',
             'Your plays, messages and searches on the map',
             'From Last.fm, Spotify or Deezer',
-            'From Google Timeline, Arc Timeline, Strava or Garmin Connect',
-            'From WhatsApp, Messenger or Instagram',
+            'From Google Timeline, Arc Timeline, Dawarich, Strava or Garmin Connect',
+            'From WhatsApp, iMessage, Telegram, Messenger or Instagram',
             'From Google Takeout',
             'From Apple Health or Garmin Connect',
             'From Garmin Connect',
@@ -312,7 +312,9 @@ describe('AppSidebar', () => {
             expect(tooltip(link('Steps'))).toBe(
                 'From Apple Health or Garmin Connect · data loaded'
             );
-            expect(tooltip(link('Messages'))).toBe('From WhatsApp, Messenger or Instagram');
+            expect(tooltip(link('Messages'))).toBe(
+                'From WhatsApp, iMessage, Telegram, Messenger or Instagram'
+            );
         });
 
         test('the active module is also marked loaded once it holds data', () => {

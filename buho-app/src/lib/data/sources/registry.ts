@@ -10,15 +10,18 @@ import {
 import { appleHealthParser } from './appleHealth/parser';
 import { applePhotosParser } from './applePhotos/parser';
 import { arcParser } from './arc/parser';
+import { dawarichParser } from './dawarich/parser';
 import { deezerXlsxParser } from './deezer/parser';
 import { garminFitParser } from './garmin/parser';
 import { googleActivityParser } from './googleActivity/parser';
 import { googleTimelineParser } from './googleTimeline/parser';
+import { imessageParser } from './imessage/parser';
 import { lastfmJsonParser } from './lastfm/parser';
 import { metaJsonParser } from './metaJson/parser';
 import { normalizedJsonParser } from './normalizedJson/parser';
 import { spotifyJsonParser } from './spotify/parser';
 import { stravaParser } from './strava/parser';
+import { telegramJsonParser } from './telegramJson/parser';
 import { whatsappTextParser } from './whatsappText/parser';
 
 /**
@@ -29,9 +32,12 @@ export const SOURCE_PARSERS: SourceParser[] = [
     metaJsonParser,
     normalizedJsonParser,
     whatsappTextParser,
+    telegramJsonParser,
+    imessageParser,
     googleActivityParser,
     googleTimelineParser,
     arcParser,
+    dawarichParser,
     garminFitParser,
     appleHealthParser,
     stravaParser,
@@ -42,7 +48,7 @@ export const SOURCE_PARSERS: SourceParser[] = [
 ];
 
 /** Only these are ever opened; everything else is an attachment. */
-const READABLE = /\.(json|txt|gpx|tcx)$/i;
+const READABLE = /\.(json|jsonl|txt|gpx|tcx)$/i;
 /**
  * Formats routed on their path alone, without a peek.
  *
@@ -51,16 +57,18 @@ const READABLE = /\.(json|txt|gpx|tcx)$/i;
  * the `.gz` Strava wraps each of its tracks in, and the one Arc wraps each day
  * or month of its timeline in. The rest have one and nobody
  * sniffs it: a `.gpx` or a `.tcx` is claimed on its extension, since no other
- * export Buho reads ships either.
+ * export Buho reads ships either; so is a `.jsonl`, which only Dawarich writes.
  *
  * Skipping the peek is what makes that free. A zip member cannot be inflated by
  * prefix, so peeking one decompresses it whole — and a Strava export is several
  * hundred track files, every one of which the parser then reads again. Apple
  * Health's `export.xml` is the extreme case: one file of hundreds of megabytes.
- * Apple Photos' `Photos.sqlite` is another, and binary besides.
+ * Apple Photos' `Photos.sqlite` is another, and binary besides, as is the
+ * database behind Apple's Messages: a `.db`, or in an iPhone backup a file named
+ * after the hash of its path.
  */
 const NO_PEEK =
-    /\.(fit|xlsx|gpx|tcx)$|\.(fit|gpx|tcx|json)\.gz$|^export\.xml$|^Photos\.sqlite(-wal)?$/i;
+    /\.(fit|xlsx|gpx|tcx|jsonl)$|\.(fit|gpx|tcx|json)\.gz$|^export\.xml$|^Photos\.sqlite(-wal)?$|(\.db|^3d0d7e5fb2ce288813306e4d4636395e047a3d28)(-wal)?$/i;
 
 export function buildArchiveContext(entries: ImportEntry[]): ArchiveContext {
     const paths = entries.map((e) => e.path.toLowerCase());

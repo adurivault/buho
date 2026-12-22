@@ -15,6 +15,7 @@
     import Triangle from '@lucide/svelte/icons/triangle';
     import Trophy from '@lucide/svelte/icons/trophy';
     import ScanFace from '@lucide/svelte/icons/scan-face';
+    import Waypoints from '@lucide/svelte/icons/waypoints';
     import type { IconName } from './icons';
 
     /**
@@ -80,6 +81,9 @@
     <!-- Garmin's mark is a triangle; the footprints are the step data, which is
          only one of the two things its export carries. -->
     <Triangle {size} />
+{:else if name === 'dawarich'}
+    <!-- Positions one after the other, joined: all Dawarich keeps of a day. -->
+    <Waypoints {size} />
 {:else if name === 'image'}
     <!-- The Photos dataset is a picture, whatever library it was kept in. -->
     <ImageIcon {size} />

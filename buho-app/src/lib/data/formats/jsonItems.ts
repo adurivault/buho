@@ -1,11 +1,13 @@
 /**
- * Reading an Arc export one timeline item at a time.
+ * Reading a JSON export one item at a time, for the ones that are a single long
+ * list: Arc's `timelineItems`, the `features` of Dawarich's GeoJSON.
  *
  * A month of Arc inflates to a hundred megabytes or more, almost all of it the
  * samples inside each item. `JSON.parse` on the whole of it would hold the text
  * and every sample as an object at once, and do that again for every month in
  * the drop. Each item is self-contained, so this cuts them out of the byte
  * stream and parses them one by one: only the item in hand is ever an object.
+ * An export nested deeper than one list is walked by `jsonBytes.ts` instead.
  *
  * The cut is made on the JSON's structure, never on its layout. Arc
  * pretty-prints its exports today, and nothing here depends on that.
@@ -36,6 +38,15 @@ function concat(parts: Uint8Array[]): Uint8Array {
     return out;
 }
 
+/** A file already in memory is read in pieces, so the page can paint between them. */
+const PIECE_BYTES = 4 * 1024 * 1024;
+
+export function* pieces(bytes: Uint8Array): Generator<Uint8Array> {
+    for (let at = 0; at < bytes.length; at += PIECE_BYTES) {
+        yield bytes.subarray(at, at + PIECE_BYTES);
+    }
+}
+
 /**
  * Call `onItem` with every object in the arrays directly under the root object
  * — in an Arc export, that is `timelineItems` and nothing else.
@@ -43,7 +54,7 @@ function concat(parts: Uint8Array[]): Uint8Array {
  * An item that does not parse is skipped rather than failing the file: one
  * damaged stretch should not cost the rest of the month.
  */
-export async function forEachTimelineItem(
+export async function forEachJsonItem(
     chunks: AsyncIterable<Uint8Array> | Iterable<Uint8Array>,
     onItem: (item: unknown) => void
 ): Promise<void> {

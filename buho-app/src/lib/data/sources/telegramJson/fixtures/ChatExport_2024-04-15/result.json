@@ -1,0 +1,163 @@
+{
+    "name": "Sam Sample",
+    "type": "personal_chat",
+    "id": 1000002,
+    "messages": [
+        {
+            "id": 101,
+            "type": "message",
+            "date": "2024-04-12T19:30:05",
+            "date_unixtime": "1712943005",
+            "from": "Sam Sample",
+            "from_id": "user1000002",
+            "text": "Are we still on for Saturday?",
+            "text_entities": [
+                {
+                    "type": "plain",
+                    "text": "Are we still on for Saturday?"
+                }
+            ]
+        },
+        {
+            "id": 102,
+            "type": "message",
+            "date": "2024-04-12T19:34:40",
+            "date_unixtime": "1712943280",
+            "from": "Robin Example",
+            "from_id": "user1000001",
+            "reactions": [
+                {
+                    "type": "emoji",
+                    "count": 1,
+                    "emoji": "👍",
+                    "recent": [
+                        {
+                            "from": "Sam Sample",
+                            "from_id": "user1000002",
+                            "date": "2024-04-12T19:35:00"
+                        }
+                    ]
+                }
+            ],
+            "text": "Yes! I'll bring the new game",
+            "text_entities": [
+                {
+                    "type": "plain",
+                    "text": "Yes! I'll bring the new game"
+                }
+            ]
+        },
+        {
+            "id": 103,
+            "type": "message",
+            "date": "2024-04-12T19:36:12",
+            "date_unixtime": "1712943372",
+            "from": "Sam Sample",
+            "from_id": "user1000002",
+            "text": [
+                "Rules are here: ",
+                {
+                    "type": "link",
+                    "text": "https://example.org/rules"
+                }
+            ],
+            "text_entities": [
+                {
+                    "type": "plain",
+                    "text": "Rules are here: "
+                },
+                {
+                    "type": "link",
+                    "text": "https://example.org/rules"
+                }
+            ]
+        },
+        {
+            "id": 104,
+            "type": "service",
+            "date": "2024-04-12T21:02:00",
+            "date_unixtime": "1712948520",
+            "actor": "Robin Example",
+            "actor_id": "user1000001",
+            "action": "phone_call",
+            "duration_seconds": 312,
+            "discard_reason": "hangup",
+            "text": "",
+            "text_entities": []
+        },
+        {
+            "id": 105,
+            "type": "message",
+            "date": "2024-04-13T09:15:31",
+            "date_unixtime": "1712992531",
+            "from": "Robin Example",
+            "from_id": "user1000001",
+            "photo": "(File not included. Change data exporting settings to download.)",
+            "width": 1280,
+            "height": 960,
+            "text": "",
+            "text_entities": []
+        },
+        {
+            "id": 106,
+            "type": "message",
+            "date": "2024-04-13T09:16:02",
+            "date_unixtime": "1712992562",
+            "from": "Sam Sample",
+            "from_id": "user1000002",
+            "file": "(File not included. Change data exporting settings to download.)",
+            "media_type": "voice_message",
+            "mime_type": "audio/ogg",
+            "duration_seconds": 7,
+            "text": "",
+            "text_entities": []
+        },
+        {
+            "id": 107,
+            "type": "message",
+            "date": "2024-04-13T09:20:44",
+            "date_unixtime": "1712992844",
+            "from": "Robin Example",
+            "from_id": "user1000001",
+            "edited": "2024-04-13T09:21:10",
+            "edited_unixtime": "1712992870",
+            "text": [
+                "See you at ",
+                {
+                    "type": "bold",
+                    "text": "seven"
+                },
+                " then"
+            ],
+            "text_entities": [
+                {
+                    "type": "plain",
+                    "text": "See you at "
+                },
+                {
+                    "type": "bold",
+                    "text": "seven"
+                },
+                {
+                    "type": "plain",
+                    "text": " then"
+                }
+            ]
+        },
+        {
+            "id": 108,
+            "type": "message",
+            "date": "2024-04-13T21:40:00",
+            "date_unixtime": "1713037200",
+            "from": "Sam Sample",
+            "from_id": "user1000002",
+            "text": "Great game tonight",
+            "text_entities": [
+                {
+                    "type": "plain",
+                    "text": "Great game tonight"
+                }
+            ]
+        }
+    ]
+}

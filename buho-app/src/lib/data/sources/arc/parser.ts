@@ -1,7 +1,7 @@
 import { gunzipChunks } from '#lib/data/formats/gunzip.ts';
+import { forEachJsonItem, pieces } from '#lib/data/formats/jsonItems.ts';
 import type { LocationSegment } from '#lib/types/positions.ts';
 import type { ImportEntry, SourceParser, ParsedRows } from '../types';
-import { forEachTimelineItem } from './items';
 import { itemSegments, type OffsetCursor } from './segments';
 
 /**
@@ -9,15 +9,6 @@ import { itemSegments, type OffsetCursor } from './segments';
  * month, `2025-03-14.json.gz` for a day.
  */
 const DATED_GZ = /^\d{4}-\d{2}(-\d{2})?\.json\.gz$/i;
-
-/** A plain file is fed to the reader in pieces, so the page can paint between them. */
-const PIECE_BYTES = 4 * 1024 * 1024;
-
-function* pieces(bytes: Uint8Array): Generator<Uint8Array> {
-    for (let at = 0; at < bytes.length; at += PIECE_BYTES) {
-        yield bytes.subarray(at, at + PIECE_BYTES);
-    }
-}
 
 /**
  * Arc Timeline, the iPhone app that records where you go: visits to places and
@@ -54,7 +45,7 @@ export const arcParser: SourceParser = {
             try {
                 const bytes = await entry.bytes();
                 const chunks = /\.gz$/i.test(entry.name) ? gunzipChunks(bytes) : pieces(bytes);
-                await forEachTimelineItem(chunks, (item) => {
+                await forEachJsonItem(chunks, (item) => {
                     // One at a time rather than spread: a long trip still runs
                     // to hundreds of points once thinned.
                     for (const segment of itemSegments(item, cursor)) segments.push(segment);

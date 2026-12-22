@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RawArcItem, RawArcSample } from './types';
-import { activityName, itemSegments, MAX_ACCURACY_METERS, THIN_SECONDS } from './segments';
+import { MAX_ACCURACY_METERS, THIN_SECONDS } from '#lib/data/geo/phoneFixes.ts';
+import { activityName, itemSegments } from './segments';
 
 /** A sample `seconds` after 08:00 UTC on an invented day, on a line heading east. */
 function sample(seconds: number, extra: Partial<RawArcSample> = {}, accuracy = 8): RawArcSample {

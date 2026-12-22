@@ -3,6 +3,7 @@ import { render, screen, cleanup, fireEvent } from '@testing-library/svelte';
 import '@testing-library/jest-dom/vitest';
 import ModuleEmptyState from './ModuleEmptyState.svelte';
 import { moduleById } from '#lib/data/modules.ts';
+import { sourcesFilling } from '#lib/data/sources/catalog.ts';
 import { dataStore } from '#lib/stores/dataStore.svelte.ts';
 
 afterEach(() => {
@@ -86,7 +87,9 @@ describe('ModuleEmptyState', () => {
         expect(whatsapp.getAttribute('href')).toMatch(/\/sources\/whatsapp$/);
         expect(screen.getByRole('link', { name: /Messenger/ })).toBeInTheDocument();
         // One chip per export that could fill it, so the choice is visible.
-        expect(document.querySelectorAll('.feeds li')).toHaveLength(3);
+        expect(document.querySelectorAll('.feeds li')).toHaveLength(
+            sourcesFilling('messages').length
+        );
 
         // Not the ones that feed some other module.
         expect(screen.queryByRole('link', { name: /Spotify/ })).toBeNull();
