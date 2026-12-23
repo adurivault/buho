@@ -89,16 +89,12 @@ describe('source detail page', () => {
         expect(links).toEqual(['/positions/guide/garmin', '/steps/guide/garmin', '/health/guide']);
     });
 
-    test('an export with a viewer links to it, and the others do not', () => {
-        const { unmount } = renderSource(CATALOG_SOURCES.find((source) => source.id === 'garmin')!);
+    test('an export links to its viewer', () => {
+        renderSource(CATALOG_SOURCES.find((source) => source.id === 'garmin')!);
         expect(screen.getByRole('link', { name: /Garmin data viewer/ })).toHaveAttribute(
             'href',
             '/viewer/garmin'
         );
-        unmount();
-
-        renderSource(CATALOG_SOURCES.find((source) => source.id === 'deezer')!);
-        expect(document.querySelector('.viewer')).toBeNull();
     });
 
     test('an export with one guide for all it fills links to that one', () => {

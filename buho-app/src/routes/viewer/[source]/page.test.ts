@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import ViewerPage from './+page.svelte';
 import { entries, load } from './+page.ts';
 import { DATA_MODULES } from '#lib/data/modules.ts';
-import { modulesFilledBy } from '#lib/data/sources/catalog.ts';
+import { CATALOG_SOURCES, modulesFilledBy } from '#lib/data/sources/catalog.ts';
 import { dataStore } from '#lib/stores/dataStore.svelte.ts';
 import { VIEWERS, viewerOf, viewerSource, type Viewer } from '#lib/viewer/viewers.ts';
 
@@ -17,6 +17,12 @@ function renderViewer(viewer: Viewer) {
 afterEach(() => dataStore.reset());
 
 describe('viewers', () => {
+    test('every export of the catalog has one', () => {
+        expect(VIEWERS.map(({ id }) => id).sort()).toEqual(
+            CATALOG_SOURCES.map(({ id }) => id).sort()
+        );
+    });
+
     test('each one opens an export of the catalog, and shows every module it fills', () => {
         for (const viewer of VIEWERS) {
             const fills = modulesFilledBy(viewerSource(viewer)).map((module) => module.id);

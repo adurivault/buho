@@ -1,7 +1,6 @@
 import type { Path } from '$app/types';
 import { FEEDBACK_EMAIL, FEEDBACK_HREF } from '#lib/feedback.ts';
 import { SOURCE_HREF } from '#lib/repo.ts';
-import { VIEWERS } from '#lib/viewer/viewers.ts';
 
 /**
  * The questions people ask before they drop a file in, and after.
@@ -140,11 +139,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
                     'Spotify, Deezer and Last.fm for music. Google Timeline, Arc, Dawarich, Garmin and Strava for places. Garmin and Apple Health for steps, sleep and heart rate, Garmin for stress too. Google Takeout for your activity on YouTube, Search, Maps and the rest. WhatsApp, iMessage, Telegram, Messenger and Instagram for messages. Apple Photos for pictures.',
                 ],
                 links: [
-                    { href: 'sources', label: 'Every export, and how to get it' },
-                    ...VIEWERS.map(({ id, title }) => ({
-                        href: `viewer/${id}` as const,
-                        label: title,
-                    })),
+                    { href: 'sources', label: 'Every export, how to get it and where to open it' },
                 ],
             },
             {

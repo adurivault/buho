@@ -134,6 +134,14 @@ describe('parseActivityEntry', () => {
         expect(row.service).toBe('image-search');
     });
 
+    it('keeps a service named in another alphabet, or with accents, apart from the others', () => {
+        const service = (name: string) =>
+            parseActivityEntry({ ...YOUTUBE, header: name, products: [name] })!.service;
+        expect(service('検索')).toBe('検索');
+        expect(service('Поиск')).toBe('поиск');
+        expect(service('Recherche de vidéos')).toBe('recherche-de-vidéos');
+    });
+
     it('keeps an unrecognised verb rather than guessing', () => {
         // Maps entries are often a bare place name with no verb at all.
         const row = parseActivityEntry({

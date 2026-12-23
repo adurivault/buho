@@ -12,8 +12,9 @@ import { MODULE_SHOTS, type Shot } from '#lib/shots.ts';
  * to open it and what comes up. A viewer states that in words of its own and
  * links to the other two, rather than repeating them.
  *
- * Adding a viewer is adding an entry here: the route, the sitemap and the link
- * from the source's page all follow from this list.
+ * Every export of the catalog has one, in the order of their datasets. Adding a
+ * viewer is adding an entry here: the route, the sitemap and the links from the
+ * sources' pages all follow from this list.
  */
 
 /**
@@ -60,6 +61,81 @@ export interface Viewer {
     questions: ViewerQuestion[];
 }
 
+/** The explorers' captures, each with the module it is of and what it shows. */
+type Picture = Pick<ViewerPart, 'module' | 'shot' | 'alt'>;
+
+const PLAYS: Picture = {
+    module: 'listening',
+    shot: MODULE_SHOTS.listening.main,
+    alt: 'Ten years of plays, each placed by date and time of day, with totals per hour and per month',
+};
+
+const ARTISTS: Picture = {
+    module: 'listening',
+    shot: MODULE_SHOTS.listening.side,
+    alt: 'Artists as tiles sized by listening time, the most played one the largest',
+};
+
+const DAYS: Picture = {
+    module: 'positions',
+    shot: MODULE_SHOTS.positions.main,
+    alt: 'Every trip of four years, placed by date and time of day, with totals per hour and per month',
+};
+
+const MAP: Picture = {
+    module: 'positions',
+    shot: MODULE_SHOTS.positions.side,
+    alt: 'A city map with several years of trips drawn over it',
+};
+
+const MESSAGES: Picture = {
+    module: 'messages',
+    shot: MODULE_SHOTS.messages.main,
+    alt: 'Seven years of messages, each placed by date and time of day, with totals per hour and per month',
+};
+
+const CHATS: Picture = {
+    module: 'messages',
+    shot: MODULE_SHOTS.messages.side,
+    alt: 'A list of conversations, each with a timeline, its number of messages and the share you wrote',
+};
+
+const ENTRIES: Picture = {
+    module: 'activity',
+    shot: MODULE_SHOTS.activity.main,
+    alt: 'Four years of Google activity, each entry placed by date and time of day, searches in blue and YouTube in orange',
+};
+
+const CHANNELS: Picture = {
+    module: 'activity',
+    shot: MODULE_SHOTS.activity.side,
+    alt: 'YouTube channels as tiles, sized by the number of videos watched',
+};
+
+const WALKS: Picture = {
+    module: 'steps',
+    shot: MODULE_SHOTS.steps.main,
+    alt: 'Every walk of four years, placed by date and time of day, with totals per hour and per month',
+};
+
+const HEARTBEATS: Picture = {
+    module: 'health',
+    shot: MODULE_SHOTS.health.main,
+    alt: 'Four years of heart rate as a grid, one column per day, from blue at night to red during exercise',
+};
+
+const PHOTOS: Picture = {
+    module: 'photos',
+    shot: MODULE_SHOTS.photos.main,
+    alt: 'Four years of photos, each placed by date and time of day, with totals per hour and per month',
+};
+
+const FACES: Picture = {
+    module: 'photos',
+    shot: MODULE_SHOTS.photos.side,
+    alt: 'Faces as dots gathered in groups, one colour per person, with one face enlarged',
+};
+
 /** The one answer every viewer gives in the same words. */
 const UPLOADED: ViewerQuestion = {
     question: 'Is my data uploaded?',
@@ -68,62 +144,6 @@ const UPLOADED: ViewerQuestion = {
 };
 
 export const VIEWERS: Viewer[] = [
-    {
-        id: 'google-timeline',
-        title: 'Google Timeline viewer',
-        seoTitle: 'Google Timeline viewer: open Timeline.json on a map — Buho',
-        description:
-            'Open the Timeline.json your phone exports and see years of places and trips on one map. Android and iPhone, free, no account, and nothing is uploaded.',
-        lede: 'Drop the file your phone exported and see everywhere it recorded you: every stay and every trip, on one map and hour by hour. It opens in your browser, with no account and nothing to install.',
-        drop: {
-            title: 'Drop your Timeline export here',
-            pickTitle: 'Pick your Timeline export',
-            hint: 'Timeline.json from Android, location-history.json from an iPhone.',
-        },
-        parts: [
-            {
-                module: 'positions',
-                title: 'Every trip on one map',
-                body: 'All the days at once, on the same map. Zoom in on a town and the other charts keep only what happened there: which years, at what hours, on foot or by car.',
-                shot: MODULE_SHOTS.positions.side,
-                alt: 'A city map with several years of trips drawn over it',
-                caption: 'Four years of an invented Timeline.',
-            },
-            {
-                module: 'positions',
-                title: 'Every day, hour by hour',
-                body: 'The same trips by date and time of day. A commute draws two bands, a holiday a full column. Pull the ends of the bar charts to keep one summer or only the evenings, and the map follows.',
-                shot: MODULE_SHOTS.positions.main,
-                alt: 'Every trip of four years, placed by date and time of day, with totals per hour and per month',
-                caption: 'The same invented Timeline.',
-            },
-        ],
-        demo: { label: 'Try it with a sample Timeline', module: 'positions' },
-        questions: [
-            {
-                question: 'Where do I get the file?',
-                answer: 'From your phone, in a minute. Timeline is kept there now, and Google Takeout no longer has it.',
-                link: { href: 'sources/google-timeline', label: 'How to export it' },
-            },
-            {
-                question: 'Android or iPhone?',
-                answer: 'Both. The two phones write the same history in two different ways, and Buho reads either one.',
-            },
-            {
-                question: 'Can I open an old Takeout file?',
-                answer: 'No. Records.json and the monthly files Takeout used to give are built differently, and Buho does not read them.',
-            },
-            {
-                question: 'Why does it start so recently?',
-                answer: 'Timeline starts the day you turn it on, and a new one deletes what is older than three months unless you change its settings. The file only has what the phone kept.',
-            },
-            {
-                question: 'Does it name the places?',
-                answer: 'Countries, regions and towns, yes, worked out in your browser. Shops and restaurants, no: the file only has a code for each, and turning it into a name would mean asking Google.',
-            },
-            UPLOADED,
-        ],
-    },
     {
         id: 'spotify',
         title: 'Spotify history viewer',
@@ -138,19 +158,15 @@ export const VIEWERS: Viewer[] = [
         },
         parts: [
             {
-                module: 'listening',
+                ...PLAYS,
                 title: 'Every play since the first',
                 body: 'Each play is a dot, by date and time of day, so ten years fit in one picture. Colour them by device or country, or search a song to see each time you played it.',
-                shot: MODULE_SHOTS.listening.main,
-                alt: 'Ten years of plays, each placed by date and time of day, with totals per hour and per month',
                 caption: 'Ten years of an invented listener.',
             },
             {
-                module: 'listening',
+                ...ARTISTS,
                 title: 'Artists, albums and tracks',
                 body: 'Every artist is a tile, as big as the time you gave it, or the number of plays. Click one for its albums, then their tracks. It follows the dates and hours you keep, so one summer has its own.',
-                shot: MODULE_SHOTS.listening.side,
-                alt: 'Artists as tiles sized by listening time, the most played one the largest',
                 caption: 'The same invented listener, with real artists.',
             },
         ],
@@ -182,6 +198,316 @@ export const VIEWERS: Viewer[] = [
         ],
     },
     {
+        id: 'deezer',
+        title: 'Deezer history viewer',
+        seoTitle: 'Deezer listening history viewer: open the .xlsx — Buho',
+        description:
+            'Open the .xlsx Deezer sends with your personal data and see your listening history by artist, hour and year. Free, no login, and nothing is uploaded.',
+        lede: 'Drop the workbook Deezer sent you and see your listening history as charts instead of rows: what, when, for how long and on which device. It opens in your browser, with no login and nothing to install.',
+        drop: {
+            title: 'Drop your Deezer export here',
+            pickTitle: 'Pick your Deezer export',
+            hint: 'The .xlsx workbook, as it arrives.',
+        },
+        parts: [
+            {
+                ...PLAYS,
+                title: 'Every play by date and hour',
+                body: 'Each play is a dot, by date and time of day, so the whole history fits in one picture. Colour them by device or by weekday, or search a song to see each time you played it.',
+                caption: 'Ten years of an invented listener, on Spotify.',
+            },
+            {
+                ...ARTISTS,
+                title: 'Artists, albums and tracks',
+                body: 'Every artist is a tile, as big as the time you gave it, or the number of plays. Click one for its albums, then their tracks. It follows the dates and hours you keep, so one summer has its own.',
+                caption: 'The same invented listener, with real artists.',
+            },
+        ],
+        questions: [
+            {
+                question: 'Where do I get the export?',
+                answer: 'From your Deezer account, by asking for your personal data. The email usually takes a few days.',
+                link: { href: 'sources/deezer', label: 'How to request it' },
+            },
+            {
+                question: 'Why are whole years missing?',
+                answer: 'Deezer’s history is partial. Expect a few thousand plays, with gaps. Buho shows what is in the file and cannot fill them.',
+            },
+            {
+                question: 'What are the other sheets?',
+                answer: 'Favourites, playlists and settings. Buho only reads the listening history, one row per play.',
+            },
+            {
+                question: 'Do I have to log in to Deezer?',
+                answer: 'No. Buho reads the file and never asks Deezer for anything.',
+            },
+            {
+                question: 'Can I add Spotify or Last.fm?',
+                answer: 'Yes, they go in the same charts. A song that Deezer also sent to Last.fm counts once.',
+            },
+            UPLOADED,
+        ],
+    },
+    {
+        id: 'lastfm',
+        title: 'Last.fm scrobbles viewer',
+        seoTitle: 'Last.fm scrobbles viewer: open the exported .json — Buho',
+        description:
+            'Open your exported Last.fm scrobbles, as JSON, and see every one since the first by artist, hour and year. Free, no login, and nothing is uploaded.',
+        lede: 'Drop the .json of your scrobbles and see every track you played since the first, whatever player it came from. It opens in your browser, with no login and nothing to install.',
+        drop: {
+            title: 'Drop your scrobbles here',
+            pickTitle: 'Pick your scrobbles',
+            hint: 'The .json file from the export tool, or several of them.',
+        },
+        parts: [
+            {
+                ...PLAYS,
+                title: 'Every scrobble since the first',
+                body: 'Each scrobble is a dot, by date and time of day, so fifteen years fit in one picture. Search a song to see each time you played it, or keep only the nights.',
+                caption: 'Ten years of an invented listener, on Spotify.',
+            },
+            {
+                ...ARTISTS,
+                title: 'Artists, albums and tracks',
+                body: 'Every artist is a tile, as big as the number of times you played it. Click one for its albums, then their tracks. It follows the dates and hours you keep, so any year has its own chart.',
+                caption:
+                    'The same invented listener, by listening time, which Last.fm does not record.',
+            },
+        ],
+        questions: [
+            {
+                question: 'Where do I get the file?',
+                answer: 'Last.fm has no export of its own. A community tool downloads your scrobbles from your username alone, and saves them as JSON.',
+                link: { href: 'sources/lastfm', label: 'How to export them' },
+            },
+            {
+                question: 'Can I open a CSV?',
+                answer: 'No. The same tool also writes CSV and XML, but Buho only reads its JSON.',
+            },
+            {
+                question: 'Why not just ask for my username?',
+                answer: 'Because Buho would have to go and ask Last.fm. It only reads the files you give it, and sends nothing to anyone.',
+            },
+            {
+                question: 'How long did I listen?',
+                answer: 'The file does not say. A scrobble has the track and the time, not the length, so Buho counts plays.',
+            },
+            {
+                question: 'Can I add my Spotify history?',
+                answer: 'Yes. A song Spotify sent to Last.fm counts once, and Spotify’s version is the one kept, since it has the length.',
+                link: { href: 'viewer/spotify', label: 'Spotify history viewer' },
+            },
+            UPLOADED,
+        ],
+    },
+    {
+        id: 'google-timeline',
+        title: 'Google Timeline viewer',
+        seoTitle: 'Google Timeline viewer: open Timeline.json on a map — Buho',
+        description:
+            'Open the Timeline.json your phone exports and see years of places and trips on one map. Android and iPhone, free, no account, and nothing is uploaded.',
+        lede: 'Drop the file your phone exported and see everywhere it recorded you: every stay and every trip, on one map and hour by hour. It opens in your browser, with no account and nothing to install.',
+        drop: {
+            title: 'Drop your Timeline export here',
+            pickTitle: 'Pick your Timeline export',
+            hint: 'Timeline.json from Android, location-history.json from an iPhone.',
+        },
+        parts: [
+            {
+                ...MAP,
+                title: 'Every trip on one map',
+                body: 'All the days at once, on the same map. Zoom in on a town and the other charts keep only what happened there: which years, at what hours, on foot or by car.',
+                caption: 'Four years of an invented Timeline.',
+            },
+            {
+                ...DAYS,
+                title: 'Every day, hour by hour',
+                body: 'The same trips by date and time of day. A commute draws two bands, a holiday a full column. Pull the ends of the bar charts to keep one summer or only the evenings, and the map follows.',
+                caption: 'The same invented Timeline.',
+            },
+        ],
+        demo: { label: 'Try it with a sample Timeline', module: 'positions' },
+        questions: [
+            {
+                question: 'Where do I get the file?',
+                answer: 'From your phone, in a minute. Timeline is kept there now, and Google Takeout no longer has it.',
+                link: { href: 'sources/google-timeline', label: 'How to export it' },
+            },
+            {
+                question: 'Android or iPhone?',
+                answer: 'Both. The two phones write the same history in two different ways, and Buho reads either one.',
+            },
+            {
+                question: 'Can I open an old Takeout file?',
+                answer: 'No. Records.json and the monthly files Takeout used to give are built differently, and Buho does not read them.',
+            },
+            {
+                question: 'Why does it start so recently?',
+                answer: 'Timeline starts the day you turn it on, and a new one deletes what is older than three months unless you change its settings. The file only has what the phone kept.',
+            },
+            {
+                question: 'Does it name the places?',
+                answer: 'Countries, regions and towns, yes, worked out in your browser. Shops and restaurants, no: the file only has a code for each, and turning it into a name would mean asking Google.',
+            },
+            UPLOADED,
+        ],
+    },
+    {
+        id: 'strava',
+        title: 'Strava archive viewer',
+        seoTitle: 'Strava archive viewer: every GPX and FIT on one map — Buho',
+        description:
+            'Open the .zip of your Strava archive and see every run, ride and hike on one map, .gpx, .fit and .tcx alike. Free, no login, and nothing is uploaded.',
+        lede: 'Drop the .zip Strava sent you and see every run, ride and hike you recorded, all on one map. It opens in your browser, with no login and nothing to install.',
+        drop: {
+            title: 'Drop your Strava archive here',
+            pickTitle: 'Pick your Strava archive',
+            hint: 'The .zip as it arrives, or loose .gpx, .fit and .tcx files.',
+        },
+        parts: [
+            {
+                ...MAP,
+                title: 'Every activity on one map',
+                body: 'All of them at once, on the same map. Zoom in on a forest or a town and the other charts keep only what you recorded there. Filter by sport, speed or year.',
+                caption: 'The same map, with an invented Google Timeline.',
+            },
+            {
+                ...DAYS,
+                title: 'Every activity by date and hour',
+                body: 'The same tracks by date and time of day: the morning runs, the Sunday rides, the winters with nothing. Pull the ends of the bar charts to keep one season or one hour, and the map follows.',
+                caption: 'The same invented Timeline, which records all day.',
+            },
+        ],
+        questions: [
+            {
+                question: 'Where do I get the archive?',
+                answer: 'From your Strava account, with Request Your Archive. The email usually arrives within a few minutes.',
+                link: { href: 'sources/strava', label: 'How to request it' },
+            },
+            {
+                question: 'Do I have to unzip it?',
+                answer: 'No. Strava also compresses most of the files inside one by one, as .fit.gz or .gpx.gz. Buho opens those too.',
+            },
+            {
+                question: 'Can I open a single GPX file?',
+                answer: 'Yes, one or several, from Strava or elsewhere. Each point needs its time, so a route you planned but never recorded shows nothing.',
+            },
+            {
+                question: 'I also use a Garmin watch. Will it count twice?',
+                answer: 'No. Drop both exports: where they recorded the same activity, Buho counts it once.',
+                link: { href: 'viewer/garmin', label: 'Garmin data viewer' },
+            },
+            {
+                question: 'What does it leave out?',
+                answer: 'Titles, photos, kudos, segments and followers. Indoor sessions too, since they have no position.',
+            },
+            UPLOADED,
+        ],
+    },
+    {
+        id: 'arc',
+        title: 'Arc Timeline viewer',
+        seoTitle: 'Arc Timeline viewer: open your .json.gz export — Buho',
+        description:
+            'Open the .json.gz files Arc Timeline exports and see years of visits and trips on one map, on your computer. Free, no account, and nothing is uploaded.',
+        lede: 'Drop the files Arc exported and see all of your timeline at once, every visit and every trip, on a bigger screen than the phone’s. It opens in your browser, with no account and nothing to install.',
+        drop: {
+            title: 'Drop your Arc export here',
+            pickTitle: 'Pick your Arc export',
+            hint: 'The whole folder, or the .json.gz files, one per month or per day.',
+        },
+        parts: [
+            {
+                ...MAP,
+                title: 'Every trip on one map',
+                body: 'All the months at once, on the same map. Zoom in on a town and the other charts keep only what happened there, on foot, by bike, by train or by car.',
+                caption: 'The same map, with an invented Google Timeline.',
+            },
+            {
+                ...DAYS,
+                title: 'Every day, hour by hour',
+                body: 'Visits and trips by date and time of day. A commute draws two bands, a holiday a full column. Pull the ends of the bar charts to keep one summer or only the evenings, and the map follows.',
+                caption: 'The same invented Timeline.',
+            },
+        ],
+        questions: [
+            {
+                question: 'Where do I get the files?',
+                answer: 'From the app’s settings, under exports. Arc writes them to iCloud Drive, one per month or per day.',
+                link: { href: 'sources/arc', label: 'How to export them' },
+            },
+            {
+                question: 'JSON or GPX?',
+                answer: 'JSON. It has the visits as well as the trips, and how you travelled.',
+            },
+            {
+                question: 'Do I have to unzip the .gz files?',
+                answer: 'No. If your Mac already did, the .json files work too. A day that is in both a daily and a monthly file counts once.',
+            },
+            {
+                question: 'Does it keep the names of my places?',
+                answer: 'Not yet. Buho works out the country, region and town by itself, in your browser, but does not read the names you gave in Arc.',
+            },
+            {
+                question: 'Does it draw every point?',
+                answer: 'No. Arc takes one every second or two, millions over a few years. Buho keeps about one every thirty seconds, more when you go fast, and the route looks the same.',
+            },
+            UPLOADED,
+        ],
+    },
+    {
+        id: 'dawarich',
+        title: 'Dawarich export viewer',
+        seoTitle: 'Dawarich export viewer: open the .zip or GeoJSON — Buho',
+        description:
+            'Open a Dawarich export, the whole account as .zip or one period as GeoJSON, and see it on one map. Free, no server, and nothing is uploaded.',
+        lede: 'Drop a Dawarich export and look at your location history without the server: every trip and every stay, on one map and hour by hour. It opens in your browser, with no account and nothing to install.',
+        drop: {
+            title: 'Drop your Dawarich export here',
+            pickTitle: 'Pick your Dawarich export',
+            hint: 'The .zip of your account, or the GeoJSON of a period.',
+        },
+        parts: [
+            {
+                ...MAP,
+                title: 'All of it on one map',
+                body: 'Every position of the export, on the same map. Zoom in on a town and the other charts keep only what happened there: which years, at what hours, how fast.',
+                caption: 'The same map, with an invented Google Timeline.',
+            },
+            {
+                ...DAYS,
+                title: 'Trips and stays, hour by hour',
+                body: 'Dawarich exports bare positions. Buho works out from the gaps between them when you stayed somewhere and when you moved, then places both by date and time of day.',
+                caption: 'The same invented Timeline.',
+            },
+        ],
+        questions: [
+            {
+                question: 'Where do I get the export?',
+                answer: 'In your account settings, with Export my data. The file is ready after a few minutes.',
+                link: { href: 'sources/dawarich', label: 'How to export it' },
+            },
+            {
+                question: 'GeoJSON or GPX?',
+                answer: 'GeoJSON, if you export a single period. Buho does not read Dawarich’s GPX: it no longer says where each point came from.',
+            },
+            {
+                question: 'I imported a Google Timeline into it. Is it there?',
+                answer: 'With the .zip, yes, if it came from your phone: the archive still has the file you imported, and Buho reads that one. An older Takeout file, such as Records.json, is not read.',
+            },
+            {
+                question: 'Does it use Dawarich’s visits and trips?',
+                answer: 'No, nor its statistics. The visits are suggestions, so Buho starts from the positions.',
+            },
+            {
+                question: 'Are the hours right when I travel?',
+                answer: 'Nearly. The export only has universal time. At home Buho uses your computer’s clock; far from it, it goes by the longitude, and can be an hour or so off.',
+            },
+            UPLOADED,
+        ],
+    },
+    {
         id: 'whatsapp',
         title: 'WhatsApp chat viewer',
         seoTitle: 'WhatsApp chat viewer: open an exported .txt or .zip — Buho',
@@ -195,19 +521,15 @@ export const VIEWERS: Viewer[] = [
         },
         parts: [
             {
-                module: 'messages',
+                ...CHATS,
                 title: 'The chats, to read and search',
                 body: 'Each chat is a line, from its first message to its last. Click one to read it in bubbles, as on the phone. Search a word and it looks through all of them; click a result to open the chat there.',
-                shot: MODULE_SHOTS.messages.side,
-                alt: 'A list of conversations, each with a timeline, its number of messages and the share you wrote',
                 caption: 'Invented people, some of them on Messenger and Instagram.',
             },
             {
-                module: 'messages',
+                ...MESSAGES,
                 title: 'Every message by date and hour',
                 body: 'Each message is a dot. Colour them by who wrote or by length, keep one person, one year or only the nights, and see which messages are left.',
-                shot: MODULE_SHOTS.messages.main,
-                alt: 'Seven years of messages, each placed by date and time of day, with totals per hour and per month',
                 caption: 'The same invented people.',
             },
         ],
@@ -238,6 +560,266 @@ export const VIEWERS: Viewer[] = [
         ],
     },
     {
+        id: 'messenger',
+        title: 'Messenger chat viewer',
+        seoTitle: 'Messenger chat viewer: open the JSON export — Buho',
+        description:
+            'Open your Facebook Messenger export, encrypted chats included, to read it, search it and see who wrote when. Free, no account, and nothing is uploaded.',
+        lede: 'Drop the .zip files Meta sent you to read your Messenger chats, search them, and see who wrote what and when. It opens in your browser, with no account and nothing to install.',
+        drop: {
+            title: 'Drop your Messenger exports here',
+            pickTitle: 'Pick your Messenger exports',
+            hint: 'Every .zip Meta sent you, or the unzipped folders. In JSON, not HTML.',
+        },
+        parts: [
+            {
+                ...CHATS,
+                title: 'The chats, to read and search',
+                body: 'Each chat is a line, from its first message to its last. Click one to read it in bubbles, with its reactions. Search a word and it looks through all of them; click a result to open the chat there.',
+                caption: 'Invented people, some of them on Instagram and WhatsApp.',
+            },
+            {
+                ...MESSAGES,
+                title: 'Every message by date and hour',
+                body: 'Each message is a dot. Colour them by who wrote or by length, keep one person, one year or only the nights, and see which messages are left.',
+                caption: 'The same invented people.',
+            },
+        ],
+        demo: { label: 'Try it with sample chats', module: 'messages' },
+        questions: [
+            {
+                question: 'Where do I get the export?',
+                answer: 'From Meta, in two downloads: one for the encrypted chats, one for the older chats and the groups. Both usually arrive within a few hours.',
+                link: { href: 'sources/messenger', label: 'How to request them' },
+            },
+            {
+                question: 'Why do my chats stop in 2023 or 2024?',
+                answer: 'That is when Meta encrypted them. What came after is in the second download, which asks for your Messenger PIN. Drop both, and each chat is whole again.',
+            },
+            {
+                question: 'Can it open the HTML version?',
+                answer: 'No, only JSON. The format is one of the settings of the request, so ask Meta again if yours came as web pages.',
+            },
+            {
+                question: 'Why are the accents and emoji broken in the files?',
+                answer: 'Meta encodes them wrongly in its JSON, so “café” reads “cafÃ©” in a text editor. Buho puts them right.',
+            },
+            {
+                question: 'Does it show the photos?',
+                answer: 'No. A photo or a voice message keeps its place in the chat, without the picture or the sound. So ask for low media quality: the download is smaller and Buho shows the same.',
+            },
+            UPLOADED,
+        ],
+    },
+    {
+        id: 'instagram',
+        title: 'Instagram messages viewer',
+        seoTitle: 'Instagram DM viewer: open your messages export — Buho',
+        description:
+            'Open the messages of your Instagram export, in JSON, to read your DMs, search them and see who wrote when. Free, no login, and nothing is uploaded.',
+        lede: 'Drop the .zip Instagram sent you to read your direct messages, search them, and see who wrote what and when. It opens in your browser, with no login and nothing to install.',
+        drop: {
+            title: 'Drop your Instagram export here',
+            pickTitle: 'Pick your Instagram export',
+            hint: 'The .zip as it arrives, or the unzipped folder. In JSON, not HTML.',
+        },
+        parts: [
+            {
+                ...CHATS,
+                title: 'Your DMs, to read and search',
+                body: 'Each chat is a line, from its first message to its last. Click one to read it in bubbles, with its reactions. Search a word and it looks through all of them; click a result to open the chat there.',
+                caption: 'Invented people, some of them on Messenger and WhatsApp.',
+            },
+            {
+                ...MESSAGES,
+                title: 'Every message by date and hour',
+                body: 'Each message is a dot. Colour them by who wrote, or by type to see how many are a shared link. Keep one person, one year or only the nights, and see which messages are left.',
+                caption: 'The same invented people.',
+            },
+        ],
+        demo: { label: 'Try it with sample chats', module: 'messages' },
+        questions: [
+            {
+                question: 'Where do I get the export?',
+                answer: 'From Instagram’s Accounts Center, by ticking Messages. The email usually arrives within a few hours.',
+                link: { href: 'sources/instagram', label: 'How to request it' },
+            },
+            {
+                question: 'Can it open the HTML version?',
+                answer: 'No, only JSON. The format is one of the settings of the request, so ask Instagram again if yours came as web pages.',
+            },
+            {
+                question: 'What about likes, stories and followers?',
+                answer: 'Buho leaves them out. It only reads the messages, so there is no need to tick anything else.',
+            },
+            {
+                question: 'Can I open a single conversation?',
+                answer: 'Yes, its message_1.json opens alone. But nothing in it says it comes from Instagram, so drop the whole .zip if you can.',
+            },
+            {
+                question: 'Does it show the photos and the reels?',
+                answer: 'No. A photo keeps its place in the chat without the picture, and a shared post or reel shows its link.',
+            },
+            UPLOADED,
+        ],
+    },
+    {
+        id: 'telegram',
+        title: 'Telegram chat viewer',
+        seoTitle: 'Telegram export viewer: open result.json — Buho',
+        description:
+            'Open the result.json Telegram Desktop exports to read your chats, search them and see who wrote when. Free, no account, and nothing is uploaded.',
+        lede: 'Drop the result.json from Telegram Desktop to read your chats, search them, and see who wrote what and when. The whole account or a single chat. It opens in your browser, with no account and nothing to install.',
+        drop: {
+            title: 'Drop your Telegram export here',
+            pickTitle: 'Pick your Telegram export',
+            hint: 'result.json, or the DataExport folder it is in.',
+        },
+        parts: [
+            {
+                ...CHATS,
+                title: 'The chats, to read and search',
+                body: 'Each chat is a line, from its first message to its last. Click one to read it in bubbles, with its reactions. Search a word and it looks through all of them; click a result to open the chat there.',
+                caption: 'Invented people, on Messenger, Instagram and WhatsApp.',
+            },
+            {
+                ...MESSAGES,
+                title: 'Every message by date and hour',
+                body: 'Each message is a dot. Colour them by who wrote or by length, keep one person, one year or only the nights, and see which messages are left.',
+                caption: 'The same invented people.',
+            },
+        ],
+        questions: [
+            {
+                question: 'How do I export my chats?',
+                answer: 'From Telegram Desktop, on a computer, in the JSON format. The phone apps have no export.',
+                link: { href: 'sources/telegram', label: 'Step by step' },
+            },
+            {
+                question: 'Can it open the HTML version?',
+                answer: 'No. Telegram Desktop offers HTML first, which any browser opens by itself. Buho needs the other choice, machine-readable JSON.',
+            },
+            {
+                question: 'The file is too big for my editor. Will it open?',
+                answer: 'It should. Telegram writes the whole account in a single file, and Buho reads it one message at a time.',
+            },
+            {
+                question: 'Are the channels and bots in it?',
+                answer: 'No, nor your saved messages. Buho keeps the chats between people: private ones and groups, including those you left.',
+            },
+            {
+                question: 'Does it show the photos?',
+                answer: 'No. A photo or a voice message keeps its place in the chat, without the picture or the sound. So untick the media when you export: it takes minutes instead of hours.',
+            },
+            UPLOADED,
+        ],
+    },
+    {
+        id: 'imessage',
+        title: 'iMessage viewer',
+        seoTitle: 'iMessage viewer: open chat.db, read and search it — Buho',
+        description:
+            'Open chat.db, the Messages database of your Mac or iPhone backup, to read and search every iMessage and SMS. Free, no account, and nothing is uploaded.',
+        lede: 'Drop a copy of chat.db, the file where your Mac keeps every iMessage and SMS, to read them, search them, and see who wrote what and when. It opens in your browser, with no account and nothing to install.',
+        drop: {
+            title: 'Drop chat.db here',
+            pickTitle: 'Pick chat.db',
+            hint: 'With chat.db-wal if it is there. An iPhone backup’s sms.db works too.',
+        },
+        parts: [
+            {
+                ...CHATS,
+                title: 'The conversations, to read and search',
+                body: 'Each conversation is a line, from its first message to its last, iMessage and SMS together. Click one to read it in bubbles, with its reactions. Search a word and it looks through all of them.',
+                caption: 'Invented people, on Messenger, Instagram and WhatsApp.',
+            },
+            {
+                ...MESSAGES,
+                title: 'Every message by date and hour',
+                body: 'Each message is a dot. Colour them by who wrote or by length, keep one person, one year or only the nights, and see which messages are left.',
+                caption: 'The same invented people.',
+            },
+        ],
+        questions: [
+            {
+                question: 'Where is chat.db?',
+                answer: 'On your Mac, in the Messages folder of your Library, which the Finder hides.',
+                link: { href: 'sources/imessage', label: 'How to copy it' },
+            },
+            {
+                question: 'Why do I see numbers and not names?',
+                answer: 'There are no names in the file. The Mac keeps your contacts elsewhere, so people appear as their phone number or email address.',
+            },
+            {
+                question: 'What if I have no Mac?',
+                answer: 'An iPhone backup made on a computer has the same database, under a long code instead of a name. The backup must not be encrypted.',
+                link: { href: 'sources/imessage', label: 'Where to find it' },
+            },
+            {
+                question: 'Why do the latest messages not show?',
+                answer: 'They are in chat.db-wal until Messages moves them into chat.db. Copy both files and drop them together.',
+            },
+            {
+                question: 'Does it show the photos?',
+                answer: 'No. They are in another folder, not in the database. A photo keeps its place in the conversation, without the picture.',
+            },
+            UPLOADED,
+        ],
+    },
+    {
+        id: 'google-activity',
+        title: 'Google My Activity viewer',
+        seoTitle: 'Google My Activity viewer: open your Takeout JSON — Buho',
+        description:
+            'Open the My Activity JSON of a Google Takeout and see years of searches, YouTube videos and Maps lookups. Free, no account, and nothing is uploaded.',
+        lede: 'Drop your Google Takeout and see what you searched, watched and looked up over the years, YouTube, Search and Maps on one timeline. It opens in your browser, with no account and nothing to install.',
+        drop: {
+            title: 'Drop your Takeout here',
+            pickTitle: 'Pick your Takeout',
+            hint: 'Every .zip, the unzipped folder, or MyActivity.json alone. In JSON, not HTML.',
+        },
+        parts: [
+            {
+                ...ENTRIES,
+                title: 'Every search and every video',
+                body: 'Each entry is a dot, by date and time of day, in the colour of its service. Search a word to see each time you looked it up. Ctrl+click a dot (⌘ on a Mac) to open the video or the search again.',
+                caption: 'Four years of an invented Google account.',
+            },
+            {
+                ...CHANNELS,
+                title: 'Channels, words and sites',
+                body: 'Click YouTube for the channels you watch and their videos, Search for the words you look up and the sites you opened. It follows the dates and hours you keep, so the evenings have their own channels.',
+                caption: 'The channels of the same invented account.',
+            },
+        ],
+        demo: { label: 'Try it with a sample account', module: 'activity' },
+        questions: [
+            {
+                question: 'Where do I get the export?',
+                answer: 'From Google Takeout, by ticking My Activity alone. It takes from a few minutes to a few hours.',
+                link: { href: 'sources/google-activity', label: 'How to request it' },
+            },
+            {
+                question: 'Mine came as HTML. What now?',
+                answer: 'Ask again: HTML is what Takeout gives unless you change it, and Buho only reads JSON. The choice is under Multiple formats, on the My Activity row.',
+            },
+            {
+                question: 'Does it open the rest of a Takeout?',
+                answer: 'You can drop all of it, but Buho only reads My Activity and the YouTube history. Mail, photos, Drive and the rest are left alone.',
+            },
+            {
+                question: 'Does my account’s language matter?',
+                answer: 'Yes. In English, Buho tells a video you watched from a search you made. In another language every entry is there, in Google’s own words, but they are sorted by service only.',
+            },
+            {
+                question: 'Does it show where I was?',
+                answer: 'Only that some searches carry a rough location. For the places you went to, Google has another export, from your phone.',
+                link: { href: 'viewer/google-timeline', label: 'Google Timeline viewer' },
+            },
+            UPLOADED,
+        ],
+    },
+    {
         id: 'apple-health',
         title: 'Apple Health data viewer',
         seoTitle: 'Apple Health viewer: open export.zip or export.xml — Buho',
@@ -251,19 +833,15 @@ export const VIEWERS: Viewer[] = [
         },
         parts: [
             {
-                module: 'steps',
+                ...WALKS,
                 title: 'Steps, and how you walk',
                 body: 'The iPhone notes your steps every few minutes, not only a daily total, so you can see at what time you walk. It also measures how fast you go and how long your steps are, and you can filter by both.',
-                shot: MODULE_SHOTS.steps.main,
-                alt: 'Every walk of four years, placed by date and time of day, with totals per hour and per month',
                 caption: 'Four years of an invented watch, a Garmin.',
             },
             {
-                module: 'health',
+                ...HEARTBEATS,
                 title: 'Heart rate, breathing and sleep',
                 body: 'Each day is a column and each five minutes a row, so years fit in one picture. Switch from heart rate to breathing, heart rate variability, or sleep with its stages.',
-                shot: MODULE_SHOTS.health.main,
-                alt: 'Four years of heart rate as a grid, one column per day, from blue at night to red during exercise',
                 caption: 'The same invented watch.',
             },
         ],
@@ -307,27 +885,21 @@ export const VIEWERS: Viewer[] = [
         },
         parts: [
             {
-                module: 'health',
+                ...HEARTBEATS,
                 title: 'Heart rate, stress and sleep',
                 body: 'The watch writes a reading every few minutes, day and night. Here each day is a column and each five minutes a row, so years of heart rate fit in one picture. Switch it to stress, breathing, heart rate variability or sleep, or zoom into a few weeks.',
-                shot: MODULE_SHOTS.health.main,
-                alt: 'Four years of heart rate as a grid, one column per day, from blue at night to red during exercise',
                 caption: 'Four years of an invented watch.',
             },
             {
-                module: 'steps',
+                ...WALKS,
                 title: 'Steps by the hour',
                 body: 'The export has many small counts a day, not only a daily total. So you can see at what time you walk, how fast, and how many of your steps are running, then filter by hour, weekday or year.',
-                shot: MODULE_SHOTS.steps.main,
-                alt: 'Every walk of four years, placed by date and time of day, with totals per hour and per month',
                 caption: 'The same invented watch.',
             },
             {
-                module: 'positions',
+                ...MAP,
                 title: 'GPS tracks on one map',
                 body: 'Every activity recorded outdoors, all on the same map, with a position every second or two. Filter by sport, speed, hour or year. Treadmill and pool sessions have no position, so they are not on it.',
-                shot: MODULE_SHOTS.positions.side,
-                alt: 'A city map with several years of routes drawn over it',
                 caption: 'The same map, with an invented Google Timeline.',
             },
         ],
@@ -355,6 +927,58 @@ export const VIEWERS: Viewer[] = [
                 question: 'What does it leave out?',
                 answer: 'The scores Garmin works out for you, such as VO2 max. Sleep stages too: a night goes from falling asleep to waking up, because the export only has the total of each stage and not its hours.',
             },
+        ],
+    },
+    {
+        id: 'apple-photos',
+        title: 'Apple Photos library viewer',
+        seoTitle: 'Apple Photos library viewer: scores and faces — Buho',
+        description:
+            'Open a Mac’s Photos library and see what the app never shows: a score for every picture, and every face it found. Free, and nothing is uploaded.',
+        lede: 'Drop your Photos Library to see what Photos writes down about your pictures and never shows: 27 scores for each one, the faces it found, and its guesses about them. It opens in your browser, with no account and nothing to install.',
+        drop: {
+            title: 'Drop your Photos Library here',
+            pickTitle: 'Pick your Photos Library',
+            hint: 'From the Pictures folder of your Mac. Photos.sqlite alone works too, without the pictures.',
+        },
+        parts: [
+            {
+                ...PHOTOS,
+                title: 'Every picture by date and hour',
+                body: 'Each picture is a dot; point at one to see it. Filter by camera, by the app it came from, or by score, to find the best lit, or those Photos counts as failures.',
+                caption: 'Four years of an invented library.',
+            },
+            {
+                ...FACES,
+                title: 'The faces it found',
+                body: 'Every face is a dot, and those Photos finds alike sit together. Go through one person’s faces, with the age group, the smile or the glasses Photos guessed for each.',
+                caption: 'The same invented library, with drawn faces.',
+            },
+        ],
+        demo: { label: 'Try it with a sample library', module: 'photos' },
+        questions: [
+            {
+                question: 'Where is the library?',
+                answer: 'In the Pictures folder of your Mac, as Photos Library. There is nothing to export.',
+                link: { href: 'sources/apple-photos', label: 'How to find it' },
+            },
+            {
+                question: 'Does it open the pictures?',
+                answer: 'Only the small previews Photos made, one at a time as they come on screen. Buho never opens the originals, and changes nothing.',
+            },
+            {
+                question: 'What if my pictures are in iCloud?',
+                answer: 'It works the same: the database and the previews are on the Mac, with everything your iPhone syncs to it.',
+            },
+            {
+                question: 'Are the scores and the guesses right?',
+                answer: 'They are Apple’s, shown as they are. Apple names the scores and explains none, and a guess about a face can be wrong.',
+            },
+            {
+                question: 'What does it leave out?',
+                answer: 'Albums, captions, the bin and the Hidden album. The library has to come from macOS Catalina or later.',
+            },
+            UPLOADED,
         ],
     },
 ];

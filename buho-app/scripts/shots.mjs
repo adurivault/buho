@@ -132,7 +132,11 @@ const PAGES = [
         shots: [
             wholePage('activity'),
             { file: 'activity-constellation', region: '.constellation-layout' },
-            { file: 'activity-services', region: 'section[aria-label="Treemap"]' },
+            {
+                file: 'activity-channels',
+                region: 'section[aria-label="Treemap"]',
+                before: openChannels,
+            },
         ],
     },
     {
@@ -312,6 +316,13 @@ async function settle(page) {
     await page.waitForLoadState('networkidle');
     await page.evaluate(() => document.fonts.ready);
     await page.waitForTimeout(2000);
+}
+
+/** The treemap, opened on YouTube: its top level is three services and nothing in them. */
+async function openChannels(page) {
+    await page.locator('.treemap-explorer g.tile', { hasText: 'watched' }).last().click();
+    // Off the chart, so no tile is highlighted.
+    await page.mouse.move(400, 5);
 }
 
 /** The health raster, switched to another signal. */

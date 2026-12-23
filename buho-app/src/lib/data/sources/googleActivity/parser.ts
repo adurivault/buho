@@ -18,10 +18,11 @@ function wallClock(iso: string): { timestamp: string; date: string } | null {
     return { timestamp: localTimestamp(d), date: localDate(d) };
 }
 
+/** Takeout names the services in the account's language, so any alphabet's letters are kept. */
 function slug(value: string): string {
     return value
         .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/[^\p{L}\p{M}\p{N}]+/gu, '-')
         .replace(/^-+|-+$/g, '');
 }
 

@@ -27,7 +27,7 @@ export type ShotFile =
     | 'listening-artists'
     | 'positions-map'
     | 'messages-conversations'
-    | 'activity-services'
+    | 'activity-channels'
     | 'steps-cadence'
     | 'health-heart-rate'
     | 'health-stress'
@@ -93,7 +93,7 @@ export const MODULE_SHOTS: Record<ModuleId, Preview & { page: Shot }> = {
     activity: {
         page: page('activity'),
         main: constellation('activity'),
-        side: { file: 'activity-services', focus: 'center' },
+        side: { file: 'activity-channels', focus: 'center 80%' },
     },
     steps: {
         page: page('steps'),
