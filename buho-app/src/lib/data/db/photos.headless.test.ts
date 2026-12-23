@@ -416,6 +416,7 @@ describe('the calendar’s reads', () => {
     const loaded: LoadedModules = {
         listening: false,
         positions: false,
+        watching: false,
         messages: false,
         activity: false,
         steps: false,

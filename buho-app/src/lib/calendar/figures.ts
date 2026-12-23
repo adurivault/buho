@@ -15,6 +15,7 @@ import { restingBpm, type DayTimeline } from './timeline';
 export const CALENDAR_ORDER: ModuleId[] = [
     'positions',
     'listening',
+    'watching',
     'messages',
     'activity',
     'photos',
@@ -39,6 +40,8 @@ export function yearTotalText(module: ModuleId, total: number, measure: Measure)
     switch (module) {
         case 'listening':
             return measure === 'plays' ? plural(total, 'play') : formatDuration(total);
+        case 'watching':
+            return formatDuration(total);
         case 'positions':
             return `${count(total)} km`;
         case 'messages':
@@ -63,6 +66,8 @@ export function laneTotalText(module: ModuleId, total: number, measure: Measure)
     switch (module) {
         case 'listening':
             return measure === 'plays' ? plural(total, 'play') : formatDuration(total);
+        case 'watching':
+            return formatDuration(total);
         case 'positions':
             return `${count(total)} km`;
         case 'health':
@@ -77,6 +82,8 @@ export function dayFigureText(module: ModuleId, value: number, context: FigureCo
     switch (module) {
         case 'listening':
             return context.measure === 'plays' ? plural(value, 'play') : formatDuration(value);
+        case 'watching':
+            return formatDuration(value);
         case 'positions':
             return `${(Math.round(value * 10) / 10).toLocaleString()} km`;
         case 'messages':
@@ -116,6 +123,11 @@ export function dayTrackText(
             if (context.measure === 'plays') return plural(plays.length, 'play');
             return formatDuration(plays.reduce((sum, play) => sum + (play.minutes ?? 0), 0));
         }
+        case 'watching': {
+            const viewings = day.watching ?? [];
+            if (viewings.length === 0) return null;
+            return formatDuration(viewings.reduce((sum, viewing) => sum + viewing.minutes, 0));
+        }
         case 'messages': {
             const total = (day.messages ?? []).reduce((sum, row) => sum + row.count, 0);
             return total > 0 ? count(total) : null;
@@ -149,6 +161,7 @@ export function dayTrackText(
 export function emptyTrackText(module: ModuleId, covered: boolean, measure: Measure): string {
     if (!covered || !SILENCE_IS_ZERO[module]) return '—';
     if (module === 'listening') return measure === 'plays' ? '0 plays' : formatDuration(0);
+    if (module === 'watching') return formatDuration(0);
     return '0';
 }
 
@@ -157,6 +170,8 @@ export function laneUnit(module: ModuleId, measure: Measure): string {
     switch (module) {
         case 'listening':
             return measure === 'plays' ? 'Plays a day' : 'Time listened a day';
+        case 'watching':
+            return 'Time watched a day';
         case 'positions':
             return 'Kilometres travelled a day, square-root scale';
         case 'messages':
@@ -180,6 +195,8 @@ export function axisTopText(module: ModuleId, top: number, measure: Measure): st
     switch (module) {
         case 'listening':
             return measure === 'plays' ? count(top) : formatDuration(top);
+        case 'watching':
+            return formatDuration(top);
         case 'positions':
             return `${count(top)} km`;
         default:

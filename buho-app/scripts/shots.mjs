@@ -136,6 +136,14 @@ const PAGES = [
         ],
     },
     {
+        path: 'watching/explore',
+        shots: [
+            wholePage('watching'),
+            { file: 'watching-constellation', region: '.constellation-layout' },
+            { file: 'watching-series', region: 'section[aria-label="Treemap"]' },
+        ],
+    },
+    {
         path: 'steps/explore',
         shots: [
             wholePage('steps'),

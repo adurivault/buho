@@ -10,6 +10,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { storeColumns, useHeadlessEngine } from '../db/headless.testutil';
 import {
+    completeTables,
     GOOGLE_ACTIVITY_TABLE,
     HEALTH_READINGS_TABLE,
     LOCATION_SEGMENTS_TABLE,
@@ -34,6 +35,7 @@ const engine = useHeadlessEngine();
 const ALL: LoadedModules = {
     listening: true,
     positions: true,
+    watching: false,
     messages: true,
     activity: true,
     steps: true,
@@ -44,6 +46,7 @@ const ALL: LoadedModules = {
 const only = (...modules: ModuleId[]): LoadedModules => ({
     listening: modules.includes('listening'),
     positions: modules.includes('positions'),
+    watching: modules.includes('watching'),
     messages: modules.includes('messages'),
     activity: modules.includes('activity'),
     steps: modules.includes('steps'),
@@ -211,6 +214,7 @@ beforeEach(async () => {
         reading('2025-03-10 08:00:00', 30, 'stress'),
         reading('2025-03-11 03:00:00', 52),
     ]);
+    await completeTables('health');
     engine.sent.length = 0;
 });
 
@@ -394,6 +398,7 @@ describe('getYearData', () => {
         expect(data).toMatchObject({
             listening: null,
             positions: null,
+            watching: null,
             messages: null,
             activity: null,
             health: null,

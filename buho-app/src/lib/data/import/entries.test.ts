@@ -147,8 +147,11 @@ describe('entriesFromZip', () => {
         const deepest = new JSZip();
         deepest.file('buried.fit', new Uint8Array([0x0e]));
 
+        const lower = new JSZip();
+        lower.file('level4.zip', await deepest.generateAsync({ type: 'uint8array' }));
+
         const middle = new JSZip();
-        middle.file('level3.zip', await deepest.generateAsync({ type: 'uint8array' }));
+        middle.file('level3.zip', await lower.generateAsync({ type: 'uint8array' }));
 
         const outer = new JSZip();
         outer.file('level2.zip', await middle.generateAsync({ type: 'uint8array' }));

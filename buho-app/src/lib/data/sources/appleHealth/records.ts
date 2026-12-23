@@ -3,7 +3,7 @@ import type { HealthMetric, HealthReading } from '#lib/types/health.ts';
 import type { SleepStretch } from '#lib/types/sleep.ts';
 import { wallClock, wallClockDate } from '#lib/utils/dates.ts';
 import { isAsleep, resolveNights, stageOf, type SleepRecord } from './sleep';
-import { buildZoneTimeline, offsetMinutesAt, type ZoneMarker } from './timeZones';
+import { buildZoneTimeline, offsetMinutesAt, type ZoneMarker } from '../timeZones';
 
 /**
  * Reading `export.xml`, Apple Health's one file holding everything.

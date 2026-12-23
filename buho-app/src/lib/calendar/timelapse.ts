@@ -14,9 +14,10 @@ import type { ModuleId } from '#lib/data/modules.ts';
 import type { DayAmount } from '#lib/data/queries/common.ts';
 import type { Measure } from '#lib/data/sql/measure.ts';
 import { DAY_MS, dayMs, daysBetween, formatMonth, isoDay } from '#lib/utils/dates.ts';
-import { formatDuration } from '#lib/utils/duration.ts';
+import { formatDuration, formatHoursMinutes } from '#lib/utils/duration.ts';
 import { formatKm, plural } from '#lib/utils/format.ts';
 import { layOnYear, SILENCE_IS_ZERO, type Coverage } from './days';
+import type { Night } from './nights';
 import { SINCE_START, type DayNames, type DayTallies } from './tally';
 
 // ---------------------------------------------------------------------------
@@ -28,6 +29,8 @@ export type IndicatorId =
     | 'cities'
     | 'listened'
     | 'artists'
+    | 'watched'
+    | 'shows'
     | 'conversations'
     | 'messages'
     | 'searches'
@@ -35,7 +38,9 @@ export type IndicatorId =
     | 'photos'
     | 'stepsADay'
     | 'steps'
-    | 'restingRate';
+    | 'restingRate'
+    | 'sleepANight'
+    | 'slept';
 
 export interface Indicator {
     id: IndicatorId;
@@ -63,6 +68,8 @@ export const INDICATORS: readonly Indicator[] = [
     { id: 'cities', module: 'positions', kind: 'distinct', scale: 'linear' },
     { id: 'listened', module: 'listening', kind: 'sum', scale: 'linear' },
     { id: 'artists', module: 'listening', kind: 'distinct', scale: 'linear' },
+    { id: 'watched', module: 'watching', kind: 'sum', scale: 'linear' },
+    { id: 'shows', module: 'watching', kind: 'distinct', scale: 'linear' },
     { id: 'conversations', module: 'messages', kind: 'distinct', scale: 'linear' },
     { id: 'messages', module: 'messages', kind: 'sum', scale: 'linear' },
     { id: 'searches', module: 'activity', kind: 'sum', scale: 'linear' },
@@ -71,6 +78,8 @@ export const INDICATORS: readonly Indicator[] = [
     { id: 'stepsADay', module: 'steps', kind: 'mean', scale: 'linear' },
     { id: 'steps', module: 'steps', kind: 'sum', scale: 'linear' },
     { id: 'restingRate', module: 'health', kind: 'mean', scale: 'range' },
+    { id: 'sleepANight', module: 'health', kind: 'mean', scale: 'range' },
+    { id: 'slept', module: 'health', kind: 'sum', scale: 'linear' },
 ];
 
 // ---------------------------------------------------------------------------
@@ -116,6 +125,8 @@ export type TallyId =
     | 'cities'
     /** Minutes, or plays, of each artist. */
     | 'artists'
+    /** Minutes of each series and film. */
+    | 'shows'
     /** Messages of each conversation. */
     | 'conversations'
     /** Searches each word is in. */
@@ -134,14 +145,17 @@ export interface TimelapseRows {
     tallies: Partial<Record<TallyId, DayTallies>>;
     /** Messages the reader sent, beside `tallies.conversations`: a figure a row. */
     sent?: ArrayLike<number>;
-    /** What each hour of the day held, for the modules that add up. */
+    /** What each hour of the day held, for the modules that add up: of health, the sleep. */
     hours: Partial<Record<ModuleId, DayTallies>>;
+    /** Every night, in the order they ended. */
+    nights?: Night[];
 }
 
 /** The names a `distinct` indicator counts. */
 const NAMES_OF: Partial<Record<IndicatorId, TallyId>> = {
     cities: 'cities',
     artists: 'artists',
+    shows: 'shows',
     conversations: 'conversations',
 };
 
@@ -387,8 +401,14 @@ export function indicatorText(id: IndicatorId, value: number | null, measure: Me
             return formatKm(value);
         case 'listened':
             return measure === 'plays' ? Math.round(value).toLocaleString() : formatDuration(value);
+        case 'watched':
+            return formatDuration(value);
         case 'restingRate':
             return `${Math.round(value).toLocaleString()} bpm`;
+        case 'sleepANight':
+            return formatHoursMinutes(value * 60);
+        case 'slept':
+            return formatDuration(value);
         default:
             return Math.round(value).toLocaleString();
     }
@@ -410,6 +430,10 @@ export function indicatorName(
             return measure === 'plays' ? plural(count, 'play') : 'listened';
         case 'artists':
             return plural(count, 'artist');
+        case 'watched':
+            return 'watched';
+        case 'shows':
+            return plural(count, 'title');
         case 'conversations':
             return window === SINCE_START
                 ? plural(count, 'conversation')
@@ -428,6 +452,10 @@ export function indicatorName(
             return plural(count, 'step');
         case 'restingRate':
             return 'at rest';
+        case 'sleepANight':
+            return 'asleep a night';
+        case 'slept':
+            return 'asleep';
     }
 }
 
@@ -437,6 +465,8 @@ export const INDICATOR_NOTES: Record<IndicatorId, string> = {
     cities: 'Different towns you were in at 04:00',
     listened: 'What you listened to, added up',
     artists: 'Different artists played at least once',
+    watched: 'Series and films, their time added up',
+    shows: 'Different series and films, a series counted once however many its episodes',
     conversations: 'Conversations with at least one message, sent or received',
     messages: 'Messages sent and received',
     searches: 'Google searches, images and videos included',
@@ -446,6 +476,9 @@ export const INDICATOR_NOTES: Record<IndicatorId, string> = {
     steps: 'Steps, added up',
     restingRate:
         'Each day’s calmest quarter-hour, averaged; the curve runs from its lowest to its highest',
+    sleepANight:
+        'Time asleep, averaged over the nights recorded; the curve runs from its lowest to its highest',
+    slept: 'Time asleep, added up',
 };
 
 /** Why a module shows no figure on `day`: its export has not started, or has ended. */

@@ -24,8 +24,8 @@ export const LANE_PROJECTION = 48;
  */
 export const LANE_LEFT = LANE_LABELS + LANE_PROJECTION + 8;
 
-/** Plain bars; heart rate as stacked bands; the positions' city ribbon. */
-export type LaneKind = 'bars' | 'zones' | 'city';
+/** Plain bars; heart rate as stacked bands; the positions' city ribbon; each night hung at its hours. */
+export type LaneKind = 'bars' | 'zones' | 'city' | 'nights';
 
 export interface LaneSpec {
     module: ModuleId;
@@ -41,11 +41,13 @@ export const LANE_SPECS: LaneSpec[] = [
     { module: 'positions', kind: 'bars', height: 44, gap: 0 },
     { module: 'positions', kind: 'city', height: 8, gap: 4 },
     { module: 'listening', kind: 'bars', height: 56, gap: 18 },
+    { module: 'watching', kind: 'bars', height: 44, gap: 18 },
     { module: 'messages', kind: 'bars', height: 56, gap: 18 },
     { module: 'activity', kind: 'bars', height: 44, gap: 18 },
     { module: 'photos', kind: 'bars', height: 44, gap: 18 },
     { module: 'steps', kind: 'bars', height: 56, gap: 18 },
     { module: 'health', kind: 'zones', height: 44, gap: 18 },
+    { module: 'health', kind: 'nights', height: 48, gap: 18 },
 ];
 
 export type LaneState = 'data' | 'empty' | 'missing';
@@ -76,6 +78,9 @@ export function layoutLanes(
         // positions, or before any place has been named, it would be an empty
         // strip under the lane.
         if (spec.kind === 'city' && (missing || !hasData(spec))) continue;
+        // Nor do the nights ask for a lane of their own before there are any:
+        // most watches and phones that count heartbeats keep none.
+        if (spec.kind === 'nights' && (missing || !hasData(spec))) continue;
         const gap = lanes.length === 0 ? 0 : spec.gap;
         top += gap;
         lanes.push({
@@ -99,6 +104,7 @@ export function layoutYear(
     return layoutLanes(loaded, (spec) => {
         if (spec.kind === 'zones') return (data.health?.days.length ?? 0) > 0;
         if (spec.kind === 'city') return (data.positions ?? []).some((d) => d.city !== null);
+        if (spec.kind === 'nights') return (data.nights?.length ?? 0) > 0;
         return (days.values[spec.module] ?? []).some((v) => v !== null);
     });
 }

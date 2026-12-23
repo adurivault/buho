@@ -10,6 +10,7 @@ import Messages from './messages/explore/+page.svelte';
 import Photos from './photos/explore/+page.svelte';
 import Positions from './positions/explore/+page.svelte';
 import Steps from './steps/explore/+page.svelte';
+import Watching from './watching/explore/+page.svelte';
 
 const query = vi.hoisted(() => vi.fn());
 vi.mock('#lib/data/db/client.ts', async (original) => ({
@@ -24,6 +25,7 @@ const PAGES: [ModuleId, Component][] = [
     ['photos', Photos],
     ['positions', Positions],
     ['steps', Steps],
+    ['watching', Watching],
 ];
 
 /** What each Explorer page shows before there is anything to draw. */

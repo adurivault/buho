@@ -6,7 +6,8 @@
      * the left in green, as in a chat; a track started lets a small note float
      * off; a Google activity pops up its service's pictogram (a spark for the
      * services without one). The marks stay where the event happened while the
-     * dot moves on.
+     * dot moves on. A day that is asleep is a dot in the health colour, until it
+     * wakes up.
      */
     import { clock, dayMs, formatMonth, pad } from '#lib/utils/dates.ts';
     import { onMount, onDestroy, untrack } from 'svelte';
@@ -38,6 +39,7 @@
         minutesPerMs,
         speedDescription,
         speedLabel,
+        sampleAsleep,
         sparkAt,
         markAngle,
         writeSpark,
@@ -124,6 +126,14 @@
         listening: true,
         activity: true,
     });
+    let sleepShown = $state(true);
+    /** The nights drawn, null when there are none or they are switched off. */
+    const sleep = $derived(sleepShown ? replay.sleep : null);
+    /** How many days are asleep at the clock. */
+    const asleepNow = $derived.by(() => {
+        if (!replay.sleep) return 0;
+        return sampleAsleep(replay.sleep, clockMin, new Uint8Array(days.tracks.length));
+    });
     let visible = $state(false);
 
     /** The layers drawn: loaded, and not switched off. */
@@ -162,6 +172,7 @@
             received: hexToRgb(receivedGreen()),
             listening: hexToRgb(peakColor('listening')),
             activity: hexToRgb(peakColor('activity')),
+            asleep: hexToRgb(peakColor('health')),
         };
     });
 
@@ -274,6 +285,7 @@
     let trackRgb = new Uint8Array(0);
     // Which recorder each dot is moving on, in source mode: it can change mid-day.
     let dotSources = new Uint8Array(0);
+    let dotAsleep = new Uint8Array(0);
     let trailSrc = new Float32Array(0);
     let trailDst = new Float32Array(0);
     let trailAges = new Float32Array(0);
@@ -354,10 +366,15 @@
         const flat = flatRgb;
         const phone = colors.dot;
         const watch = watchRgb;
+        const nights = sleep;
+        const asleep = colors.asleep;
         if (mode === 'source') sampleSources(days.tracks, t, dotSources);
+        if (nights) sampleAsleep(nights, t, dotAsleep);
         for (let i = 0; i < n; i++) {
             let r: number, g: number, b: number;
-            if (scale) {
+            if (nights && dotAsleep[i]) {
+                [r, g, b] = asleep;
+            } else if (scale) {
                 r = scale[i * 3];
                 g = scale[i * 3 + 1];
                 b = scale[i * 3 + 2];
@@ -555,6 +572,7 @@
         dotColors = new Uint8Array(n * 4);
         trackRgb = new Uint8Array(n * 3);
         dotSources = new Uint8Array(n);
+        dotAsleep = new Uint8Array(n);
         const segments = n * TRAIL_MAX_SEG;
         trailSrc = new Float32Array(segments * 2);
         trailDst = new Float32Array(segments * 2);
@@ -572,6 +590,7 @@
         void days;
         void replay;
         void drawn;
+        void sleep;
         void colors;
         void turbo;
         void flatRgb;
@@ -744,7 +763,7 @@
         </div>
         <span class="clock">{clockLabel}</span>
         <div class="spacer"></div>
-        {#if layers.length}
+        {#if layers.length || replay.sleep}
             <div class="layers" role="group" aria-label="Layers">
                 {#each REPLAY_LAYERS.filter((l) => layers.includes(l)) as layer (layer)}
                     <button
@@ -759,6 +778,23 @@
                         <span class="count">{counts[layer].toLocaleString()}</span>
                     </button>
                 {/each}
+                {#if replay.sleep}
+                    <button
+                        type="button"
+                        class="layer"
+                        data-module="health"
+                        aria-pressed={sleepShown}
+                        title="Days asleep at this hour"
+                        onclick={() => {
+                            sleepShown = !sleepShown;
+                            trackControl(VIZ, 'layer', `sleep:${sleepShown ? 'on' : 'off'}`);
+                        }}
+                    >
+                        <span class="swatch"></span>
+                        Asleep
+                        <span class="count">{asleepNow.toLocaleString()}</span>
+                    </button>
+                {/if}
             </div>
         {/if}
         <ShareMenu source={shareSource} vizId={VIZ} floating={false} />
@@ -770,6 +806,7 @@
 
     <ReplayStrip
         quarters={replay.quarters}
+        asleep={sleep?.quarters ?? null}
         layers={drawn}
         minute={clockMin}
         label={clockLabel}
@@ -815,6 +852,14 @@
             </svg>
             One dot per day · {days.tracks.length.toLocaleString()} days
         </li>
+        {#if replay.sleep}
+            <li>
+                <svg viewBox="0 0 20 20" aria-hidden="true">
+                    <circle class="dot" data-module="health" cx="10" cy="10" r="2.5" />
+                </svg>
+                Asleep that day at this hour; the line over the bars is their share of the days
+            </li>
+        {/if}
         {#if layers.includes('messages')}
             <li data-module="messages">
                 <svg viewBox="0 0 20 20" aria-hidden="true">

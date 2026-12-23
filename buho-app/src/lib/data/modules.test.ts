@@ -11,7 +11,7 @@ describe('data modules', () => {
     test('moduleById throws on an id that does not exist', () => {
         // The section headers render `moduleById(...).label`; a typo has to fail
         // loudly rather than leave a page with a blank title.
-        expect(() => moduleById('watching' as ModuleId)).toThrow(/Unknown module/);
+        expect(() => moduleById('listenning' as ModuleId)).toThrow(/Unknown module/);
     });
 
     test('a module names the dataset, not the service that recorded it', () => {

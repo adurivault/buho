@@ -136,7 +136,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
                 id: 'which-services',
                 question: 'Which services can Buho read?',
                 answer: [
-                    'Spotify, Deezer and Last.fm for music. Google Timeline, Arc, Dawarich, Garmin and Strava for places. Garmin and Apple Health for steps, sleep and heart rate, Garmin for stress too. Google Takeout for your activity on YouTube, Search, Maps and the rest. WhatsApp, iMessage, Telegram, Messenger and Instagram for messages. Apple Photos for pictures.',
+                    'Spotify, Apple Music, Deezer and Last.fm for music. Netflix for films and series. Google Timeline, Arc, Dawarich, Garmin and Strava for places. Garmin, Fitbit and Apple Health for steps, sleep and heart rate, Garmin for stress too. Oura for sleep and heart rate. Google Takeout for your activity on YouTube, Search, Maps and the rest. WhatsApp, iMessage, Telegram, Messenger and Instagram for messages. Apple Photos for pictures.',
                 ],
                 links: [
                     { href: 'sources', label: 'Every export, and how to get it' },
@@ -147,7 +147,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
                 id: 'how-long',
                 question: 'How long until I get my export?',
                 answer: [
-                    'WhatsApp, Last.fm, Google Timeline, Arc and Apple Health: right away. Apple Photos and iMessage: nothing to ask for, the files are on your Mac. Strava, Telegram and Dawarich: a few minutes. Google Takeout: minutes to hours. Messenger, Instagram and Garmin: a few hours. Spotify: about a day. Deezer: a few days.',
+                    'WhatsApp, Last.fm, Google Timeline, Arc and Apple Health: right away. Apple Photos and iMessage: nothing to ask for, the files are on your Mac. Strava, Telegram and Dawarich: a few minutes. Google Takeout, with Fitbit in it: minutes to hours. Messenger, Instagram and Garmin: a few hours. Spotify: about a day. Deezer and Netflix: a few days, usually. Apple Music: up to a week. Oura: up to ten days.',
                     'If you want to try something today, export a WhatsApp chat from your phone.',
                 ],
             },
@@ -158,6 +158,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
                 bullets: [
                     '<strong>Spotify</strong>: ask for the "Extended streaming history", not the account data.',
                     '<strong>Google Takeout</strong>: pick JSON, not HTML.',
+                    '<strong>Netflix</strong>: ask for your personal information from the account page. The list a profile lets you download has titles and dates, but no times.',
                     '<strong>Instagram and Messenger</strong>: drop the .zip as it arrived, or the whole folder. Not the files inside.',
                 ],
                 after: [

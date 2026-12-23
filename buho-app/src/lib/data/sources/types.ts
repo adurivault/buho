@@ -7,6 +7,7 @@ import type { LocationSegment } from '#lib/types/positions.ts';
 import type { ParsedThreadDraft } from '#lib/types/messages.ts';
 import type { Play } from '#lib/types/play.ts';
 import type { PhotoFace, PhotoRow } from '#lib/types/photos.ts';
+import type { Viewing } from '#lib/types/watching.ts';
 
 /**
  * One file the user handed over, wherever it came from — a zip entry, a file
@@ -72,6 +73,7 @@ export const PEEK_LENGTH = 2048;
  */
 export interface ParsedRows {
     plays?: Play[];
+    viewings?: Viewing[];
     threads?: ParsedThreadDraft[];
     activity?: ActivityRow[];
     positions?: LocationSegment[];

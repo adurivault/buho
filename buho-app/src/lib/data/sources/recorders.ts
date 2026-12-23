@@ -33,10 +33,10 @@ const POSITION_RECORDERS = [
 ];
 
 /**
- * The recorders of steps, best first: the watch, worn all day, ahead of the
- * phone, carried some of it. Only settles an hour both claim equally.
+ * The recorders of steps, best first: what is worn all day ahead of the phone,
+ * carried some of it, and of those the watch that says how the steps were made. Only settles an hour both claim equally.
  */
-const STEP_RECORDERS = [{ source: 'garmin' }, { source: 'apple-health' }];
+const STEP_RECORDERS = [{ source: 'garmin' }, { source: 'fitbit' }, { source: 'apple-health' }];
 
 /** A recorder's place in its list, over a `source` column: lower is better, and unlisted ranks last. */
 function rankSql(recorders: { source: string }[], column: string): string {

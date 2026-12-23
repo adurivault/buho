@@ -1,8 +1,9 @@
 /**
- * Where on Earth each Apple Health record was taken, as far as the export lets
- * anyone tell.
+ * The offset a time zone was at, for the exports that say an instant and not what
+ * the clock read; and where on Earth each Apple Health record was taken, as far as
+ * that export lets anyone tell.
  *
- * The export does not keep the offset a record was written with. Every date in
+ * Apple's does not keep the offset a record was written with. Every date in
  * `export.xml` is rewritten into the offset the phone had *on the day of the
  * export*: a January walk in Paris comes out as `+0200`, a morning in Lima as
  * `+0200` too. The instant survives, the local time does not — read as written,
@@ -111,7 +112,7 @@ function formatterFor(zone: string): Intl.DateTimeFormat | null {
     return formatters.get(zone) ?? null;
 }
 
-function isKnownZone(zone: string): boolean {
+export function isKnownZone(zone: string): boolean {
     return formatterFor(zone) !== null;
 }
 
@@ -150,3 +151,35 @@ export function offsetMinutesAt(zone: string, ms: number): number {
     offsets.set(key, offset);
     return offset;
 }
+
+/** Minutes the clock was ahead of UTC at an instant. */
+export type OffsetAt = (ms: number) => number;
+
+/**
+ * The offset over time of an export that says it now and then: at any instant, the
+ * one nearest to it.
+ *
+ * @param fallback for an export that never does.
+ */
+export function nearestOffset(
+    known: { ms: number; offset: number }[],
+    fallback: OffsetAt
+): OffsetAt {
+    if (known.length === 0) return fallback;
+    const sorted = [...known].sort((a, b) => a.ms - b.ms);
+    return (ms) => {
+        let low = 0;
+        let high = sorted.length - 1;
+        while (low < high) {
+            const middle = (low + high) >> 1;
+            if (sorted[middle].ms < ms) low = middle + 1;
+            else high = middle;
+        }
+        const after = sorted[low];
+        const before = sorted[Math.max(0, low - 1)];
+        return ms - before.ms < after.ms - ms ? before.offset : after.offset;
+    };
+}
+
+/** The offset of whoever is looking, in force at that instant. */
+export const readerOffset: OffsetAt = (ms) => -new Date(ms).getTimezoneOffset();

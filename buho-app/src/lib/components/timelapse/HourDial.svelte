@@ -125,10 +125,14 @@
     const COUNTS: Partial<Record<ModuleId, IndicatorId>> = {
         positions: 'km',
         listening: 'listened',
+        watching: 'watched',
         messages: 'messages',
         photos: 'photos',
         steps: 'steps',
+        health: 'slept',
     };
+    /** A ring's name: what it holds of health is the sleep. */
+    const nameOf = (module: ModuleId) => (module === 'health' ? 'Sleep' : moduleById(module).label);
 
     function tip(x: number, y: number): string | null {
         const { cx, cy, inner, outer, step } = layout(size.width, size.height);
@@ -142,7 +146,7 @@
         const text = id
             ? `${indicatorText(id, value, measure)}${id === 'photos' || id === 'messages' ? ` ${plural(value, id.slice(0, -1))}` : id === 'steps' ? ' steps' : ''}`
             : `${value.toLocaleString()} ${plural(value, 'entry', 'entries')}`;
-        return `${moduleById(ring.module).label}, ${hourLabel(hour)} to ${hourLabel((hour + 1) % 24)}\n${text}`;
+        return `${nameOf(ring.module)}, ${hourLabel(hour)} to ${hourLabel((hour + 1) % 24)}\n${text}`;
     }
 </script>
 
@@ -150,7 +154,5 @@
     {frame}
     {paint}
     {tip}
-    label="Hours of the day, a ring each for {rings
-        .map(({ module }) => moduleById(module).label)
-        .join(', ')}"
+    label="Hours of the day, a ring each for {rings.map(({ module }) => nameOf(module)).join(', ')}"
 />

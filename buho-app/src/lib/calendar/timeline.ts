@@ -9,6 +9,7 @@
  * timestamps are wall-clock digits, and they say nothing about which of the
  * two 01:30s a reading was.
  */
+import type { SleepStage } from '#lib/types/sleep.ts';
 import type { ColorStop } from '#lib/visualizations/signalGrid.ts';
 
 /** Minutes in the day's axis. */
@@ -329,6 +330,24 @@ export interface PhotoEvent {
     uuid: string;
 }
 
+/** One sitting on the day's axis. */
+export interface ViewingSpan {
+    /** Minutes after midnight. */
+    start: number;
+    minutes: number;
+    show: string;
+    /** "Season 2 · Low Tide"; empty for a film. */
+    episode: string;
+}
+
+/** The day's sleep: the end of one night, and the start of the next. */
+export interface SleepTrack {
+    /** Each stretch in one stage, within the day. */
+    stretches: { stage: SleepStage; start: number; end: number }[];
+    /** Minutes asleep of the nights that ended in the day, from before its midnight too. */
+    slept: number;
+}
+
 /** The selected day, track by track; null for a module that is not loaded. */
 export interface DayTimeline {
     /** 'YYYY-MM-DD' */
@@ -345,6 +364,8 @@ export interface DayTimeline {
         plays: PlaySpan[];
         sessions: ListeningSession[];
     } | null;
+    /** Each sitting, in order. */
+    watching: ViewingSpan[] | null;
     messages: ConversationMessages[] | null;
     activity: ActivityEvent[] | null;
     photos: PhotoEvent[] | null;
@@ -359,4 +380,6 @@ export interface DayTimeline {
         /** The health explorer's ramp to paint it on; empty without a heart-rate history. */
         stops: ColorStop[];
     } | null;
+    /** Null as well when no night was ever recorded. */
+    sleep: SleepTrack | null;
 }

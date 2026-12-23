@@ -1,6 +1,7 @@
 import { collect, type Chunks } from '../formats/inflate';
 import { openZip, type ZipMember } from '../formats/zip';
 import type { ImportEntry } from '../sources/types';
+import { READ_CSV } from '../sources/csvFiles';
 import { ImportError } from './errors';
 import { readAllChildren, readFile, type FileSystemEntryLike } from './fsEntries';
 import { rememberLibrary } from '../sources/applePhotos/previews';
@@ -41,7 +42,8 @@ const BINARY =
     /\.(fit|xlsx|buho)$|\.(fit|gpx|tcx|json)\.gz$|(^|\/)export\.xml$|(^|\/)Photos\.sqlite(-wal)?$|(\.db|(^|\/)3d0d7e5fb2ce288813306e4d4636395e047a3d28)(-wal)?$/i;
 const ZIP = /\.zip$/i;
 
-const isOpenable = (name: string) => READABLE.test(name) || BINARY.test(name);
+const isOpenable = (name: string) =>
+    READABLE.test(name) || BINARY.test(name) || READ_CSV.test(name);
 
 /** Guard against a pathological archive eating the tab. */
 const MAX_ENTRIES = 100_000;
@@ -102,11 +104,12 @@ function memberEntry(member: ZipMember, path: string, archive: string): ImportEn
 /**
  * How deep to follow zips inside zips.
  *
- * Garmin needs exactly one level: its export is a zip whose entire raw payload
- * is a second zip of ~10k `.fit` files. The bound is there so a zip bomb can't
- * turn one drop into unbounded work.
+ * Garmin's export is a zip whose entire raw payload is a second zip of ~10k `.fit`
+ * files. Apple's goes one further, with the music library zipped again inside its
+ * second one. The bound is there so a zip bomb can't turn one drop into unbounded
+ * work.
  */
-const MAX_ZIP_DEPTH = 2;
+const MAX_ZIP_DEPTH = 3;
 
 async function expandZip(
     zip: Blob,

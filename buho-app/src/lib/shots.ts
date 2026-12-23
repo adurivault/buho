@@ -25,6 +25,7 @@ export type ShotFile =
     | `${ModuleId}-page`
     | `${Charted}-constellation`
     | 'listening-artists'
+    | 'watching-series'
     | 'positions-map'
     | 'messages-conversations'
     | 'activity-services'
@@ -79,6 +80,11 @@ export const MODULE_SHOTS: Record<ModuleId, Preview & { page: Shot }> = {
         page: page('listening'),
         main: constellation('listening'),
         side: { file: 'listening-artists', focus: 'center' },
+    },
+    watching: {
+        page: page('watching'),
+        main: constellation('watching'),
+        side: { file: 'watching-series', focus: 'center' },
     },
     positions: {
         page: page('positions'),

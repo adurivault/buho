@@ -1,0 +1,36 @@
+[
+    {
+        "logId": 41800001000,
+        "dateOfSleep": "2024-03-02",
+        "startTime": "2024-03-01T23:40:00.000",
+        "endTime": "2024-03-02T01:00:00.000",
+        "duration": 4800000,
+        "minutesToFallAsleep": 0,
+        "minutesAsleep": 68,
+        "minutesAwake": 12,
+        "minutesAfterWakeup": 0,
+        "timeInBed": 80,
+        "efficiency": 85,
+        "type": "stages",
+        "infoCode": 0,
+        "logType": "auto_detected",
+        "mainSleep": true,
+        "levels": {
+            "summary": {
+                "deep": { "count": 1, "minutes": 20, "thirtyDayAvgMinutes": 20 },
+                "wake": { "count": 2, "minutes": 12, "thirtyDayAvgMinutes": 12 },
+                "light": { "count": 1, "minutes": 28, "thirtyDayAvgMinutes": 28 },
+                "rem": { "count": 1, "minutes": 20, "thirtyDayAvgMinutes": 20 }
+            },
+            "data": [
+                { "dateTime": "2024-03-01T23:40:00.000", "level": "light", "seconds": 1800 },
+                { "dateTime": "2024-03-02T00:10:00.000", "level": "deep", "seconds": 1200 },
+                { "dateTime": "2024-03-02T00:30:00.000", "level": "wake", "seconds": 600 },
+                { "dateTime": "2024-03-02T00:40:00.000", "level": "rem", "seconds": 1200 }
+            ],
+            "shortData": [
+                { "dateTime": "2024-03-01T23:50:00.000", "level": "wake", "seconds": 120 }
+            ]
+        }
+    }
+]

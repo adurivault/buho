@@ -1,7 +1,8 @@
 /**
  * The calendar's replay: every day there is on one 24-hour clock, as the day
  * race plays them, with what else happened on each day marked where it
- * happened — a message sent or received, a track started, a Google activity.
+ * happened — a message sent or received, a track started, a Google activity —
+ * and which of the days are asleep.
  *
  * Messages, plays and activity carry no coordinates. Each one is placed where
  * its own day's track was at that minute, and stays there: the mark is left on
@@ -16,6 +17,8 @@
  */
 import type { ModuleId } from '#lib/data/modules.ts';
 import { anchorMs, logicalDay } from '#lib/data/geo/daysDataset.ts';
+import type { Night } from './nights';
+import { dayMs } from '#lib/utils/dates.ts';
 import { DAY_MINUTES, samplePos, type DayTrack } from '#lib/visualizations/dayRaceData.ts';
 
 /**
@@ -76,7 +79,22 @@ export interface ReplayEvents {
     kind: Uint8Array;
 }
 
+/** When each day was asleep: a row for each piece of a night, which 04:00 cuts in two. */
+export interface ReplaySleep {
+    /** The day, as an index into the tracks. */
+    track: Uint32Array;
+    /** From and to, in clock minutes since 04:00. */
+    from: Float32Array;
+    to: Float32Array;
+    /** The days with any sleep recorded. */
+    days: number;
+    /** The share of those days asleep at the middle of each quarter-hour. */
+    quarters: Float32Array;
+}
+
 export interface ReplayDataset {
+    /** Null without a night on any of the days. */
+    sleep: ReplaySleep | null;
     events: ReplayEvents;
     /** Each layer's event minutes, ascending: what the counters count. */
     minutes: Record<ReplayLayer, Float32Array>;
@@ -119,12 +137,68 @@ export function trackLocator(tracks: DayTrack[]): (ms: number, at: TrackSpot) =>
     };
 }
 
+/** Lay the nights on the days they ran through, each cut at 04:00. */
+export function buildSleep(tracks: DayTrack[], nights: Night[]): ReplaySleep | null {
+    const trackOf = new Map(tracks.map((track, i) => [track.day, i]));
+    const track: number[] = [];
+    const from: number[] = [];
+    const to: number[] = [];
+    for (const night of nights) {
+        // A time in bed is not a time asleep.
+        if (night.slept <= 0) continue;
+        const midnight = dayMs(night.date);
+        const end = midnight + night.end * 60_000;
+        for (let at = midnight + night.start * 60_000; at < end;) {
+            const day = logicalDay(at);
+            const anchor = anchorMs(day);
+            const until = Math.min(end, anchor + DAY_MINUTES * 60_000);
+            const index = trackOf.get(day);
+            if (index !== undefined) {
+                track.push(index);
+                from.push((at - anchor) / 60_000);
+                to.push((until - anchor) / 60_000);
+            }
+            at = until;
+        }
+    }
+    if (track.length === 0) return null;
+    const sleep: ReplaySleep = {
+        track: Uint32Array.from(track),
+        from: Float32Array.from(from),
+        to: Float32Array.from(to),
+        days: new Set(track).size,
+        quarters: new Float32Array(REPLAY_QUARTERS),
+    };
+    const asleep = new Uint8Array(tracks.length);
+    for (let q = 0; q < REPLAY_QUARTERS; q++) {
+        sleep.quarters[q] = sampleAsleep(sleep, (q + 0.5) * QUARTER_MINUTES, asleep) / sleep.days;
+    }
+    return sleep;
+}
+
+/** Which days are asleep at `minute`, as 0s and 1s written into `out`; returns how many. */
+export function sampleAsleep(sleep: ReplaySleep, minute: number, out: Uint8Array): number {
+    out.fill(0);
+    let count = 0;
+    const { track, from, to } = sleep;
+    for (let i = 0; i < track.length; i++) {
+        if (minute < from[i] || minute >= to[i] || out[track[i]]) continue;
+        out[track[i]] = 1;
+        count++;
+    }
+    return count;
+}
+
 /**
- * Place every event on its day's track.
+ * Place every event on its day's track, and every night on its days.
  *
  * @param tracks the days the replay plays, as `buildDayRaceDataset` builds them.
  */
-export function buildReplay(tracks: DayTrack[], rows: ReplayEventRows): ReplayDataset {
+export function buildReplay(
+    tracks: DayTrack[],
+    rows: ReplayEventRows,
+    nights: Night[] = []
+): ReplayDataset {
     const locate = trackLocator(tracks);
     const spot: TrackSpot = { track: 0, minute: 0 };
 
@@ -176,6 +250,7 @@ export function buildReplay(tracks: DayTrack[], rows: ReplayEventRows): ReplayDa
     }
 
     return {
+        sleep: buildSleep(tracks, nights),
         events,
         minutes: {
             messages: Float32Array.from(perLayer.messages),

@@ -11,6 +11,7 @@ import {
 } from '#lib/data/sources/garmin/healthReadings.ts';
 import { offsetTimeline, parseSleepNights, SLEEP_FILE } from '#lib/data/sources/garmin/sleep.ts';
 import { trackSegmentsFromFiles } from '#lib/data/sources/garmin/tracks.ts';
+import { readerOffset } from '../timeZones';
 import type { ImportEntry, ParsedRows, SourceParser } from '../types';
 
 /**
@@ -70,7 +71,7 @@ export const garminFitParser: SourceParser = {
         const health = healthReadingsFromFiles(monitoring);
         // Dropped without the files that say where the watch was, a night is read
         // on the clock of whoever is looking at it.
-        const offsetAt = offsetTimeline(monitoring, (ms) => -new Date(ms).getTimezoneOffset());
+        const offsetAt = offsetTimeline(monitoring, readerOffset);
         return {
             positions: trackSegmentsFromFiles(activities),
             // Deferred to a single pass over every file: the counters are

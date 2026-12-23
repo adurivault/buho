@@ -37,20 +37,24 @@ const fixtures = vi.hoisted(() => {
         year,
         listening: [{ date: `${year}-06-01`, value: 45 }],
         positions: null,
+        watching: null,
         messages: [{ date: `${year}-05-30`, value: 3 }],
         activity: null,
         steps: null,
         health: null,
+        nights: null,
         photos: null,
     });
     const timeline = (date: string): DayTimeline => ({
         date,
         positions: null,
         listening: { plays: [{ start: 600, minutes: 4, track: 'a', artist: 'x' }], sessions: [] },
+        watching: null,
         messages: [],
         activity: null,
         steps: null,
         heartRate: null,
+        sleep: null,
         photos: null,
     });
     return { summaries, yearData, timeline };
@@ -61,6 +65,7 @@ vi.mock('#lib/data/queries/calendarQueries.ts', () => ({
     getHeartRateStops: vi.fn(async () => []),
     getYearData: vi.fn(async (year: number) => fixtures.yearData(year)),
     getDayTimeline: vi.fn(async (date: string) => fixtures.timeline(date)),
+    getYearSleep: vi.fn(async () => []),
     getYearQuarters: vi.fn(async (year: number) => ({
         listening: [{ date: `${year}-06-01`, quarter: 40, value: 3 }],
         messages: [{ date: `${year}-05-30`, quarter: 80, value: 2 }],

@@ -206,6 +206,7 @@ describe('getMappedSources', () => {
         const sources = await getMappedSources({
             listening: false,
             positions: true,
+            watching: false,
             messages: true,
             activity: false,
             steps: false,

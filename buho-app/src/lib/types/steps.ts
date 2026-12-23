@@ -29,12 +29,14 @@
  * are null on its packets rather than a zero that would read as "sat still" or
  * "only walked".
  *
+ * A Fitbit's are a minute each, and say no more than a phone's.
+ *
  * `timestamp`/`startTimestamp`/`date` are local wall-clock strings ready for
  * insertion, resolved with the offset the recorder itself knew — an export spans
  * every timezone its owner travelled through.
  */
 export interface StepPacket {
-    /** The export it came from, as a catalog id: `garmin`, `apple-health`. */
+    /** The export it came from, as a catalog id. */
     source: StepSource;
     timestamp: string; // local wall-clock "YYYY-MM-DD HH:MM:SS", packet end
     date: string; // local day "YYYY-MM-DD"
@@ -58,7 +60,7 @@ export interface StepPacket {
 }
 
 /** The exports that write step packets. */
-export type StepSource = 'garmin' | 'apple-health';
+export type StepSource = 'garmin' | 'fitbit' | 'apple-health';
 
 /**
  * How you walk, as a phone in a pocket reads it during a walk. Part of the

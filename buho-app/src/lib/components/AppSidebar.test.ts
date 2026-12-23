@@ -149,12 +149,13 @@ describe('AppSidebar', () => {
             'Your whole history played day after day on one dashboard',
             'Your routes by time of day, with messages, music and searches',
             'Your plays, messages and searches on the map',
-            'From Last.fm, Spotify or Deezer',
+            'From Last.fm, Spotify, Apple Music or Deezer',
+            'From Netflix',
             'From Google Timeline, Arc Timeline, Dawarich, Strava or Garmin Connect',
             'From WhatsApp, iMessage, Telegram, Messenger or Instagram',
             'From Google Takeout',
-            'From Apple Health or Garmin Connect',
-            'From Apple Health or Garmin Connect',
+            'From Apple Health, Fitbit or Garmin Connect',
+            'From Apple Health, Fitbit, Garmin Connect or Oura',
             'From Apple Photos',
         ]);
     });
@@ -217,7 +218,7 @@ describe('AppSidebar', () => {
             expect(guide.querySelector('.lucide-book-open')).toBeTruthy();
             expect(others.querySelector('.lucide-chart-no-axes-column')).toBeTruthy();
             expect(tooltip(guide)).toBe(
-                'What a Spotify, Deezer or Last.fm export holds, then year by year'
+                'What a Spotify, Apple Music, Deezer or Last.fm export holds, then year by year'
             );
         });
 
@@ -312,7 +313,7 @@ describe('AppSidebar', () => {
             render(AppSidebar);
 
             expect(tooltip(link('Steps'))).toBe(
-                'From Apple Health or Garmin Connect · data loaded'
+                'From Apple Health, Fitbit or Garmin Connect · data loaded'
             );
             expect(tooltip(link('Messages'))).toBe(
                 'From WhatsApp, iMessage, Telegram, Messenger or Instagram'

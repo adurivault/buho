@@ -8,9 +8,11 @@ import {
     MODULE_TABLES,
     PHOTOS_TABLE,
     PLAYS_TABLE,
+    VIEWINGS_TABLE,
     query,
 } from '#lib/data/db/index.ts';
 import { scalar, storeColumns, useHeadlessEngine } from '#lib/data/db/headless.testutil.ts';
+import { setCountedProfiles } from '#lib/data/queries/profiles.ts';
 import type { ImportEntry } from '#lib/data/sources/types.ts';
 import { contentsOf, readManifest, restoreSession, writeSession } from './session';
 
@@ -75,6 +77,23 @@ describe('a saved session', () => {
         await restoreSession(entry, await readManifest(entry));
         expect(await scalar('SELECT count(*) FROM plays')).toBe(2);
         expect(await scalar('SELECT count(*) FROM messages')).toBe(3);
+    });
+
+    it('keeps the profiles set aside, set aside', async () => {
+        const viewing = { source: 'netflix', date: '2024-05-01', seconds_watched: 60 };
+        await storeColumns(VIEWINGS_TABLE, [
+            { ...viewing, timestamp: '2024-05-01 20:00:00', profile: 'Robin', title: 'A' },
+            { ...viewing, timestamp: '2024-05-01 20:00:00', profile: 'Sacha', title: 'B' },
+        ]);
+        await setCountedProfiles('netflix', ['Robin']);
+        const entry = await asEntry(await writeSession(['watching']));
+        await query('DROP TABLE viewing_records CASCADE');
+        await query('DROP VIEW IF EXISTS viewings');
+
+        await restoreSession(entry, await readManifest(entry));
+
+        expect(await scalar('SELECT count(*) FROM viewing_records')).toBe(2);
+        expect(await query('SELECT profile FROM viewings')).toEqual([{ profile: 'Robin' }]);
     });
 
     it('says what it holds, export by export', async () => {

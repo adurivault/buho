@@ -294,7 +294,7 @@ export async function getDayPlays(source: PlaySource, date: string): Promise<Day
     return query<DayPlay>(sql, [source, date]);
 }
 
-/** One Deezer or Last.fm play, the columns its export has. */
+/** One play of another service than Spotify, the columns its export has. */
 export interface StoredPlay {
     /** Local wall-clock time, `YYYY-MM-DD HH:MM:SS`, as the table stores it. */
     playedAt: string;
@@ -305,6 +305,8 @@ export interface StoredPlay {
     ipAddr: string | null;
     msPlayed: number | null;
     platform: string | null;
+    country: string | null;
+    reasonEnd: string | null;
 }
 
 /**
@@ -325,7 +327,9 @@ export async function getStoredPlay(
             isrc,
             ip_addr,
             CAST(ms_played AS BIGINT) AS ms_played,
-            platform
+            platform,
+            country,
+            reason_end
         FROM play_records
         WHERE source = ? AND CAST(timestamp AS VARCHAR) = ?
         LIMIT 1

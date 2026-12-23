@@ -4,7 +4,7 @@ import {
     localOffsetMinutes,
     makeTimestamp16Resolver,
 } from '#lib/data/formats/fit/units.ts';
-import type { OffsetAt } from './sleep';
+import type { OffsetAt } from '../timeZones';
 import type { HealthMetric, HealthReading } from '#lib/types/health.ts';
 import { wallClock, wallClockDate } from '#lib/utils/dates.ts';
 

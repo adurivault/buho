@@ -58,6 +58,14 @@ describe('dayTrackText', () => {
             ],
             sessions: [],
         },
+        watching: [
+            {
+                start: 1200,
+                minutes: 42,
+                show: 'The Harbour',
+                episode: 'Low Tide',
+            },
+        ],
         messages: [
             {
                 conversation: 'whatsapp:Léa',
@@ -76,12 +84,14 @@ describe('dayTrackText', () => {
         steps: quarters({ 32: 1200, 33: 800 }),
         heartRate: { quarters: quarters({ 10: 52.6, 40: 120 }), stops: [] },
         photos: null,
+        sleep: null,
     };
 
     it('reads each figure off the day’s tracks, short under the track’s name', () => {
         expect(dayTrackText('positions', day, context)).toBe(`${n(6.5)} km`);
         expect(dayTrackText('listening', day, context)).toBe(formatDuration(3));
         expect(dayTrackText('listening', day, { ...context, measure: 'plays' })).toBe('2 plays');
+        expect(dayTrackText('watching', day, context)).toBe(formatDuration(42));
         expect(dayTrackText('messages', day, context)).toBe('3');
         expect(dayTrackText('steps', day, context)).toBe(n(2000));
         expect(dayTrackText('health', day, context)).toBe('53 bpm at rest');

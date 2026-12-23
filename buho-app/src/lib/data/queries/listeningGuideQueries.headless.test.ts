@@ -264,6 +264,16 @@ describe('one service at a time', () => {
         expect(await getStoredPlay('spotify', at)).toBeNull();
     });
 
+    it('says where a play was and how it ended, for a service that records it', async () => {
+        const at = localTimestamp(new Date('2024-04-02T12:00:00Z'));
+        expect(await getStoredPlay('spotify', at)).toMatchObject({
+            track: 'Kite',
+            country: 'JP',
+            reasonEnd: 'trackdone',
+            msPlayed: 700_000,
+        });
+    });
+
     it('ranks one service’s tracks', async () => {
         expect(await getTopTracks('lastfm')).toEqual([
             { track: 'Shoreline', artist: 'Paper Coast', plays: 1 },

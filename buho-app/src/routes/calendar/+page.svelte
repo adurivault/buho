@@ -25,6 +25,7 @@
         getHeartRateStops,
         getYearData,
         getYearQuarters,
+        getYearSleep,
         getYearSummaries,
         type LoadedModules,
     } from '#lib/data/queries/calendarQueries.ts';
@@ -61,6 +62,8 @@
      * the pointer is on none, and they show them all.
      */
     let pointedModule = $state<ModuleId | null>(null);
+    /** Whether it is the nights' lane, which the clock shows without the rest of health. */
+    let pointedNights = $state(false);
     /** The minute under the pointer on the day's tracks, which the map marks. */
     let cursor = $state<number | null>(null);
 
@@ -160,9 +163,10 @@
     let yearQuarters = $state.raw<{
         year: number;
         quarters: Partial<Record<ModuleId, QuarterCell[]>>;
+        sleep: QuarterCell[];
     } | null>(null);
     const quarters = $derived(
-        yearQuarters && yearQuarters.year === calendarStore.year ? yearQuarters.quarters : null
+        yearQuarters && yearQuarters.year === calendarStore.year ? yearQuarters : null
     );
 
     let quartersCount = 0;
@@ -173,8 +177,11 @@
         void geoEnrichment.daysVersion;
         const run = ++quartersCount;
         void (async () => {
-            const next = await getYearQuarters(open, modules);
-            if (run === quartersCount) yearQuarters = { year: open, quarters: next };
+            const [quarters, sleep] = await Promise.all([
+                getYearQuarters(open, modules),
+                getYearSleep(open, modules),
+            ]);
+            if (run === quartersCount) yearQuarters = { year: open, quarters, sleep };
         })();
     });
 
@@ -298,12 +305,17 @@
                             {context}
                             onPick={pick}
                             onHover={(next) => (hovered = next)}
-                            onModule={(next) => (pointedModule = next)}
+                            onModule={(next, nights = false) => {
+                                pointedModule = next;
+                                pointedNights = nights;
+                            }}
                             onAdd={openImport}
                         />
                         {#if quarters}
                             <YearClock
-                                {quarters}
+                                quarters={quarters.quarters}
+                                sleep={quarters.sleep}
+                                nights={pointedNights}
                                 days={yearDays.days}
                                 module={pointedModule}
                                 heartStops={stops}

@@ -14,7 +14,14 @@ import type { IconName } from '#lib/components/icons.ts';
  */
 
 export type ModuleId =
-    'listening' | 'messages' | 'positions' | 'activity' | 'steps' | 'health' | 'photos';
+    | 'listening'
+    | 'watching'
+    | 'messages'
+    | 'positions'
+    | 'activity'
+    | 'steps'
+    | 'health'
+    | 'photos';
 
 export interface DataModule {
     id: ModuleId;
@@ -101,6 +108,23 @@ export const DATA_MODULES: DataModule[] = [
         explorer: 'listening/explore',
         section: '/listening',
         guide: 'listening/guide',
+        hasDemo: true,
+    },
+    {
+        id: 'watching',
+        label: 'Watching',
+        blurb: 'Series and films by title, hour and day.',
+        heading: { subject: 'Series', rest: 'and films' },
+        questions: [
+            'Which series took the most of your time?',
+            'How many episodes do you watch in a row?',
+            'At what time do you start one?',
+        ],
+        icon: 'clapperboard',
+        href: 'watching/guide',
+        explorer: 'watching/explore',
+        section: '/watching',
+        guide: 'watching/guide',
         hasDemo: true,
     },
     {

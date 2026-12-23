@@ -8,9 +8,8 @@ import { modulesFilledBy, type CatalogSource } from '#lib/data/sources/catalog.t
  *
  * Each export is built differently, so a module fed by several has a guide per
  * source, at `/<module>/guide/<source>`; the others have a single one, at
- * `/<module>/guide`. An export filling several modules need not have a guide in
- * each: Apple Health's is with the steps, though it brings nights and a watch's
- * heart rate too.
+ * `/<module>/guide`. An export filling several modules has one in each, about the
+ * part of it that goes there.
  */
 
 /** What a guide says it is about. */
@@ -49,6 +48,15 @@ const GUIDES = {
                 description:
                     "What Spotify's extended streaming history records about every play: ms_played, reason_start, conn_country, incognito_mode and more, read play by play.",
                 about: 'Spotify extended streaming history',
+            },
+            {
+                id: 'apple-music',
+                label: 'Apple Music',
+                title: 'Inside an Apple Music play history',
+                seoTitle: 'Apple Music Play Activity, explained play by play — Buho',
+                description:
+                    "What Apple's data export records about every Apple Music play: when it started and ended, End Reason Type, the device and the country, and why the artist is missing.",
+                about: 'Apple Media Services data export (Apple Music Play Activity)',
             },
             {
                 id: 'deezer',
@@ -209,20 +217,56 @@ const GUIDES = {
                     'What the export.xml of the iPhone’s Health app holds: a record for every few minutes of steps, how fast you walk and how long your steps are, read line by line, then day by day.',
                 about: 'Apple Health data export (export.xml)',
             },
+            {
+                id: 'fitbit',
+                label: 'Fitbit',
+                title: 'Step counts in a Fitbit export',
+                seoTitle: 'Fitbit step counts from Google Takeout, explained — Buho',
+                description:
+                    'What the steps files of a Fitbit export hold: a count for every minute, in UTC, a file a month, and what they add up to day after day.',
+                about: 'Fitbit data export (Google Takeout)',
+            },
         ],
     },
     health: {
-        topic: 'heart rate and stress',
-        href: () => resolve('/health/guide'),
+        topic: 'heart rate and sleep',
+        href: (source) => resolve('/health/guide/[source]', { source }),
         about: [
             {
                 id: 'garmin',
                 label: 'Garmin',
-                title: 'Heart rate, stress and breathing in a Garmin export',
-                seoTitle: 'Garmin heart rate, stress and breathing, explained — Buho',
+                title: 'Heart rate, stress and sleep in a Garmin export',
+                seoTitle: 'Garmin heart rate, stress and sleep, explained — Buho',
                 description:
-                    'What a Garmin watch writes about your heart rate, stress and breathing, every few minutes of every day it was worn, and how its stress score is made.',
+                    'What a Garmin watch writes about your heart rate, stress and breathing, every few minutes of every day it was worn, how its stress score is made, and what the export has of your nights.',
                 about: 'Garmin Connect data export',
+            },
+            {
+                id: 'apple-health',
+                label: 'Apple Health',
+                title: 'Heart rate and sleep in an Apple Health export',
+                seoTitle: 'Apple Health heart rate and sleep, explained — Buho',
+                description:
+                    'What export.xml holds about your heart and your nights: every heart rate of an Apple Watch, its variability (SDNN), and sleep stage by stage, read line by line.',
+                about: 'Apple Health data export (export.xml)',
+            },
+            {
+                id: 'fitbit',
+                label: 'Fitbit',
+                title: 'Heart rate and sleep in a Fitbit export',
+                seoTitle: 'Fitbit heart rate and sleep from Google Takeout, explained — Buho',
+                description:
+                    'What a Fitbit export from Google Takeout holds: a heart rate every few seconds, each night stage by stage, its variability (RMSSD), and which files are in UTC.',
+                about: 'Fitbit data export (Google Takeout)',
+            },
+            {
+                id: 'oura',
+                label: 'Oura',
+                title: 'Inside an Oura ring export',
+                seoTitle: 'Oura data export, explained night by night — Buho',
+                description:
+                    'What sleepmodel.csv and heartrate.csv hold: a row a night, a digit for the stage of every five minutes, the heart rate and its variability (RMSSD).',
+                about: 'Oura data export',
             },
         ],
     },
@@ -238,6 +282,21 @@ const GUIDES = {
                 description:
                     'What the Apple Photos app stores about your pictures and never shows: a score for every picture, view counts, the faces it finds and its guesses about each person. Read from the Photos.sqlite database in your library.',
                 about: 'Apple Photos library database (Photos.sqlite)',
+            },
+        ],
+    },
+    watching: {
+        topic: 'viewings',
+        href: () => resolve('/watching/guide'),
+        about: [
+            {
+                id: 'netflix',
+                label: 'Netflix',
+                title: 'Inside a Netflix account export',
+                seoTitle: 'Netflix ViewingActivity.csv, explained row by row — Buho',
+                description:
+                    'What ViewingActivity.csv in a Netflix personal information export records: every start and length in UTC, the device, the country, autoplay and all the profiles of the account.',
+                about: 'Netflix personal information export (ViewingActivity.csv)',
             },
         ],
     },

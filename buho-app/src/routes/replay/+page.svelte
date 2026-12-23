@@ -1,7 +1,7 @@
 <script lang="ts">
     // Beside the calendar, across modules: every day there is at once on the
     // map, with the messages, music and Google activity of each day marked where
-    // they happened. Like the calendar, it holds no data of its own.
+    // they happened, and the days asleep told apart from those awake. Like the calendar, it holds no data of its own.
     import OwlLogo from '#lib/components/OwlLogo.svelte';
     import ImportDialog from '#lib/components/ImportDialog.svelte';
     import ImportStatus from '#lib/components/ImportStatus.svelte';
@@ -20,6 +20,8 @@
     } from '#lib/data/queries/positionsQueries.ts';
     import type { DayRow } from '#lib/data/geo/daysDataset.ts';
     import { getReplayEvents } from '#lib/data/queries/replayQueries.ts';
+    import { getNights } from '#lib/data/queries/sleepQueries.ts';
+    import type { Night } from '#lib/calendar/nights.ts';
     import { buildDayRaceDataset, type DayRaceDataset } from '#lib/visualizations/dayRaceData.ts';
     import {
         buildReplay,
@@ -31,6 +33,7 @@
     let segments = $state.raw<DayRaceSegmentRows | null>(null);
     let days = $state.raw<DayRow[] | null>(null);
     let events = $state.raw<ReplayEventRows | null>(null);
+    let nights = $state.raw<Night[]>([]);
     /**
      * What the map plays: the days and their events. It stays on the previous
      * ones until the next are read, so the map is not torn down in between.
@@ -68,15 +71,20 @@
         void dataStore.inventory;
         const run = ++eventsCount;
         void (async () => {
-            const next = await getReplayEvents(modules);
-            if (run === eventsCount) events = next;
+            const [next, slept] = await Promise.all([
+                getReplayEvents(modules),
+                modules.health ? getNights() : [],
+            ]);
+            if (run !== eventsCount) return;
+            events = next;
+            nights = slept;
         })();
     });
 
     $effect(() => {
         if (!segments || !days || !events) return;
         const tracks = buildDayRaceDataset(segments, days);
-        view = { days: tracks, replay: buildReplay(tracks.tracks, events) };
+        view = { days: tracks, replay: buildReplay(tracks.tracks, events, nights) };
     });
 
     function openImport(module?: ModuleId) {

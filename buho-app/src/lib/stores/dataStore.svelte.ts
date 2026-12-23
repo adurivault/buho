@@ -18,7 +18,9 @@ import {
     type SourceCount,
 } from '#lib/data/queries/inventory.ts';
 import { setOwner } from '#lib/data/queries/owner.ts';
+import { setCountedProfiles } from '#lib/data/queries/profiles.ts';
 import type { Network } from '#lib/types/messages.ts';
+import type { WatchingSource } from '#lib/types/watching.ts';
 import { getListeningDateBounds } from '#lib/data/queries/common.ts';
 import * as db from '#lib/data/db/index.ts';
 import { explorerFilters } from '#lib/stores/explorerFilters.svelte.ts';
@@ -373,6 +375,18 @@ class DataStore {
             async () => {
                 await setOwner(network, names);
                 return ['messages'];
+            }
+        );
+    }
+
+    /** Say which profiles of a streaming account count (see `queries/profiles.ts`). */
+    async setProfiles(source: WatchingSource, names: string[]) {
+        await this.alter(
+            'Counting those profiles...',
+            'Failed to change which profiles count',
+            async () => {
+                await setCountedProfiles(source, names);
+                return ['watching'];
             }
         );
     }

@@ -109,6 +109,7 @@ function moduleLoad(module: ModuleId, noun: string, ...tables: TableLoad[]): Mod
 function moduleLoads(drop: DropResult, messages: MessageRow[]): ModuleLoad[] {
     return [
         moduleLoad('listening', 'plays', tableLoad(db.PLAYS_TABLE, drop.plays)),
+        moduleLoad('watching', 'viewings', tableLoad(db.VIEWINGS_TABLE, drop.viewings)),
         moduleLoad('messages', 'messages', tableLoad(db.MESSAGES_TABLE, messages)),
         moduleLoad('activity', 'entries', tableLoad(db.GOOGLE_ACTIVITY_TABLE, drop.activity)),
         moduleLoad('positions', 'positions', tableLoad(db.LOCATION_SEGMENTS_TABLE, drop.positions)),
@@ -238,7 +239,7 @@ export async function runImport(
             // recognised — reporting it as unreadable would send us looking at
             // the export instead of at the bug.
             failures.length ? 'recognised-empty' : 'unrecognised',
-            `Nothing Buho reads in ${entries.length.toLocaleString()} file${entries.length > 1 ? 's' : ''}. Here's what it can read: Spotify's *extended* streaming history, a Deezer .xlsx, a Last.fm scrobbles .json, a Google Timeline, Arc or Dawarich export (GeoJSON, not GPX), Takeout's My Activity as JSON, Messenger or Instagram archives, WhatsApp .txt chats, a Telegram result.json, the chat.db of Messages on a Mac, a Garmin export, an Apple Health export, or an Apple Photos library.`
+            `Nothing Buho reads in ${entries.length.toLocaleString()} file${entries.length > 1 ? 's' : ''}. Here's what it can read: Spotify's *extended* streaming history, a Deezer .xlsx, a Last.fm scrobbles .json, the Apple Music play activity, a Netflix account export, a Google Timeline, Arc or Dawarich export (GeoJSON, not GPX), Takeout's My Activity as JSON, Messenger or Instagram archives, WhatsApp .txt chats, a Telegram result.json, the chat.db of Messages on a Mac, a Garmin, Fitbit, Oura or Apple Health export, or an Apple Photos library.`
         );
     }
 

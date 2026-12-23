@@ -1,3 +1,4 @@
+import { appleReason } from '#lib/data/sources/appleMusic/plays.ts';
 import { pad } from '#lib/utils/dates.ts';
 import {
     type DayPlay,
@@ -13,6 +14,7 @@ import {
 import type { DayAmount } from '#lib/data/queries/common.ts';
 import type { RankedRow } from '#lib/components/guide/RankedBars.svelte';
 import type { DayMark } from '#lib/components/guide/DayLine.svelte';
+import { percent } from '#lib/utils/format.ts';
 import { formatPlayReason } from '#lib/utils/spotify.ts';
 import type { RawSpotifyEntry } from '#lib/data/sources/spotify/types.ts';
 import { jsonLines, jsonScalar, type RecordLine } from './jsonListing';
@@ -427,6 +429,8 @@ const EXAMPLE_PLAY: StoredPlay = {
     ipAddr: '203.0.113.24',
     msPlayed: 212_000,
     platform: 'android',
+    country: 'FR',
+    reasonEnd: 'trackdone',
 };
 
 /** A column of a spreadsheet row, as `sqlite3 -line` would print it. */
@@ -461,6 +465,33 @@ export function deezerRowListing(play: StoredPlay | null): RecordLine[] {
         cellLine('Platform Name', row.platform ?? 'None', 'The app'),
         cellLine('Platform Model', play ? '…' : 'phone', 'The device'),
         cellLine('Date', row.playedAt, 'When, on your clock: there is no time zone'),
+    ];
+}
+
+/**
+ * One play as Apple writes it, the columns worth a word out of some sixty. The
+ * file has no artist, so there is none here.
+ */
+export function appleRowListing(play: StoredPlay | null): RecordLine[] {
+    const row = play ?? { ...EXAMPLE_PLAY, platform: 'Music/3.1 iOS/17.3 model/iPhone14,7' };
+    const played = Math.round(row.msPlayed ?? 0);
+    const end = Date.parse(`${row.playedAt.replace(' ', 'T')}Z`);
+    const local = (ms: number) => new Date(ms).toISOString().slice(0, 19).replace('T', ' ');
+    return [
+        { value: 'Apple Music Play Activity.csv', tone: 'plain', note: 'The file with the plays' },
+        cellLine('Song Name', row.track ?? '', 'The track'),
+        cellLine('Album Name', row.album ?? '', 'Its album'),
+        cellLine('Event Start', local(end - played), 'When it began, on your clock here'),
+        cellLine('Event End', local(end), 'When it stopped'),
+        cellLine('Play Duration', String(played), 'How long you listened, in milliseconds'),
+        cellLine(
+            'End Reason Type',
+            appleReason(row.reasonEnd ?? 'not_applicable'),
+            'Why it stopped'
+        ),
+        cellLine('Build Version', row.platform ?? '', 'The app and the device'),
+        cellLine('ISO Country', row.country ?? '', 'The country'),
+        cellLine('Client IP Address', MASKED_ADDRESS, 'Where you connected from'),
     ];
 }
 
@@ -519,6 +550,30 @@ export function scrobbleListing(play: StoredPlay | null): RecordLine[] {
         if (line.key === 'mbid') return { ...line, note: ++mbids === 1 ? notes.mbid : undefined };
         return line.key && notes[line.key] ? { ...line, note: notes[line.key] } : line;
     });
+}
+
+/** Past this many, the rare reasons are folded into one row. */
+const REASONS_SHOWN = 6;
+
+/** Why Apple Music plays stopped: in words, under them the file's own. */
+export function appleReasonRows(counts: ReasonCount[]): RankedRow[] {
+    const total = counts.reduce((sum, { plays }) => sum + plays, 0);
+    const row = (id: string, label: string, plays: number, detail?: string): RankedRow => ({
+        id,
+        label,
+        detail,
+        figure: percent(plays / total),
+        share: plays / total,
+    });
+    const rare = counts.slice(REASONS_SHOWN).reduce((sum, { plays }) => sum + plays, 0);
+    return [
+        ...counts
+            .slice(0, REASONS_SHOWN)
+            .map(({ reason, plays }) =>
+                row(reason, formatPlayReason(reason, 'end') ?? reason, plays, appleReason(reason))
+            ),
+        ...(rare > 0 ? [row('other', 'other reasons', rare)] : []),
+    ];
 }
 
 /** The tracks as ranked rows, each against the most played, its artist under it. */

@@ -1,18 +1,18 @@
 /**
  * One play, whichever service recorded it.
  *
- * Spotify, Deezer and Last.fm land in the same `plays` table, the way Messenger,
+ * Spotify, Apple Music, Deezer and Last.fm land in the same `plays` table, the way Messenger,
  * Instagram and WhatsApp share `messages` — so this is the union of what the
  * exports carry, not the intersection. Fields only some of them record are
  * nullable and are NULL for the others; the views that depend on them say so
  * rather than pretending a missing flag is a `false`.
  *
- * The three are unequal by a wide margin: Spotify records how a play went, Deezer
- * records that it happened and for how long, and a Last.fm scrobble records only
- * that it happened. Most of this interface is therefore NULL for a scrobble.
+ * The four are unequal by a wide margin: Spotify and Apple Music record how a play
+ * went, Deezer that it happened and for how long, and a Last.fm scrobble only that
+ * it happened. Most of this interface is therefore NULL for a scrobble.
  */
 
-export type PlaySource = 'spotify' | 'deezer' | 'lastfm';
+export type PlaySource = 'spotify' | 'apple-music' | 'deezer' | 'lastfm';
 
 export interface Play {
     /** Which export this row came out of. Never inferred — routing knows it. */
@@ -43,18 +43,18 @@ export interface Play {
      * is a different statement.
      */
     platformClean: string;
-    /** Spotify only — neither Deezer's export nor a scrobble carries a country. */
+    /** Spotify and Apple Music — neither Deezer's export nor a scrobble carries a country. */
     country: string | null;
     ipAddr: string | null;
     /**
-     * Spotify only, and derived from `reason_end` rather than its own `skipped`
-     * field. Neither Deezer nor Last.fm records why a track ended, so this is
-     * NULL there.
+     * Derived from `reason_end`, for Spotify rather than its own `skipped` field.
+     * Neither Deezer nor Last.fm records why a track ended, so this is NULL there.
      */
     skipped: boolean | null;
     shuffle: boolean | null;
     offline: boolean | null;
     reasonStart: string | null;
+    /** In Spotify's words, whoever says it: `trackdone`, `fwdbtn`… */
     reasonEnd: string | null;
     episodeName: string | null;
     episodeShowName: string | null;

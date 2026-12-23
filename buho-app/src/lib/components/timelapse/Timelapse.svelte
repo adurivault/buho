@@ -62,6 +62,7 @@
     import FigurePair from './FigurePair.svelte';
     import HeartBeat from './HeartBeat.svelte';
     import HourDial from './HourDial.svelte';
+    import NightRows from './NightRows.svelte';
     import SearchWords from './SearchWords.svelte';
     import TimelapseLane from './TimelapseLane.svelte';
     import TravelSplit from './TravelSplit.svelte';
@@ -275,6 +276,15 @@
 
     /** What ticks over at the top: everything that adds up. */
     const counters = $derived(totals?.series.filter((series) => series.kind !== 'mean') ?? []);
+    /** The narrowest a counter is before its words are cut, and the gap between two. */
+    const COUNTER = { width: 96, gap: 6 };
+    let countersWidth = $state(0);
+    /** How many to a row: all of them, or rows as even as they can be. */
+    const counterColumns = $derived.by(() => {
+        const fitting = Math.floor((countersWidth + COUNTER.gap) / (COUNTER.width + COUNTER.gap));
+        const rows = Math.ceil(counters.length / Math.max(1, fitting));
+        return Math.max(1, Math.ceil(counters.length / Math.max(1, rows)));
+    });
     const recentOf = (id: IndicatorId) => data?.series.find((series) => series.id === id);
 
     /** Whether any leg says how it was travelled: a watch and a bare track do not. */
@@ -326,6 +336,8 @@
         cities: 'Cities',
         listened: 'Listening',
         artists: 'Artists',
+        watched: 'Watching',
+        shows: 'Titles',
         conversations: 'Conversations',
         messages: 'Messages',
         searches: 'Searches',
@@ -334,9 +346,21 @@
         stepsADay: 'Steps a day',
         steps: 'Steps',
         restingRate: 'Heart at rest',
+        sleepANight: 'Sleep a night',
+        slept: 'Sleep',
     };
 
-    type Tile = 'dial' | 'map' | 'orbit' | 'race' | 'arcs' | 'spiral' | 'pair' | 'heart' | 'words';
+    type Tile =
+        | 'dial'
+        | 'map'
+        | 'orbit'
+        | 'race'
+        | 'arcs'
+        | 'spiral'
+        | 'pair'
+        | 'nights'
+        | 'heart'
+        | 'words';
     /** The tiles there is something to show on, the ones that need the most room first. */
     const tiles = $derived.by(() => {
         const { tallies, hours } = rows;
@@ -348,6 +372,7 @@
             arcs: (tallies.cities?.labels.length ?? 0) > 1,
             spiral: spiral !== undefined,
             pair: pair !== null,
+            nights: !!rows.nights?.length,
             heart: !!tallies.heart?.day.length,
             words: !!tallies.words?.day.length,
         };
@@ -367,7 +392,7 @@
     {#if name === 'dial'}
         <BoardPanel
             title="Hours of the day"
-            note="A ring for each module, each drawn to its own busiest hour"
+            note="A ring for each module, each drawn to its own busiest hour. The one for health is sleep"
             weight={1.05}
         >
             <HourDial hours={rows.hours} {...span} {measure} {frame} />
@@ -435,7 +460,7 @@
             />
         </BoardPanel>
     {:else if name === 'pair' && pair}
-        <BoardPanel title="One against the other" module={pair.y.module}>
+        <BoardPanel title="One against the other" module={pair.y.module} weight={1.25}>
             <div class="pair">
                 {#each ['y', 'x'] as const as axis (axis)}
                     <span class={axis}>
@@ -453,12 +478,21 @@
                 <FigurePair x={pair.x} y={pair.y} {measure} {frame} />
             </div>
         </BoardPanel>
+    {:else if name === 'nights' && rows.nights}
+        <BoardPanel
+            title="Nights"
+            note="A row a night, the latest on top. The lines are the average hours a night began and ended at"
+            module="health"
+            weight={0.9}
+        >
+            <NightRows nights={rows.nights} {firstMs} window={counted} {frame} />
+        </BoardPanel>
     {:else if name === 'heart' && rows.tallies.heart}
         <BoardPanel
             title="Heart"
             note="It beats at the resting rate; the curve is the average of each hour of the day"
             module="health"
-            weight={0.9}
+            weight={1.02}
         >
             <HeartBeat
                 hours={rows.tallies.heart}
@@ -468,7 +502,7 @@
             />
         </BoardPanel>
     {:else if name === 'words' && rows.tallies.words}
-        <BoardPanel title="Searched for" module="activity" weight={1.25}>
+        <BoardPanel title="Searched for" module="activity" weight={1.05}>
             <SearchWords words={rows.tallies.words} {...span} {frame} />
         </BoardPanel>
     {/if}
@@ -530,7 +564,12 @@
                 </div>
             </div>
 
-            <div class="counters">
+            <div
+                class="counters"
+                bind:clientWidth={countersWidth}
+                style:--columns={counterColumns}
+                style:gap="{COUNTER.gap}px"
+            >
                 {#each counters as series (series.id)}
                     {@const total = figureBetween(series, at)}
                     {@const recent = recentOf(series.id)}
@@ -709,15 +748,14 @@
 
     .counters {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(116px, 1fr));
-        gap: 6px;
+        grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
     }
 
     .counter {
         display: flex;
         flex-direction: column;
         min-width: 0;
-        padding: 7px 10px 8px;
+        padding: 7px 8px 8px;
         border: 0;
         border-radius: var(--radius-md);
         text-align: left;
@@ -739,8 +777,8 @@
 
     .counter .value {
         font-family: var(--font-display);
-        /* The longest figure, in the narrowest counter a row of nine leaves. */
-        font-size: clamp(1.15rem, 1.45vw, var(--text-figure));
+        /* The longest figure, in the narrowest counter. */
+        font-size: clamp(1rem, 1.18vw, var(--text-figure));
         font-weight: 700;
         line-height: 1.15;
         letter-spacing: -0.02em;

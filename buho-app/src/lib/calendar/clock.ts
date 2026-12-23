@@ -18,7 +18,14 @@ import { QUARTERS_PER_DAY } from './timeline';
  * and what happens in an instant — a play, a search, a message — on top, so a
  * message sent on the way somewhere still shows.
  */
-export const DIAL_ORDER: ModuleId[] = ['steps', 'positions', 'listening', 'activity', 'messages'];
+export const DIAL_ORDER: ModuleId[] = [
+    'steps',
+    'positions',
+    'watching',
+    'listening',
+    'activity',
+    'messages',
+];
 
 /** One quarter-hour of one day, and how much a module did in it. */
 export interface QuarterCell {

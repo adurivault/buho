@@ -4,13 +4,14 @@ import { describe, expect, it, vi } from 'vitest';
 import YearPicker from './YearPicker.svelte';
 import DayTracks from './DayTracks.svelte';
 import DayMap from './DayMap.svelte';
-import { formatDuration } from '#lib/utils/duration.ts';
+import { formatDuration, formatHoursMinutes } from '#lib/utils/duration.ts';
 import { yearRows } from '#lib/calendar/years.ts';
 import { speedBins, type DayTimeline, type PositionRow } from '#lib/calendar/timeline.ts';
 
 const loaded = {
     listening: true,
     positions: false,
+    watching: false,
     messages: true,
     activity: false,
     steps: false,
@@ -59,7 +60,7 @@ describe('YearPicker', () => {
         render(YearPicker, { rows, selected: 2025, loaded, measure: 'plays', onPick: vi.fn() });
 
         const bars = screen.getByRole('button', { name: '2024' }).querySelectorAll('.bar');
-        expect(bars).toHaveLength(7);
+        expect(bars).toHaveLength(8);
         // Positions, first in the calendar's order, are not imported: a flat tick.
         expect(bars[0]).toHaveClass('empty');
         // Listening: half its best year, and only from March, so drawn faint.
@@ -136,6 +137,7 @@ describe('DayTracks', () => {
     const everything = {
         listening: true,
         positions: true,
+        watching: true,
         messages: true,
         activity: true,
         steps: true,
@@ -152,6 +154,7 @@ describe('DayTracks', () => {
                 points: [leg(480, 490, 800), leg(490, 500, 600)],
             },
             listening: null,
+            watching: null,
             messages: null,
             // "google-news" and an unlisted "news" both read as News.
             activity: [
@@ -161,6 +164,7 @@ describe('DayTracks', () => {
             steps: null,
             heartRate: null,
             photos: null,
+            sleep: null,
         };
 
         // Under `props`: a prop called `context` would otherwise be read as
@@ -180,6 +184,47 @@ describe('DayTracks', () => {
         expect(container.querySelectorAll('.speed-hit')).toHaveLength(4);
         expect(container.querySelector('.speed path')?.getAttribute('d')).toMatch(/^M96,/);
         expect(screen.getAllByText('News')).toHaveLength(2);
+        expect(screen.queryByText('Sleep')).not.toBeInTheDocument();
+    });
+
+    it('draws the end of a night and the start of the next, and the first one’s length', () => {
+        const day: DayTimeline = {
+            date: '2025-03-10',
+            positions: null,
+            listening: null,
+            watching: null,
+            messages: null,
+            activity: null,
+            steps: null,
+            heartRate: null,
+            photos: null,
+            sleep: {
+                stretches: [
+                    { stage: 'deep', start: 0, end: 90 },
+                    { stage: 'rem', start: 90, end: 400 },
+                    { stage: 'light', start: 1410, end: 1440 },
+                ],
+                slept: 440,
+            },
+        };
+
+        const { container } = render(DayTracks, {
+            props: {
+                day,
+                loaded: { ...everything },
+                coverage: {},
+                context: { measure: 'minutes' },
+                onAdd: vi.fn(),
+                onCursor: vi.fn(),
+            },
+        });
+
+        expect(screen.getByText('Sleep')).toBeInTheDocument();
+        expect(screen.getByText(`${formatHoursMinutes(440 * 60)} asleep`)).toBeInTheDocument();
+        const tips = [...container.querySelectorAll('.stage')].map((el) =>
+            el.getAttribute('data-tip')
+        );
+        expect(tips).toEqual(['00:00–01:30 · Deep', '01:30–06:40 · REM', '23:30–24:00 · Light']);
     });
 });
 
@@ -189,11 +234,13 @@ describe('DayTracks on a day with nothing', () => {
             date: '2025-03-10',
             positions: { bins: [], km: 0, points: [] },
             listening: { plays: [], sessions: [] },
+            watching: null,
             messages: [],
             activity: [],
             steps: Array.from({ length: 96 }, () => null),
             heartRate: { quarters: Array.from({ length: 96 }, () => null), stops: [] },
             photos: null,
+            sleep: null,
         };
         const span = { first: '2024-01-01', last: '2025-12-31' };
 
@@ -203,6 +250,7 @@ describe('DayTracks on a day with nothing', () => {
                 loaded: {
                     listening: true,
                     positions: true,
+                    watching: false,
                     messages: true,
                     activity: true,
                     steps: true,

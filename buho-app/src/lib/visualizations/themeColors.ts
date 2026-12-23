@@ -135,6 +135,7 @@ export function paperRamp(module: ModuleId, steps = 5): string[] {
 
 const LIGHT_SOFT_ACCENTS: Record<ModuleId, string> = {
     listening: '#f5ecfe',
+    watching: '#def6f8',
     positions: '#feece5',
     messages: '#e5f2ff',
     activity: '#fceeda',
@@ -145,6 +146,7 @@ const LIGHT_SOFT_ACCENTS: Record<ModuleId, string> = {
 
 const LIGHT_FILLS: Record<ModuleId, string> = {
     listening: '#c89af1',
+    watching: '#27cbd7',
     positions: '#f69370',
     messages: '#6fb6fe',
     activity: '#ebb353',
@@ -155,6 +157,7 @@ const LIGHT_FILLS: Record<ModuleId, string> = {
 
 const LIGHT_PEAKS: Record<ModuleId, string> = {
     listening: '#9658c6',
+    watching: '#02848d',
     positions: '#c94c18',
     messages: '#017dd6',
     activity: '#b87501',

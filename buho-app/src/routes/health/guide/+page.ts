@@ -1,9 +1,19 @@
+import { redirect } from '@sveltejs/kit';
+import { resolve } from '$app/paths';
+import { mainGuide } from '#lib/guide/guides.ts';
+import { dataStore } from '#lib/stores/dataStore.svelte.ts';
+
 /**
- * Rendered on the server, like `/` and `/sources`.
+ * The way into the health guides, one per source: the one for the source with
+ * the most readings loaded, or Garmin's before any are.
  *
- * The guide's charts draw readings that only exist in the tab, but its prose
- * says what a Garmin export holds about heart rate, stress and breathing,
- * which is worth finding before you have one. Prerendered with nothing loaded,
- * the page is that prose; the charts join it once an export is dropped.
+ * Rendered on the server like the guides themselves, where nothing is loaded:
+ * prerendered, this address is a redirect to the Garmin guide. In the tab,
+ * after an import, the sidebar's Guide opens the guide that reads it.
  */
 export const ssr = true;
+
+export function load() {
+    const source = mainGuide('health', dataStore.rowsBySource('health'));
+    redirect(307, resolve('/health/guide/[source]', { source }));
+}

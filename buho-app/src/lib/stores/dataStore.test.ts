@@ -732,7 +732,7 @@ describe('dataStore', () => {
         );
 
         // One message for every format: one drop zone reads them all.
-        expect(dataStore.error?.message).toContain('Garmin export');
+        expect(dataStore.error?.message).toContain('a Garmin, Fitbit, Oura');
         expect(dataStore.error?.message).toContain('extended');
     });
 

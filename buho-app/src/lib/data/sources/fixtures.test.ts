@@ -10,6 +10,7 @@ import { FIXTURE_SOURCES, fixtureEntries, type FixtureSource } from './fixtures.
 
 const EXPECTED: Record<FixtureSource, { parser: string; dataset: keyof Rows }> = {
     spotify: { parser: 'spotify-json', dataset: 'plays' },
+    appleMusic: { parser: 'apple-music', dataset: 'plays' },
     lastfm: { parser: 'lastfm-json', dataset: 'plays' },
     googleTimeline: { parser: 'google-timeline', dataset: 'positions' },
     arc: { parser: 'arc', dataset: 'positions' },
@@ -21,11 +22,14 @@ const EXPECTED: Record<FixtureSource, { parser: string; dataset: keyof Rows }> =
     telegramJson: { parser: 'telegram-json', dataset: 'threads' },
     strava: { parser: 'strava', dataset: 'positions' },
     appleHealth: { parser: 'apple-health', dataset: 'steps' },
+    netflix: { parser: 'netflix', dataset: 'viewings' },
+    fitbit: { parser: 'fitbit', dataset: 'steps' },
+    oura: { parser: 'oura', dataset: 'sleep' },
 };
 
 type Rows = Pick<
     Awaited<ReturnType<typeof readDrop>>,
-    'plays' | 'positions' | 'activity' | 'threads' | 'steps'
+    'plays' | 'viewings' | 'positions' | 'activity' | 'threads' | 'steps' | 'sleep'
 >;
 
 describe.each(FIXTURE_SOURCES)('fixture: %s', (source) => {

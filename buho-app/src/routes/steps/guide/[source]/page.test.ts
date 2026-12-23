@@ -9,6 +9,7 @@ import {
     useGuidePage,
 } from '#lib/guide/page.testutil.ts';
 import AppleHealthGuide from './AppleHealthGuide.svelte';
+import FitbitGuide from './FitbitGuide.svelte';
 import Page from './GarminGuide.svelte';
 
 vi.mock('#lib/components/visualizations/ConstellationChart.svelte', () => ({ default: () => {} }));
@@ -225,5 +226,33 @@ describe('the Apple Health guide', () => {
             ).toBeInTheDocument();
             expect(prose('steps-gait')).not.toContain('for you');
         });
+    });
+});
+
+describe('the Fitbit guide', () => {
+    it('reads as its own article before any export', () => {
+        render(FitbitGuide);
+        expect(
+            screen.getByRole('heading', { level: 1, name: 'Step counts in a Fitbit export' })
+        ).toBeInTheDocument();
+        expect(screen.getByRole('group', { name: 'One minute of a steps file' })).toHaveTextContent(
+            '03/01/24 07:11:00'
+        );
+        expect(figures()).toHaveLength(0);
+        expect(screen.queryByRole('button', { name: 'Draw it with the sample' })).toBeNull();
+    });
+
+    it('counts the minutes with a step', async () => {
+        loadRows('steps', { fitbit: 40 });
+        vi.mocked(queries.getStepsSummary).mockResolvedValue({ ...SUMMARY, packets: 40 });
+        vi.mocked(queries.getStepDays).mockResolvedValue([{ date: '2024-03-01', value: 5650 }]);
+        vi.mocked(queries.getDayPackets).mockResolvedValue([]);
+        vi.mocked(queries.getStepWeekHours).mockResolvedValue([]);
+        render(FitbitGuide);
+        await waitFor(() =>
+            expect(prose('steps-file')).toContain('The minutes with at least one step are 40 here.')
+        );
+        expect(queries.getStepsSummary).toHaveBeenCalledWith('fitbit', undefined);
+        expect(queries.getDayPackets).toHaveBeenCalledWith('fitbit', '2024-03-01');
     });
 });

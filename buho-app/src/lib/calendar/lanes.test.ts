@@ -9,6 +9,7 @@ import type { YearData } from './yearData';
 const all = {
     listening: true,
     positions: true,
+    watching: true,
     messages: true,
     activity: true,
     steps: true,
@@ -24,13 +25,15 @@ describe('layoutLanes', () => {
             ['positions-bars', 0, 44],
             ['positions-city', 48, 8],
             ['listening-bars', 74, 56],
-            ['messages-bars', 148, 56],
-            ['activity-bars', 222, 44],
-            ['photos-bars', 284, 44],
-            ['steps-bars', 346, 56],
-            ['health-zones', 420, 44],
+            ['watching-bars', 148, 44],
+            ['messages-bars', 210, 56],
+            ['activity-bars', 284, 44],
+            ['photos-bars', 346, 44],
+            ['steps-bars', 408, 56],
+            ['health-zones', 482, 44],
+            ['health-nights', 544, 48],
         ]);
-        expect(height).toBe(464);
+        expect(height).toBe(592);
     });
 
     it('keeps a module that is not imported at full height and drops the ribbon with positions', () => {
@@ -42,14 +45,16 @@ describe('layoutLanes', () => {
         expect(lanes.map((l) => [l.key, l.state, l.height])).toEqual([
             ['positions-bars', 'missing', 44],
             ['listening-bars', 'data', 56],
+            ['watching-bars', 'data', 44],
             ['messages-bars', 'data', 56],
             ['activity-bars', 'data', 44],
             ['photos-bars', 'data', 44],
             ['steps-bars', 'missing', 56],
             ['health-zones', 'data', 44],
+            ['health-nights', 'data', 48],
         ]);
         // As tall as with every module, the ribbon aside.
-        expect(height).toBe(452);
+        expect(height).toBe(580);
     });
 
     it('leaves out the city ribbon when no day has a city', () => {
@@ -57,7 +62,7 @@ describe('layoutLanes', () => {
 
         expect(lanes.map((l) => l.key)).not.toContain('positions-city');
         // Messages move up into the room the ribbon left.
-        expect(lanes.find((l) => l.module === 'messages')?.top).toBe(136);
+        expect(lanes.find((l) => l.module === 'messages')?.top).toBe(198);
     });
 
     it('lists the modules in the calendar’s one order', () => {
@@ -100,10 +105,12 @@ describe('layoutYear', () => {
         year: 2025,
         listening: null,
         positions: null,
+        watching: null,
         messages: null,
         activity: null,
         steps: null,
         health: null,
+        nights: null,
         photos: null,
     };
 
@@ -125,12 +132,23 @@ describe('layoutYear', () => {
         expect(lanes.map((l) => [l.key, l.state])).toEqual([
             ['positions-bars', 'empty'],
             ['listening-bars', 'data'],
+            ['watching-bars', 'empty'],
             ['messages-bars', 'missing'],
             ['activity-bars', 'missing'],
             ['photos-bars', 'empty'],
             ['steps-bars', 'missing'],
             ['health-zones', 'data'],
         ]);
+    });
+
+    it('adds a lane for the nights once there are any', () => {
+        const days = buildYearDays(2025, {}, {});
+        const nights = [{ date: '2025-03-01', start: -30, end: 420, slept: 430 }];
+
+        const keys = (data: YearData) => layoutYear(all, days, data).lanes.map((l) => l.key);
+
+        expect(keys({ ...empty, nights })).toContain('health-nights');
+        expect(keys({ ...empty, nights: [] })).not.toContain('health-nights');
     });
 
     it('adds the city ribbon once a city is known', () => {

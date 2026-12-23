@@ -86,7 +86,11 @@ describe('source detail page', () => {
         const links = within(document.querySelector<HTMLElement>('.guides')!)
             .getAllByRole('link')
             .map((link) => link.getAttribute('href'));
-        expect(links).toEqual(['/positions/guide/garmin', '/steps/guide/garmin', '/health/guide']);
+        expect(links).toEqual([
+            '/positions/guide/garmin',
+            '/steps/guide/garmin',
+            '/health/guide/garmin',
+        ]);
     });
 
     test('an export with a viewer links to it, and the others do not', () => {
@@ -102,9 +106,9 @@ describe('source detail page', () => {
     });
 
     test('an export with one guide for all it fills links to that one', () => {
-        renderSource(CATALOG_SOURCES.find((source) => source.id === 'apple-health')!);
+        renderSource(CATALOG_SOURCES.find((source) => source.id === 'oura')!);
         const guides = within(document.querySelector<HTMLElement>('.guides')!);
-        expect(guides.getByRole('link')).toHaveAttribute('href', '/steps/guide/apple-health');
+        expect(guides.getByRole('link')).toHaveAttribute('href', '/health/guide/oura');
     });
 
     test('the export link opens in a new tab, safely', () => {

@@ -10,6 +10,7 @@ import {
     type ModuleTable,
 } from '#lib/data/db/index.ts';
 import { OWNER_IS_GUESSED, getOwners } from './owner';
+import { getProfiles, type ProfileCount } from './profiles';
 
 /**
  * What is currently loaded, source by source — and how to take one back out.
@@ -49,6 +50,8 @@ export interface LoadedSource {
      * export without saying whose conversations they are.
      */
     owners?: string[];
+    /** The profiles of a streaming account, and which of them count. */
+    profiles?: ProfileCount[];
 }
 
 /** The tables an export writes to: those of the modules it fills, save another export's own. */
@@ -67,6 +70,7 @@ const tablesOf = ({ id, fills }: CatalogSource): ModuleTable[] =>
 export async function getInventory(): Promise<LoadedSource[]> {
     const loaded: LoadedSource[] = [];
     const owners = await getOwners();
+    const profiles = await getProfiles();
 
     for (const source of CATALOG_SOURCES) {
         const byModule = new Map<ModuleId, number>();
@@ -88,6 +92,9 @@ export async function getInventory(): Promise<LoadedSource[]> {
             rows: holdings.reduce((total, holding) => total + holding.rows, 0),
             ...(source.network && OWNER_IS_GUESSED.has(source.network)
                 ? { owners: owners.get(source.network) ?? [] }
+                : {}),
+            ...(profiles.some((profile) => profile.source === source.id)
+                ? { profiles: profiles.filter((profile) => profile.source === source.id) }
                 : {}),
         });
     }

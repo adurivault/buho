@@ -62,7 +62,11 @@ describe('viewer page', () => {
     test('with nothing loaded, each part leads to its guide and the sample is on offer', () => {
         renderViewer(garmin);
         const hrefs = [...document.querySelectorAll('.words a')].map((a) => a.getAttribute('href'));
-        expect(hrefs).toEqual(['/health/guide', '/steps/guide/garmin', '/positions/guide/garmin']);
+        expect(hrefs).toEqual([
+            '/health/guide/garmin',
+            '/steps/guide/garmin',
+            '/positions/guide/garmin',
+        ]);
         expect(screen.getByRole('button', { name: garmin.demo!.label })).toBeInTheDocument();
     });
 

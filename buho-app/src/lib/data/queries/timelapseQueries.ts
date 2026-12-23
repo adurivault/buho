@@ -12,6 +12,7 @@
 import type { DayTallies } from '#lib/calendar/tally.ts';
 import type { TimelapseRows } from '#lib/calendar/timelapse.ts';
 import { coverageOf } from '#lib/calendar/years.ts';
+import { sleptByDay } from '#lib/calendar/nights.ts';
 import type { PositionDay } from '#lib/calendar/yearData.ts';
 import { DAY_MS, dayMs } from '#lib/utils/dates.ts';
 import type { PathRows } from '#lib/visualizations/timelapseBoard.ts';
@@ -25,10 +26,12 @@ import {
     KM_SQL,
     PLACED_SQL,
     QUARTER_SQL,
+    WATCHED_MINUTES_SQL,
     type LoadedModules,
 } from './calendarQueries';
-import { whereClause, type DayAmount } from './common';
+import { slotsWithin, WATCHED_STRETCHES_SQL, whereClause, type DayAmount } from './common';
 import { ACTIVITY_KIND_SQL, ACTIVITY_KINDS } from './positionsQueries';
+import { getNights } from './sleepQueries';
 
 /** A search of any kind, as on the replay. */
 const SEARCHES = `service IN ('search', 'image-search', 'video-search')`;
@@ -62,6 +65,11 @@ export async function getTimelapseRows(
         tallies.artists = await getArtists(measure);
         hours.listening = await getHours('plays', measureSql(measure), counted);
     }
+    if (coverage.watching) {
+        amounts.watched = await getDailyCounts('viewings', WATCHED_MINUTES_SQL);
+        tallies.shows = await getShows();
+        hours.watching = await getHours(slotsWithin(WATCHED_STRETCHES_SQL, 60), 'SUM(lasted)');
+    }
     if (coverage.messages) {
         amounts.messages = await getDailyCounts('messages', 'COUNT(*)');
         const { sent, ...conversations } = await getConversations();
@@ -91,6 +99,13 @@ export async function getTimelapseRows(
         tallies.heart = await getHours('health_readings', 'AVG(value)', [
             `metric = '${HEART_RATE}'`,
         ]);
+        const nights = await getNights();
+        if (nights.length > 0) {
+            rows.nights = nights;
+            amounts.slept = [...sleptByDay(nights)].map(([date, value]) => ({ date, value }));
+            amounts.sleepANight = amounts.slept;
+            hours.health = await getHours(slotsWithin(ASLEEP_SQL, 60), 'SUM(lasted)');
+        }
     }
     return rows;
 }
@@ -124,7 +139,7 @@ function numbered(
 
 /** What each hour of each day held; a silent hour has no row. */
 async function getHours(
-    table: ModuleTable,
+    from: string,
     figure: string,
     conditions: string[] = []
 ): Promise<DayTallies> {
@@ -133,7 +148,7 @@ async function getHours(
             ${DAY_SQL} AS day,
             CAST(hour(timestamp) AS INTEGER) AS name,
             CAST(${figure} AS DOUBLE) AS value
-        FROM ${table}
+        FROM ${from}
         ${whereClause(conditions)}
         GROUP BY date, hour(timestamp)
         HAVING ${figure} > 0
@@ -147,8 +162,9 @@ async function getHours(
     };
 }
 
-type ModuleTable =
-    'positions' | 'plays' | 'messages' | 'google_activity' | 'photos' | 'steps' | 'health_readings';
+/** What was slept, as stretches for `slotsWithin`. */
+const ASLEEP_SQL =
+    'SELECT timestamp AS opens, end_timestamp AS closes FROM sleep WHERE slept_minutes > 0';
 
 /**
  * What each artist was played for on each day, in `measure`. A play without a
@@ -165,6 +181,17 @@ async function getArtists(measure: Measure): Promise<DayTallies> {
         WHERE artist_name IS NOT NULL AND media_type IS DISTINCT FROM 'podcast'
         GROUP BY date, artist_name
         ORDER BY day, artist_name
+    `);
+    return numbered(columns);
+}
+
+/** What was watched of each series and film on each day, in minutes. */
+async function getShows(): Promise<DayTallies> {
+    const { columns } = await queryColumnar(`
+        SELECT ${DAY_SQL} AS day, show_title AS name, ${WATCHED_MINUTES_SQL} AS value
+        FROM viewings
+        GROUP BY date, show_title
+        ORDER BY day, show_title
     `);
     return numbered(columns);
 }

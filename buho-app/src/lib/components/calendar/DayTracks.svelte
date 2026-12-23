@@ -27,13 +27,17 @@
     import { receivedColor, sentColor } from '#lib/utils/dimensionColors.ts';
     import { peakColor } from '#lib/visualizations/themeColors.ts';
     import { colorAt } from '#lib/visualizations/healthRamp.ts';
+    import { sleepStops } from '#lib/visualizations/sleepColors.ts';
+    import { SLEEP_STAGES, type SleepStage } from '#lib/types/sleep.ts';
+    import { themeStore } from '#lib/stores/themeStore.svelte.ts';
+    import { formatHoursMinutes } from '#lib/utils/duration.ts';
     import ChartTip from './ChartTip.svelte';
     import PhotoThumb from '#lib/components/photos/PhotoThumb.svelte';
 
     /**
      * The open day on one clock, a track per module: places and trips,
      * listening, messages by contact, Google activity by service, steps and
-     * heart rate per quarter-hour. Each module's figure for the day sits under
+     * heart rate per quarter-hour, and the sleep, deeper the taller. Each module's figure for the day sits under
      * its name; what the track counts is in the name's tooltip, as on the
      * year's lanes. Messages and Google activity give a row per contact or
      * service, under a line carrying the module's name and total.
@@ -66,7 +70,7 @@
     const SPEED_HEIGHT = 30;
 
     /** A chart over the whole day, for a module that has one row. */
-    type Chart = 'speed' | 'plays' | 'steps' | 'heart';
+    type Chart = 'speed' | 'plays' | 'viewings' | 'steps' | 'heart';
 
     type Track = {
         module: ModuleId;
@@ -77,7 +81,7 @@
         /** What a mark stands for, in the name's tooltip. */
         unit?: string;
     } & (
-        | { kind: Chart | 'missing' | 'heading' }
+        | { kind: Chart | 'sleep' | 'missing' | 'heading' }
         /** `small`: in a contact or service row, under the module's heading. */
         | { kind: 'none'; note: string; small?: boolean }
         | { kind: 'ticks'; row: TickRow }
@@ -106,6 +110,13 @@
             held: () => plays.length > 0,
             unit: () =>
                 `Each play · ${plays.length.toLocaleString()} ${plural(plays.length, 'play')}`,
+        },
+        watching: {
+            gap: 12,
+            chart: 'viewings',
+            height: 26,
+            held: () => viewings.length > 0,
+            unit: () => 'Each episode or film, as long as you watched it',
         },
         messages: {
             gap: 14,
@@ -196,7 +207,22 @@
         return 'No record';
     }
 
-    const tracks = $derived(
+    /** The nights' track, last: only once a night was ever recorded, then on every day. */
+    const sleepTrack = $derived.by((): Track[] => {
+        if (!day.sleep) return [];
+        const track = { module: 'health' as const, key: 'sleep', gap: 12, height: 26 };
+        return day.sleep.stretches.length > 0
+            ? [
+                  {
+                      ...track,
+                      kind: 'sleep',
+                      unit: 'Each stage, deeper sleep taller; the figure is the night that ended this day',
+                  },
+              ]
+            : [{ ...track, kind: 'none', note: 'No night recorded' }];
+    });
+
+    const moduleTracks = $derived(
         CALENDAR_ORDER.flatMap((module, index): Track[] => {
             const layout = LAYOUTS[module];
             const track = { module, key: module, gap: index === 0 ? 0 : layout.gap };
@@ -224,7 +250,30 @@
         })
     );
 
+    const tracks = $derived([...moduleTracks, ...sleepTrack]);
+
+    /** How tall each stage stands, as a share of the track. */
+    const STAGE_DEPTH: Record<SleepStage, number> = {
+        deep: 1,
+        light: 0.7,
+        rem: 0.45,
+        asleep: 0.7,
+        awake: 0.15,
+        in_bed: 0.25,
+    };
+    const stageColor = $derived.by(() => {
+        void themeStore.theme;
+        const stops = sleepStops();
+        return (stage: SleepStage) => stops[SLEEP_STAGES.findIndex(({ id }) => id === stage)].color;
+    });
+    const sleepFigure = $derived(
+        day.sleep?.slept ? `${formatHoursMinutes(day.sleep.slept * 60)} asleep` : '—'
+    );
+    const stageLabel = (stage: SleepStage) =>
+        SLEEP_STAGES.find(({ id }) => id === stage)?.label ?? stage;
+
     const plays = $derived(day.listening?.plays ?? []);
+    const viewings = $derived(day.watching ?? []);
     const steps = $derived(day.steps ?? []);
     const stepPeak = $derived(Math.max(1, ...steps.map((v) => v ?? 0)));
     const heart = $derived(day.heartRate?.quarters ?? []);
@@ -334,10 +383,16 @@
                     {:else if track.kind === 'none' && track.small}
                         <span class="indent"></span>
                     {:else}
-                        {@const figure = track.kind === 'missing' ? null : figureOf(track.module)}
-                        <Icon name={module.icon} size={18} />
+                        {@const nights = track.key === 'sleep'}
+                        {@const figure =
+                            track.kind === 'missing'
+                                ? null
+                                : nights
+                                  ? sleepFigure
+                                  : figureOf(track.module)}
+                        <Icon name={nights ? 'bed' : module.icon} size={18} />
                         <span class="label">
-                            <span class="name">{module.label}</span>
+                            <span class="name">{nights ? 'Sleep' : module.label}</span>
                             {#if figure}
                                 <span class="figure">{figure}</span>
                             {/if}
@@ -396,6 +451,15 @@
                                     'Unknown track'}{play.artist ? ` — ${play.artist}` : ''}"
                             ></div>
                         {/each}
+                    {:else if track.kind === 'viewings'}
+                        {#each viewings as { start, minutes, show, episode }, i (i)}
+                            <div
+                                class="play"
+                                style:left="{share(start)}%"
+                                style:width="max(1px, {share(start + minutes) - share(start)}%)"
+                                data-tip="{clock(start)} · {show}{episode ? `\n${episode}` : ''}"
+                            ></div>
+                        {/each}
                     {:else if track.kind === 'ticks'}
                         {#each track.row.ticks as tick (tick.minute)}
                             <div
@@ -421,6 +485,19 @@
                                 ></div>
                             {/each}
                         </div>
+                    {:else if track.kind === 'sleep'}
+                        {#each day.sleep?.stretches ?? [] as stretch, i (i)}
+                            <div
+                                class="stage"
+                                style:left="{share(stretch.start)}%"
+                                style:width="{share(stretch.end) - share(stretch.start)}%"
+                                style:height="{STAGE_DEPTH[stretch.stage] * 100}%"
+                                style:background={stageColor(stretch.stage)}
+                                data-tip="{clock(stretch.start)}–{clock(stretch.end)} · {stageLabel(
+                                    stretch.stage
+                                )}"
+                            ></div>
+                        {/each}
                     {:else if track.kind === 'heart'}
                         <div class="quarters band">
                             {#each heart as value, q (q)}
@@ -672,6 +749,11 @@
         height: 20px;
         border-radius: 1px;
         background: var(--module-fill);
+    }
+
+    .stage {
+        position: absolute;
+        bottom: 0;
     }
 
     .tick {

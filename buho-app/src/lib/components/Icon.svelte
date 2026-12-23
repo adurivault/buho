@@ -1,11 +1,13 @@
 <script lang="ts">
     import Activity from '@lucide/svelte/icons/activity';
+    import BedDouble from '@lucide/svelte/icons/bed-double';
     import BookOpen from '@lucide/svelte/icons/book-open';
     import Calendar from '@lucide/svelte/icons/calendar';
     import ChartNoAxesColumn from '@lucide/svelte/icons/chart-no-axes-column';
     import CirclePlay from '@lucide/svelte/icons/circle-play';
     import FastForward from '@lucide/svelte/icons/fast-forward';
     import FoldedMap from '@lucide/svelte/icons/map';
+    import Clapperboard from '@lucide/svelte/icons/clapperboard';
     import Flower from '@lucide/svelte/icons/flower';
     import Footprints from '@lucide/svelte/icons/footprints';
     import Heart from '@lucide/svelte/icons/heart';
@@ -42,19 +44,24 @@
 </script>
 
 {#if name === 'music-note'}
-    <!-- The Listening dataset is a note, not a service mark: three services feed
+    <!-- The Listening dataset is a note, not a service mark: several services feed
          it, and none of them owns it. -->
     <Music {size} />
 {:else if name === 'lastfm'}
     <!-- Last.fm plays nothing — it keeps the log of what everything else played,
          so its mark is the list, not a player. -->
     <ListMusic {size} />
+{:else if name === 'clapperboard'}
+    <!-- The Watching dataset: films and series, whoever streamed them. -->
+    <Clapperboard {size} />
 {:else if name === 'footprints'}
     <Footprints {size} />
 {:else if name === 'heartbeat'}
     <!-- A trace, not a heart: the dataset is what the watch measured while it
          was worn — pulse, breath, stress — not one organ. -->
     <Activity {size} />
+{:else if name === 'bed'}
+    <BedDouble {size} />
 {:else if name === 'calendar'}
     <Calendar {size} />
 {:else if name === 'circle-play'}
@@ -117,6 +124,24 @@
             <path d="M8 15c2-1 6-1 8 0" />
             <path d="M7 11.5c3-1.5 7-1.5 10 0" />
             <path d="M6 8c4-2 8-2 12 0" />
+        {:else if name === 'apple-music'}
+            <!-- Two notes joined, on a tile: the note alone is the dataset. -->
+            <rect x="2.5" y="2.5" width="19" height="19" rx="5" />
+            <path d="M9.5 15.5V8.2l6.5-1.4v7.2" />
+            <circle cx="8" cy="15.5" r="1.5" />
+            <circle cx="14.5" cy="14" r="1.5" />
+        {:else if name === 'netflix'}
+            <!-- An N of three bars, as its mark is folded. -->
+            <path d="M7 21V3l10 18V3" />
+        {:else if name === 'fitbit'}
+            <!-- Rows of dots, growing to the middle and shrinking again. -->
+            <path
+                d="M5 12h.01M10 7h.01M10 12h.01M10 17h.01M15 3.5h.01M15 8h.01M15 12h.01M15 16h.01M15 20.5h.01M20 12h.01"
+            />
+        {:else if name === 'oura'}
+            <!-- The ring, with the short bar its mark has on top. -->
+            <circle cx="12" cy="13.5" r="8" />
+            <path d="M9 2.5h6" />
         {:else if name === 'deezer'}
             <!-- Deezer's mark is a bar-graph of stacked rules; four rising
                  columns read as that at 18px, where the real six would blur. -->

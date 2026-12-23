@@ -6,6 +6,7 @@ import {
     BUBBLE_MIN_PX,
     bubbleAt,
     buildReplay,
+    buildSleep,
     countUpTo,
     DEFAULT_SPEED,
     degreesPerPixel,
@@ -23,6 +24,7 @@ import {
     MARK_MS,
     markLife,
     REPLAY_KIND,
+    sampleAsleep,
     sparkAt,
     markAngle,
     writeSpark,
@@ -259,5 +261,44 @@ describe('speeds', () => {
         expect(speedDescription(1)).toBe('Real time');
         expect(speedDescription(60)).toBe('1 minute per second');
         expect(speedDescription(7200)).toBe('2 hours per second');
+    });
+});
+
+describe('buildSleep', () => {
+    const tracks = [track('2024-03-01'), track('2024-03-02')];
+
+    test('cuts a night at 04:00, between the day it began on and the one it ended on', () => {
+        // From 23:00 on the 1st to 07:00 on the 2nd.
+        const sleep = buildSleep(tracks, [
+            { date: '2024-03-02', start: -60, end: 420, slept: 460 },
+        ]);
+
+        expect(sleep && [...sleep.track]).toEqual([0, 1]);
+        expect(sleep && [...sleep.from]).toEqual([1140, 0]);
+        expect(sleep && [...sleep.to]).toEqual([1440, 180]);
+        expect(sleep?.days).toBe(2);
+    });
+
+    test('says which days are asleep, and what share of them at each hour', () => {
+        const sleep = buildSleep(tracks, [
+            { date: '2024-03-02', start: -60, end: 420, slept: 460 },
+            { date: '2024-03-01', start: 0, end: 480, slept: 460 },
+        ])!;
+        const out = new Uint8Array(2);
+
+        // 05:00: both. 07:30: only the 1st, until eight.
+        expect(sampleAsleep(sleep, 60, out)).toBe(2);
+        expect(sampleAsleep(sleep, 210, out)).toBe(1);
+        expect([...out]).toEqual([1, 0]);
+        expect(sleep.quarters[0]).toBe(1);
+        expect(sleep.quarters[14]).toBe(0.5);
+        expect(sleep.quarters[40]).toBe(0);
+    });
+
+    test('has none without a night on these days, or with only a time in bed', () => {
+        const night = { start: -60, end: 420, slept: 460 };
+        expect(buildSleep(tracks, [])).toBeNull();
+        expect(buildSleep(tracks, [{ ...night, date: '2023-01-01' }])).toBeNull();
+        expect(buildSleep(tracks, [{ ...night, date: '2024-03-02', slept: 0 }])).toBeNull();
     });
 });

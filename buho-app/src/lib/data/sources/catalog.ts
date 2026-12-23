@@ -209,6 +209,35 @@ export const CATALOG_SOURCES: CatalogSource[] = [
         },
     },
     {
+        id: 'apple-music',
+        label: 'Apple Music',
+        metaDescription:
+            'Request your Apple Music play history from Apple, a few days away, and chart every song and every skip in your browser. Nothing leaves your device.',
+        icon: 'apple-music',
+        parserIds: ['apple-music'],
+        request: 'Apple Media Services information',
+        format: '.csv files, in a .zip inside a .zip',
+        delay: 'Up to a week',
+        wait: 'days',
+        fills: ['listening'],
+        link: { href: 'https://privacy.apple.com/', label: 'Open Apple’s privacy page' },
+        guide: {
+            intro: 'Apple hands over the data of an Apple account one part at a time. The one called Apple Media Services information has every song you played on Apple Music, with when, on what and how it ended.',
+            get: 'Request it from Apple',
+            steps: [
+                'Sign in and choose <strong>Request a copy of your data</strong>.',
+                'Tick <strong>Apple Media Services information</strong> and nothing else. Buho reads no other part.',
+                'Pick a maximum file size and confirm. The music takes a few megabytes.',
+            ],
+            wait: {
+                title: 'Wait for the email, up to seven days',
+                body: 'Apple checks that the request is yours first. The link is on the same page once it is ready.',
+            },
+            dropNote:
+                'Drop the <code>.zip</code> without unzipping it. The list of plays has no artists in it, so Buho finds them in the other music files of the zip. Purchases, apps and the rest are never opened.',
+        },
+    },
+    {
         id: 'deezer',
         label: 'Deezer',
         metaDescription:
@@ -264,6 +293,34 @@ export const CATALOG_SOURCES: CatalogSource[] = [
             },
             dropNote:
                 'The number in the filename marks where the export stopped. Enter it in the tool later to fetch only newer scrobbles, then drop the new file too. Buho removes the overlap, with Spotify and Deezer as well: a song scrobbled from one of them counts once.',
+        },
+    },
+    {
+        id: 'netflix',
+        label: 'Netflix',
+        metaDescription:
+            'Request your Netflix viewing history, every episode and film to the minute, and chart it in your browser. Nothing leaves your device.',
+        icon: 'netflix',
+        parserIds: ['netflix'],
+        request: 'Your personal information, from your account',
+        format: '.csv files, in a .zip',
+        delay: 'A few days, 30 at most',
+        wait: 'days',
+        fills: ['watching'],
+        link: { href: 'https://www.netflix.com/account/getmyinfo', label: 'Open Netflix' },
+        guide: {
+            intro: 'Netflix keeps every title you started, with the time, the length and the device, for every profile of the account. The viewing activity page of a profile also has a download, but that one is only titles and dates, without times: Buho needs the whole export.',
+            get: 'Request it from Netflix',
+            steps: [
+                'Sign in as the <strong>account owner</strong>, on a computer.',
+                'Click <strong>Submit request</strong>, then confirm in the email Netflix sends.',
+            ],
+            wait: {
+                title: 'Wait for the email, up to 30 days',
+                body: 'It is usually a matter of days. The email leads back to the page, where the zip is ready to download.',
+            },
+            dropNote:
+                'Drop the <code>.zip</code> as it is. Buho reads <code>ViewingActivity.csv</code> and skips the rest. If the account is shared, <strong>Add more</strong>, at the top of the Watching pages, is where you then pick the profiles to count.',
         },
     },
     {
@@ -642,6 +699,62 @@ export const CATALOG_SOURCES: CatalogSource[] = [
             },
             dropNote:
                 'Drop the <code>.zip</code> without unzipping it. It holds about ten thousand <code>.fit</code> files, so reading takes a few seconds.',
+        },
+    },
+    {
+        id: 'fitbit',
+        label: 'Fitbit',
+        metaDescription:
+            'Export your Fitbit data from Google Takeout — heart rate, sleep stages, steps by the minute — and chart it in your browser. Nothing leaves your device.',
+        icon: 'fitbit',
+        parserIds: ['fitbit'],
+        request: 'Fitbit, from Google Takeout',
+        format: 'Thousands of .json and .csv files, in a .zip',
+        delay: 'Minutes to hours',
+        wait: 'minutes',
+        fills: ['steps', 'health'],
+        link: { href: 'https://takeout.google.com/settings/takeout', label: 'Open Google Takeout' },
+        guide: {
+            intro: 'Fitbit belongs to Google, and its data comes from Google Takeout. The export has the heart rate every few seconds, the steps of every minute and every night with its stages.',
+            get: 'Request it from Google Takeout',
+            steps: [
+                'Sign in with the Google account your Fitbit uses.',
+                'Click <strong>Deselect all</strong>, then tick <strong>Fitbit</strong>. It can also be listed as <strong>Google Health</strong>.',
+                'Request the export.',
+            ],
+            wait: {
+                title: 'Wait for the email, from a few minutes to a few hours',
+            },
+            dropNote:
+                'Drop the <code>.zip</code> files as they are, all of them if there are several. Fitbit writes the heart rate and the steps without saying where you were, so a trip abroad is shown at the time it was at home.',
+        },
+    },
+    {
+        id: 'oura',
+        label: 'Oura',
+        metaDescription:
+            'Export your Oura ring data — every night stage by stage, heart rate and its variability — and chart it in your browser. Nothing leaves your device.',
+        icon: 'oura',
+        parserIds: ['oura'],
+        request: 'Export data, from your Oura account',
+        format: '.csv files, in a .zip',
+        delay: 'Up to ten days',
+        wait: 'days',
+        fills: ['health'],
+        link: { href: 'https://membership.ouraring.com/data-export', label: 'Open Oura' },
+        guide: {
+            intro: 'Oura exports everything the ring sent to your account. Buho reads your nights, your heart rate and its variability. The export only has a total a day for the steps, so they are left out.',
+            get: 'Request it from Oura',
+            steps: [
+                'Sign in with the email address of your Oura account. No membership is needed.',
+                'Under <strong>Export data</strong>, choose <strong>Request your data</strong>.',
+            ],
+            wait: {
+                title: 'Wait for the email, up to ten days',
+                body: 'The zip is then on the same page.',
+            },
+            dropNote:
+                'Drop the <code>.zip</code> as it is. Of its forty or so files, Buho reads <code>sleepmodel.csv</code> and <code>heartrate.csv</code>.',
         },
     },
     {

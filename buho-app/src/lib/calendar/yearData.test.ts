@@ -6,10 +6,12 @@ const empty: YearData = {
     year: 2025,
     listening: null,
     positions: null,
+    watching: null,
     messages: null,
     activity: null,
     steps: null,
     health: null,
+    nights: null,
     photos: null,
 };
 

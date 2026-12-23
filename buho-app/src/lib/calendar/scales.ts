@@ -29,6 +29,7 @@ export interface LaneScaleSpec {
  */
 export const LANE_SCALES: Record<ModuleId, LaneScaleSpec> = {
     listening: { kind: 'cap', capAt: 0.98 },
+    watching: { kind: 'cap', capAt: 0.98 },
     positions: { kind: 'sqrt', capAt: 1 },
     messages: { kind: 'cap', capAt: 0.98 },
     activity: { kind: 'cap', capAt: 0.98 },

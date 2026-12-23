@@ -9,6 +9,7 @@ import { LOCATION_SEGMENTS_TABLE } from './positions';
 import { SLEEP_STRETCHES_TABLE } from './sleep';
 import { GAIT_READINGS_TABLE, STEP_PACKETS_TABLE } from './steps';
 import { refreshDerived, type TableSpec } from './table';
+import { VIEWINGS_TABLE } from './viewings';
 
 /**
  * The tables an import fills, and how to tell which export a row came from.
@@ -31,6 +32,7 @@ export interface ModuleTable {
 
 export const MODULE_TABLES: ModuleTable[] = [
     { module: 'listening', spec: PLAYS_TABLE, from: { column: 'source' } },
+    { module: 'watching', spec: VIEWINGS_TABLE, from: { column: 'source' } },
     { module: 'positions', spec: LOCATION_SEGMENTS_TABLE, from: { column: 'source' } },
     { module: 'messages', spec: MESSAGES_TABLE, from: { column: 'network' } },
     { module: 'activity', spec: GOOGLE_ACTIVITY_TABLE, from: { source: 'google-activity' } },

@@ -8,6 +8,7 @@
 import type { ModuleId } from '#lib/data/modules.ts';
 import type { ColorStop } from '#lib/visualizations/signalGrid.ts';
 import type { DayAmount } from '#lib/data/queries/common.ts';
+import type { Night } from './nights';
 import type { DayBeats, ZoneDay } from './zones';
 
 /** A day of positions: how far you went, and where you woke up. */
@@ -37,6 +38,8 @@ export interface YearData {
     year: number;
     /** Minutes played a day — plays, under the plays measure. */
     listening: DayAmount[] | null;
+    /** Minutes watched a day. */
+    watching: DayAmount[] | null;
     positions: PositionDay[] | null;
     /** Messages sent and received a day. */
     messages: DayAmount[] | null;
@@ -45,6 +48,8 @@ export interface YearData {
     /** Steps a day. */
     steps: DayAmount[] | null;
     health: HealthZones | null;
+    /** The nights that ended in the year. Health's too, and empty without any. */
+    nights: Night[] | null;
     /** Photos and videos taken a day. */
     photos: DayAmount[] | null;
 }
@@ -76,6 +81,7 @@ export function dailyFigures(data: YearData): Partial<Record<ModuleId, DayAmount
     if (data.positions) {
         figures.positions = data.positions.map((day) => ({ date: day.date, value: day.km }));
     }
+    if (data.watching) figures.watching = data.watching;
     if (data.messages) figures.messages = data.messages;
     if (data.activity) figures.activity = data.activity;
     if (data.steps) figures.steps = data.steps;

@@ -23,8 +23,8 @@
      * three parts: one line of a very long file; what the phone notes about the
      * way you walk; then what the counts add up to.
      *
-     * The nights and a watch's heart rate are in the same file and on the Health
-     * page: this guide says so, and follows the steps.
+     * The nights and a watch's heart rate are in the same file, and in a guide of
+     * the health ones.
      */
     const STEPS = [
         { id: 'steps-file', title: 'A million lines' },
@@ -96,8 +96,10 @@
                 Other apps write into the same file. A watch’s app adds its own steps, copied from
                 its own service, so a walk with both on you is there twice. This guide keeps what
                 Apple’s own devices counted. Your nights are in there as well, and your heart rate
-                if you have an Apple Watch: those are on the
-                <a href={resolve('/health/explore')}>Health</a> page.
+                if you have an Apple Watch: those have
+                <a href={resolve('/health/guide/[source]', { source: 'apple-health' })}>
+                    their own guide
+                </a>.
             </p>
         </div>
     </GuideStep>

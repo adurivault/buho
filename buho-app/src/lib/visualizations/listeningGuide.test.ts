@@ -18,6 +18,8 @@ import {
     summarisePlayLengths,
     utcStampOf,
     yearsCovered,
+    appleReasonRows,
+    appleRowListing,
     deezerRowListing,
     scrobbleListing,
     trackRows,
@@ -264,7 +266,7 @@ describe('formatting', () => {
     });
 });
 
-describe('the Deezer and Last.fm rows', () => {
+describe('the rows of the other services', () => {
     const play = {
         playedAt: '2024-04-04 14:00:00',
         track: 'Shoreline',
@@ -274,6 +276,8 @@ describe('the Deezer and Last.fm rows', () => {
         ipAddr: '203.0.113.9',
         msPlayed: null,
         platform: 'web',
+        country: null,
+        reasonEnd: null,
     };
 
     it('prints Deezer’s −1 for a length it did not record, and masks the address', () => {
@@ -297,6 +301,32 @@ describe('the Deezer and Last.fm rows', () => {
         expect(scrobble.name).toBe('Shoreline');
         expect(Number(scrobble.date.uts) * 1000).toBe(new Date('2024-04-04T14:00:00').getTime());
         expect(scrobble.url).toBe('https://www.last.fm/music/Paper+Coast/_/Shoreline');
+    });
+
+    it('writes an Apple Music play with its beginning, and Apple’s word for its end', () => {
+        const lines = appleRowListing({ ...play, msPlayed: 65_000, reasonEnd: 'fwdbtn' });
+        const cell = (key: string) => lines.find((line) => line.key === key)!.value;
+        expect(cell('Event Start')).toBe('2024-04-04 13:58:55');
+        expect(cell('Event End')).toBe('2024-04-04 14:00:00');
+        expect(cell('End Reason Type')).toBe('TRACK_SKIPPED_FORWARDS');
+        expect(lines.map((line) => line.value).join(' ')).not.toContain('203.0.113.9');
+    });
+
+    it('folds the rare reasons of Apple Music into one row', () => {
+        const rows = appleReasonRows([
+            { reason: 'trackdone', plays: 50 },
+            { reason: 'playback_manually_paused', plays: 20 },
+            ...['a', 'b', 'c', 'd', 'e'].map((reason) => ({ reason, plays: 6 })),
+        ]);
+        expect(rows).toHaveLength(7);
+        expect(rows[0]).toMatchObject({
+            label: 'the track finished',
+            detail: 'NATURAL_END_OF_TRACK',
+            share: 0.5,
+        });
+        expect(rows[1].detail).toBe('PLAYBACK_MANUALLY_PAUSED');
+        expect(rows.at(-1)).toMatchObject({ label: 'other reasons', share: 0.06 });
+        expect(appleReasonRows([])).toEqual([]);
     });
 
     it('ranks the tracks against the most played, the artist under each', () => {

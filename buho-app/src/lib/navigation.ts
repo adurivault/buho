@@ -95,7 +95,8 @@ const MODULE_PAGES: Record<ModuleId, NavPage[]> = {
             href: 'listening/guide',
             icon: 'book-open',
             readsEmpty: true,
-            description: 'What a Spotify, Deezer or Last.fm export holds, then year by year',
+            description:
+                'What a Spotify, Apple Music, Deezer or Last.fm export holds, then year by year',
         },
         {
             label: 'Explore',
@@ -109,6 +110,22 @@ const MODULE_PAGES: Record<ModuleId, NavPage[]> = {
             href: 'listening/others',
             icon: 'chart-no-axes-column',
             description: 'Your tracks month by month, and scatter plots with the axes you pick',
+        },
+    ],
+    watching: [
+        {
+            label: 'Guide',
+            href: 'watching/guide',
+            icon: 'book-open',
+            readsEmpty: true,
+            description: 'What a Netflix account export holds, evening by evening',
+        },
+        {
+            label: 'Explore',
+            href: 'watching/explore',
+            icon: 'layout-dashboard',
+            wide: true,
+            description: EXPLORE_DESCRIPTION,
         },
     ],
     positions: [
@@ -193,7 +210,7 @@ const MODULE_PAGES: Record<ModuleId, NavPage[]> = {
             href: 'health/guide',
             icon: 'book-open',
             readsEmpty: true,
-            description: 'What a Garmin watch writes about your heart, stress and breathing',
+            description: 'What a watch, a phone or a ring writes about your heart and your nights',
         },
         {
             label: 'Explore',

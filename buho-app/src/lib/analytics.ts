@@ -110,6 +110,7 @@ export type EventName =
  */
 export type PageKey =
     | 'listening'
+    | 'watching'
     | 'positions'
     | 'messages'
     | 'activity'
@@ -124,6 +125,7 @@ export type PageKey =
 
 const PAGES = new Set<string>([
     'listening',
+    'watching',
     'positions',
     'messages',
     'activity',

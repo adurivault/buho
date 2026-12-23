@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DATA_MODULES } from '#lib/data/modules.ts';
 import { CATALOG_SOURCES } from '#lib/data/sources/catalog.ts';
-import { guideHref, guidesAbout, guidesOf, hasGuide, mainGuide } from './guides';
+import { guideHref, guidesAbout, guidesOf, mainGuide } from './guides';
 
 const about = (id: string) => guidesAbout(CATALOG_SOURCES.find((source) => source.id === id)!);
 
@@ -37,7 +37,8 @@ describe('the guides about an export', () => {
     it('has one address per source where a module has several, a single one elsewhere', () => {
         expect(guideHref('positions', 'arc')).toBe('/positions/guide/arc');
         expect(guideHref('steps', 'garmin')).toBe('/steps/guide/garmin');
-        expect(guideHref('health', 'garmin')).toBe('/health/guide');
+        expect(guideHref('health', 'oura')).toBe('/health/guide/oura');
+        expect(guideHref('photos', 'apple-photos')).toBe('/photos/guide');
         expect(guideHref('positions', 'spotify')).toBeNull();
     });
 
@@ -49,16 +50,12 @@ describe('the guides about an export', () => {
         ]);
     });
 
-    /** Its nights and heart rate are a sentence of the steps guide, not a guide. */
-    it('need not be in every module an export fills', () => {
-        expect(hasGuide('health', 'apple-health')).toBe(false);
-        expect(about('apple-health').map((guide) => guide.href)).toEqual([
-            '/steps/guide/apple-health',
-        ]);
-    });
-
-    it('covers every export but the ones with nothing of their own to say', () => {
-        const without = CATALOG_SOURCES.filter((source) => guidesAbout(source).length === 0);
-        expect(without.map(({ id }) => id)).toEqual([]);
+    it('covers every export, in each module it fills', () => {
+        for (const source of CATALOG_SOURCES) {
+            expect(
+                guidesAbout(source).map(({ module }) => module),
+                source.id
+            ).toHaveLength(source.fills.length);
+        }
     });
 });

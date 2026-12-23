@@ -13,6 +13,7 @@ const engine = useHeadlessEngine();
 const loaded = (...modules: ModuleId[]): Record<ModuleId, boolean> => ({
     listening: modules.includes('listening'),
     positions: modules.includes('positions'),
+    watching: modules.includes('watching'),
     messages: modules.includes('messages'),
     activity: modules.includes('activity'),
     steps: modules.includes('steps'),

@@ -18,7 +18,9 @@ const SOURCES_DIR = path.resolve(process.cwd(), 'src/lib/data/sources');
 /** The sources that ship a fixture, by folder name. */
 export const FIXTURE_SOURCES = [
     'spotify',
+    'appleMusic',
     'lastfm',
+    'netflix',
     'googleTimeline',
     'arc',
     'dawarich',
@@ -29,6 +31,8 @@ export const FIXTURE_SOURCES = [
     'telegramJson',
     'strava',
     'appleHealth',
+    'fitbit',
+    'oura',
 ] as const;
 
 export type FixtureSource = (typeof FIXTURE_SOURCES)[number];

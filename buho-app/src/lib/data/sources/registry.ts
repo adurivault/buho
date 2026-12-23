@@ -8,17 +8,22 @@ import {
     PEEK_LENGTH,
 } from './types';
 import { appleHealthParser } from './appleHealth/parser';
+import { appleMusicParser } from './appleMusic/parser';
 import { applePhotosParser } from './applePhotos/parser';
 import { arcParser } from './arc/parser';
+import { READ_CSV } from './csvFiles';
 import { dawarichParser } from './dawarich/parser';
 import { deezerXlsxParser } from './deezer/parser';
+import { fitbitParser } from './fitbit/parser';
 import { garminFitParser } from './garmin/parser';
 import { googleActivityParser } from './googleActivity/parser';
 import { googleTimelineParser } from './googleTimeline/parser';
 import { imessageParser } from './imessage/parser';
 import { lastfmJsonParser } from './lastfm/parser';
 import { metaJsonParser } from './metaJson/parser';
+import { netflixParser } from './netflix/parser';
 import { normalizedJsonParser } from './normalizedJson/parser';
+import { ouraParser } from './oura/parser';
 import { spotifyJsonParser } from './spotify/parser';
 import { stravaParser } from './strava/parser';
 import { telegramJsonParser } from './telegramJson/parser';
@@ -39,11 +44,15 @@ export const SOURCE_PARSERS: SourceParser[] = [
     arcParser,
     dawarichParser,
     garminFitParser,
+    fitbitParser,
+    ouraParser,
     appleHealthParser,
     stravaParser,
     spotifyJsonParser,
+    appleMusicParser,
     deezerXlsxParser,
     lastfmJsonParser,
+    netflixParser,
     applePhotosParser,
 ];
 
@@ -92,7 +101,7 @@ export async function routeEntries(entries: ImportEntry[]): Promise<RoutingResul
 
     for (const entry of entries) {
         const routedByPath = NO_PEEK.test(entry.name);
-        if (!routedByPath && !READABLE.test(entry.name)) continue;
+        if (!routedByPath && !READABLE.test(entry.name) && !READ_CSV.test(entry.name)) continue;
 
         let peek = '';
         if (!routedByPath) {
@@ -163,6 +172,7 @@ function appendAll<T>(target: T[], source: T[]): void {
 /** A drop with nothing in it yet. */
 export const emptyDrop = (): DropResult => ({
     plays: [],
+    viewings: [],
     threads: [],
     activity: [],
     positions: [],

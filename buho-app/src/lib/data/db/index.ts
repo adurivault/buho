@@ -9,6 +9,7 @@
 export * from './client';
 export * from './table';
 export * from './plays';
+export * from './viewings';
 export * from './positions';
 export * from './steps';
 export * from './health';

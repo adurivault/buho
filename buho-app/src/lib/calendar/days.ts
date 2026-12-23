@@ -28,6 +28,7 @@ export interface Coverage {
  */
 export const SILENCE_IS_ZERO: Record<ModuleId, boolean> = {
     listening: true,
+    watching: true,
     positions: false,
     messages: true,
     activity: true,

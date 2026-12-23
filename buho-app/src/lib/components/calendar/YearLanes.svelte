@@ -4,6 +4,13 @@
     import type { Coverage, YearDays } from '#lib/calendar/days.ts';
     import { cityRanks, type YearData } from '#lib/calendar/yearData.ts';
     import {
+        meanSlept,
+        nightHour,
+        nightRange,
+        nightShare,
+        nightsUnderWay,
+    } from '#lib/calendar/nights.ts';
+    import {
         laneTotalText,
         laneUnit,
         yearTotalText,
@@ -20,7 +27,8 @@
         type Lane,
     } from '#lib/calendar/lanes.ts';
     import { dayOfYear } from '#lib/calendar/dates.ts';
-    import { formatDayMonth, formatWeekday, monthName, pad } from '#lib/utils/dates.ts';
+    import { formatDayMonth, formatWeekday, hourLabel, monthName, pad } from '#lib/utils/dates.ts';
+    import { formatHoursMinutes } from '#lib/utils/duration.ts';
     import { area, curveBasis, line } from 'd3';
     import { fillColor, themeHsl } from '#lib/visualizations/themeColors.ts';
     import { categoricalColor, otherColor } from '#lib/utils/dimensionColors.ts';
@@ -43,6 +51,10 @@
      * time the watch was worn is not how hard the heart worked. Each bar is
      * split by the time in each heart-rate band, the filled hours in grey on
      * top.
+     *
+     * The nights hang in a lane of their own from the hour they began to the
+     * hour they ended, late down the lane, each on the day it ended. Its
+     * projection says how many were under way at each hour.
      */
     interface Props {
         days: YearDays;
@@ -63,8 +75,11 @@
         context: FigureContext;
         onPick: (day: string) => void;
         onHover: (day: string | null) => void;
-        /** The module whose lane the pointer is on; null once it is on none. */
-        onModule: (module: ModuleId | null) => void;
+        /**
+         * The module whose lane the pointer is on, and whether it is the nights'
+         * lane; null once it is on none.
+         */
+        onModule: (module: ModuleId | null, nights?: boolean) => void;
         onAdd: (module: ModuleId) => void;
     }
 
@@ -115,8 +130,13 @@
         hovered && hovered.startsWith(String(year)) ? dayOfYear(hovered) / count : null
     );
 
+    /** The hours the nights' lane shows, over the open year. */
+    const hours = $derived(nightRange(data.nights ?? []));
+    const slept = $derived(meanSlept(data.nights ?? []));
+
     /** Day `i`'s bar in a lane, in pixels: what the canvas draws for it. */
     function barHeight(lane: Lane, i: number): number {
+        if (lane.kind === 'nights') return 0;
         const fill = days.fills[lane.module]?.[i];
         if (fill == null) return 0;
         // Health starts at the year's calmest days: one of them still has a bar.
@@ -138,11 +158,18 @@
         .x((d) => AXIS - d[0] * AXIS)
         .y((d) => d[1]);
 
-    /** Each lane's bars by height, a step at a time; days without a bar stay out. */
+    /**
+     * Each lane's bars by height, a step at a time; days without a bar stay
+     * out. The nights' lane counts the nights under way at each hour instead.
+     */
     const projections = $derived(
         layout.lanes.flatMap((lane) => {
             if (lane.state !== 'data' || lane.kind === 'city') return [];
-            const bins = new Array<number>(Math.ceil(lane.height / STEP)).fill(0);
+            const steps = Math.ceil(lane.height / STEP);
+            const bins =
+                lane.kind === 'nights'
+                    ? nightsUnderWay(data.nights ?? [], hours, steps).reverse()
+                    : new Array<number>(steps).fill(0);
             const byHeight: { h: number; i: number }[] = [];
             for (let i = 0; i < count; i++) {
                 const h = barHeight(lane, i);
@@ -258,6 +285,7 @@
             if (lane.state !== 'data') continue;
             if (lane.kind === 'zones') drawZones(ctx, lane, step);
             else if (lane.kind === 'city') drawCities(ctx, lane, step);
+            else if (lane.kind === 'nights') drawNights(ctx, lane, step);
             else drawBars(ctx, lane, step);
         }
     }
@@ -303,6 +331,20 @@
         });
     }
 
+    /** Each night from the hour it began down to the hour it ended; fainter when only the time in bed is known. */
+    function drawNights(ctx: CanvasRenderingContext2D, lane: Lane, step: number) {
+        ctx.fillStyle = fillColor(lane.module);
+        for (const night of data.nights ?? []) {
+            const top = lane.top + nightShare(night.start, hours) * lane.height;
+            const bottom = lane.top + nightShare(night.end, hours) * lane.height;
+            if (bottom <= top) continue;
+            const [x, w] = column(dayOfYear(night.date), step);
+            ctx.globalAlpha = night.slept > 0 ? 1 : 0.4;
+            ctx.fillRect(x, top, w, bottom - top);
+        }
+        ctx.globalAlpha = 1;
+    }
+
     function drawCities(ctx: CanvasRenderingContext2D, lane: Lane, step: number) {
         days.days.forEach((day, i) => {
             const city = cityByDay.get(day);
@@ -316,6 +358,12 @@
     /** What a lane counts, and its year in full — the label's tooltip. */
     function laneTitle(lane: Lane): string {
         if (lane.kind === 'city') return 'Where each day began';
+        if (lane.kind === 'nights') {
+            const [from, to] = [hours.from, hours.to].map((at) => hourLabel(nightHour(at)));
+            return `Each night on the day it ended, from ${from} at the top to ${to} at the bottom${
+                slept === null ? '' : ` · ${formatHoursMinutes(slept * 60)} asleep on average`
+            }`;
+        }
         const unit = laneUnit(lane.module, context.measure);
         const glyph = lane.state === 'data' ? glyphs[lane.module] : undefined;
         if (!glyph) return unit;
@@ -342,7 +390,7 @@
     function onLaneMove(event: PointerEvent) {
         const y = event.clientY - (event.currentTarget as Element).getBoundingClientRect().top;
         const lane = layout.lanes.find((l) => y >= l.top && y < l.top + l.height);
-        if (lane) onModule(lane.state === 'data' ? lane.module : null);
+        if (lane) onModule(lane.state === 'data' ? lane.module : null, lane.kind === 'nights');
     }
 
     function onLeave() {
@@ -401,6 +449,14 @@
                 <div class="gutter" title={laneTitle(lane)}>
                     {#if lane.kind === 'city'}
                         <span class="city-label">City</span>
+                    {:else if lane.kind === 'nights'}
+                        <Icon name="bed" size={18} />
+                        <span class="label">
+                            <span class="name">Sleep</span>
+                            {#if slept !== null}
+                                <span class="total">{formatHoursMinutes(slept * 60)} a night</span>
+                            {/if}
+                        </span>
                     {:else}
                         {@const glyph = lane.state === 'data' ? glyphs[lane.module] : undefined}
                         <Icon name={module.icon} size={18} />
@@ -480,7 +536,7 @@
                     <div class="hatch note" style:top="{lane.top}px" style:height="{lane.height}px">
                         {emptyNote(coverage[lane.module], year)}
                     </div>
-                {:else if lane.kind !== 'city'}
+                {:else if lane.kind !== 'city' && lane.kind !== 'nights'}
                     {@const lead = leadIn(coverage[lane.module], year, count, dayOfYear)}
                     {#if lead}
                         <div

@@ -4,6 +4,7 @@
     import Icon from '#lib/components/Icon.svelte';
     import NetworkIcon from '#lib/components/NetworkIcon.svelte';
     import OwnerPicker from '#lib/components/OwnerPicker.svelte';
+    import ProfilePicker from '#lib/components/ProfilePicker.svelte';
 
     /**
      * What is loaded, export by export, with a way to take any of it back out.
@@ -50,6 +51,12 @@
                         <span class="holdings">{holdingsLabel(source.holdings)}</span>
                         {#if source.network && source.owners}
                             <OwnerPicker network={source.network} owners={source.owners} />
+                        {/if}
+                        {#if source.profiles && source.profiles.length > 1}
+                            <ProfilePicker
+                                source={source.profiles[0].source}
+                                profiles={source.profiles}
+                            />
                         {/if}
                     </span>
 

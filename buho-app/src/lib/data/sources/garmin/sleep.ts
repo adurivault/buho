@@ -2,6 +2,7 @@ import type { DecodedFit } from '#lib/data/formats/fit/decode.ts';
 import { localOffsetMinutes } from '#lib/data/formats/fit/units.ts';
 import type { SleepStretch } from '#lib/types/sleep.ts';
 import { wallClock, wallClockDate } from '#lib/utils/dates.ts';
+import { nearestOffset, type OffsetAt } from '../timeZones';
 
 /**
  * Garmin's nights, from the one place its export tells them: the
@@ -30,9 +31,6 @@ function utcMs(text: string | null | undefined): number {
     return text ? Date.parse(`${text.replace(/\.\d+$|Z$/g, '')}Z`) : NaN;
 }
 
-/** The UTC offset the watch was on at an instant, from the clocks its files carry. */
-export type OffsetAt = (ms: number) => number;
-
 /**
  * The watch's offset over time. A night names no zone, but the monitoring files
  * written around it carry both clocks, several a day, wherever their owner was.
@@ -40,27 +38,12 @@ export type OffsetAt = (ms: number) => number;
  * @param fallback for an export without a single one of them.
  */
 export function offsetTimeline(monitoring: DecodedFit[], fallback: OffsetAt): OffsetAt {
-    const known = monitoring
-        .flatMap(({ monitoringInfoMesgs: [info] }) => {
-            const offset = localOffsetMinutes(info as never);
-            const at = info?.timestamp;
-            return offset !== null && at instanceof Date ? [{ ms: at.getTime(), offset }] : [];
-        })
-        .sort((a, b) => a.ms - b.ms);
-    if (known.length === 0) return fallback;
-
-    return (ms) => {
-        let low = 0;
-        let high = known.length - 1;
-        while (low < high) {
-            const middle = (low + high) >> 1;
-            if (known[middle].ms < ms) low = middle + 1;
-            else high = middle;
-        }
-        const after = known[low];
-        const before = known[Math.max(0, low - 1)];
-        return ms - before.ms < after.ms - ms ? before.offset : after.offset;
-    };
+    const known = monitoring.flatMap(({ monitoringInfoMesgs: [info] }) => {
+        const offset = localOffsetMinutes(info as never);
+        const at = info?.timestamp;
+        return offset !== null && at instanceof Date ? [{ ms: at.getTime(), offset }] : [];
+    });
+    return nearestOffset(known, fallback);
 }
 
 /** The nights of one file. */

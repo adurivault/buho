@@ -13,6 +13,9 @@
         type QuarterCell,
     } from '#lib/calendar/clock.ts';
     import { QUARTERS_PER_DAY } from '#lib/calendar/timeline.ts';
+    import { SLEEP_STAGES } from '#lib/types/sleep.ts';
+    import { sleepStops } from '#lib/visualizations/sleepColors.ts';
+    import { themeStore } from '#lib/stores/themeStore.svelte.ts';
     import { sequentialRamp } from '#lib/visualizations/d3/chart.ts';
     import { colorAt } from '#lib/visualizations/healthRamp.ts';
     import type { ColorStop } from '#lib/visualizations/signalGrid.ts';
@@ -24,10 +27,11 @@
      * into quarter-hours. Every module at once, a quarter-hour a module
      * recorded anything in painted in its colour, full — where several were
      * active, the one that happens in an instant covers the one that runs on
-     * (see `DIAL_ORDER`). While the pointer is on a module elsewhere on the
+     * (see `DIAL_ORDER`), and the nights lie under them all. While the pointer is on a module elsewhere on the
      * page, that module alone, each quarter-hour shaded on its ramp by how much
      * it held; health alone, each quarter-hour in the colour of its average
-     * heart rate on the health explorer's ramp. Either way the nights close
+     * heart rate on the health explorer's ramp, and the nights alone, in the
+     * colour of each stage. Either way the nights close
      * round the hole, the habits of the day run round the year as rings, and
      * whatever moves them, a summer's later evenings or a fortnight away,
      * bends the rings. Every quarter-hour of every day is a tile of its own,
@@ -43,6 +47,10 @@
         days: string[];
         /** The module to show alone; every module while none is, or it has nothing to show. */
         module: ModuleId | null;
+        /** The stage each quarter-hour of the nights opens in: its place in `SLEEP_STAGES`, from one. */
+        sleep: QuarterCell[];
+        /** Whether to show the nights alone. */
+        nights: boolean;
         /** The heart-rate ramp the health explorer paints in, which health alone is painted on. */
         heartStops: ColorStop[];
         selected: string | null;
@@ -57,6 +65,8 @@
         quarters,
         days,
         module,
+        sleep,
+        nights,
         heartStops,
         selected,
         hovered,
@@ -132,7 +142,31 @@
             })
         )
     );
-    const dial = $derived(shown === 'health' ? heart : shown ? alone.get(shown) : undefined);
+    /** The nights alone, a path per stage. */
+    const stages = $derived.by(() => {
+        void themeStore.theme;
+        const cuts = SLEEP_STAGES.slice(1).map((_, i) => i + 1);
+        return {
+            paths: dialPaths(quarterGrid(sleep, days, cuts), geometry, SLEEP_STAGES.length),
+            ramp: sleepStops().map((stop) => stop.color),
+        };
+    });
+    /** The stages the year holds, for the key. */
+    const stagesHeld = $derived(SLEEP_STAGES.filter((_, i) => stages.paths[i]));
+    /** Where they lie under every module: the time asleep, neither awake nor just in bed. */
+    const asleep = $derived.by(() => {
+        const cells = sleep.filter(({ value }) => {
+            const stage = SLEEP_STAGES[value - 1]?.id;
+            return stage !== 'awake' && stage !== 'in_bed';
+        });
+        return dialPaths(quarterGrid(cells, days, []), geometry, 1)[0];
+    });
+    const sleeping = $derived(
+        sleep.length > 0 && (nights || (module === 'health' && shown === null))
+    );
+    const dial = $derived(
+        sleeping ? stages : shown === 'health' ? heart : shown ? alone.get(shown) : undefined
+    );
 
     const xy = ([x, y]: [number, number]) => `${x.toFixed(2)},${y.toFixed(2)}`;
 
@@ -230,6 +264,14 @@
                     {/if}
                 {/each}
             {:else}
+                {#if asleep}
+                    <path
+                        class="layer"
+                        d={asleep}
+                        data-module="health"
+                        style:fill="var(--module-fill)"
+                    />
+                {/if}
                 {#each together as layer (layer.id)}
                     {#if layer.d}
                         <path class="layer" d={layer.d} style:fill="var(--fill-{layer.id})" />
@@ -238,7 +280,22 @@
             {/if}
             <path class="tiles" d={tiles} />
         </svg>
-        {#if shown}
+        {#if sleeping}
+            <div class="shown" data-module="health">
+                <Icon name="bed" size={16} />
+                <span class="name">Sleep</span>
+                {#if stagesHeld.length > 1}
+                    <span class="key">
+                        {#each stagesHeld as stage (stage.id)}
+                            <span>
+                                <i style:background={stages.ramp[SLEEP_STAGES.indexOf(stage)]}></i>
+                                {stage.label}
+                            </span>
+                        {/each}
+                    </span>
+                {/if}
+            </div>
+        {:else if shown}
             {@const info = moduleById(shown)}
             <div class="shown" data-module={shown}>
                 <Icon name={info.icon} size={16} />
@@ -349,6 +406,28 @@
     .ramp i {
         width: 7px;
         height: 4px;
+        border-radius: 1px;
+    }
+
+    /* The hole is a hundred pixels across: two columns of the smallest type. */
+    .key {
+        display: grid;
+        grid-template-columns: auto auto;
+        gap: 2px 6px;
+        font-size: 0.55rem;
+        line-height: 1;
+        color: hsl(var(--muted-foreground));
+    }
+
+    .key span {
+        display: flex;
+        align-items: center;
+        gap: 3px;
+    }
+
+    .key i {
+        width: 6px;
+        height: 6px;
         border-radius: 1px;
     }
 

@@ -2,7 +2,8 @@
     /**
      * The replay's clock as a strip: how many events each quarter-hour holds,
      * stacked per layer, over every day — and the scrubber. What has
-     * already played is drawn solid, what is still to come faded.
+     * already played is drawn solid, what is still to come faded. Over the bars,
+     * the share of the days asleep, from none at the foot to all of them on top.
      */
     import { hourLabel } from '#lib/utils/dates.ts';
     import { DAY_MINUTES } from '#lib/visualizations/dayRaceData.ts';
@@ -15,6 +16,8 @@
 
     interface Props {
         quarters: Record<ReplayLayer, Uint32Array>;
+        /** The share of the days asleep in each quarter-hour; null not to draw it. */
+        asleep?: Float32Array | null;
         /** The layers drawn. */
         layers: ReplayLayer[];
         /** Clock minutes since 04:00. */
@@ -24,13 +27,22 @@
         onScrub: (minute: number) => void;
     }
 
-    let { quarters, layers, minute, label, onScrub }: Props = $props();
+    let { quarters, asleep = null, layers, minute, label, onScrub }: Props = $props();
 
     const HEIGHT = 40;
     const HOURS = [0, 4, 8, 12, 16, 20, 24];
     const wallHour = (h: number) => hourLabel((4 + h) % 24);
 
     const drawn = $derived(REPLAY_LAYERS.filter((layer) => layers.includes(layer)));
+
+    /** The days asleep, as a line stepping from one quarter to the next. */
+    const asleepPath = $derived.by(() => {
+        if (!asleep) return null;
+        const y = (share: number) => (HEIGHT - 1 - share * (HEIGHT - 2)).toFixed(2);
+        return Array.from(asleep, (share, q) => `${q ? 'L' : 'M'}${q},${y(share)}H${q + 1}`).join(
+            ''
+        );
+    });
 
     /** Each quarter's bars, bottom up, in units of the busiest quarter. */
     const bars = $derived.by(() => {
@@ -68,6 +80,9 @@
                 {/each}
             </g>
         {/each}
+        {#if asleepPath}
+            <path data-module="health" class="asleep" d={asleepPath} />
+        {/if}
         <line
             class="playhead"
             x1={(minute / DAY_MINUTES) * REPLAY_QUARTERS}
@@ -119,6 +134,13 @@
 
     g.ahead {
         opacity: 0.35;
+    }
+
+    .asleep {
+        fill: none;
+        stroke: var(--module-peak);
+        stroke-width: 1.5;
+        vector-effect: non-scaling-stroke;
     }
 
     .playhead {

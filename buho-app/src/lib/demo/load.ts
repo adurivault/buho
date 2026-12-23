@@ -8,6 +8,7 @@ import {
     PLAYS_TABLE,
     SLEEP_STRETCHES_TABLE,
     STEP_PACKETS_TABLE,
+    VIEWINGS_TABLE,
     initDuckDB,
     insertRows,
 } from '#lib/data/db/index.ts';
@@ -17,6 +18,7 @@ import { rememberLibrary } from '#lib/data/sources/applePhotos/previews.ts';
 import { parseSpotifyData } from '#lib/data/sources/spotify/parse.ts';
 import { parseTimelineData } from '#lib/data/sources/googleTimeline/parse.ts';
 import { parseActivityEntry } from '#lib/data/sources/googleActivity/parser.ts';
+import { viewingOf } from '#lib/data/sources/netflix/parser.ts';
 import { stepPacketsFromFiles } from '#lib/data/sources/garmin/stepPackets.ts';
 import { healthReadingsFromFiles } from '#lib/data/sources/garmin/healthReadings.ts';
 import { dataStore } from '#lib/stores/dataStore.svelte.ts';
@@ -39,7 +41,7 @@ import { DATA_MODULES, type ModuleId } from '#lib/data/modules.ts';
  * their export is a database, and writing one to read it back would take SQLite's
  * other half.
  *
- * The watch, location and activity samples are one person (`life.ts`), so
+ * The watch, location, activity and watching samples are one person (`life.ts`), so
  * loading them together lines their days up on the calendar.
  */
 
@@ -51,6 +53,14 @@ export const BUILDERS: Partial<Record<ModuleId, () => Promise<void>>> = {
     listening: async () => {
         const { generateListening } = await import('./listening');
         await insertRows(PLAYS_TABLE, parseSpotifyData(generateListening()));
+    },
+    watching: async () => {
+        const { generateViewings } = await import('./watching');
+        const viewings = generateViewings().map((row) => viewingOf(row));
+        await insertRows(
+            VIEWINGS_TABLE,
+            viewings.filter((viewing) => viewing !== null)
+        );
     },
     messages: async () => {
         const { generateConversations } = await import('./messages');

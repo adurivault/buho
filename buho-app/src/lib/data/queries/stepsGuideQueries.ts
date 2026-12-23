@@ -1,5 +1,5 @@
 import { query, tableExists } from '#lib/data/db/index.ts';
-import type { GaitMetric } from '#lib/types/steps.ts';
+import type { GaitMetric, StepSource } from '#lib/types/steps.ts';
 import { tableWithin, type DateRange, type DayAmount, type WeekHourCell } from './common';
 import { CADENCE_BANDS } from './stepsQueries';
 
@@ -15,7 +15,7 @@ import { CADENCE_BANDS } from './stepsQueries';
  */
 
 /** The recorders a guide is written for. */
-export type StepSource = 'garmin' | 'apple-health';
+export type { StepSource };
 
 /** The packets of one recorder; its id goes in as the query's first value. */
 const OF_SOURCE = 'source = ?';

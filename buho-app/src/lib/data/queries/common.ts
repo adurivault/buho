@@ -60,6 +60,37 @@ export function tableWithin(table: string, dateRange?: DateRange, alias = table)
     return `(SELECT * FROM ${table} WHERE ${condition}) AS ${alias}`;
 }
 
+/**
+ * How long stretches of time lasted within each slot of the clock, `minutes`
+ * long: a row per stretch and slot it ran through, with the slot's start as
+ * `timestamp`, its `date`, and the `lasted` minutes. To put after FROM.
+ *
+ * @param stretches selects each stretch's `opens` and `closes`.
+ */
+export const slotsWithin = (stretches: string, minutes: number): string => `(
+    SELECT
+        timestamp,
+        DATE(timestamp) AS date,
+        (epoch(LEAST(closes, timestamp + INTERVAL ${minutes} MINUTE))
+            - epoch(GREATEST(opens, timestamp))) / 60 AS lasted
+    FROM (
+        SELECT
+            opens,
+            closes,
+            UNNEST(generate_series(
+                time_bucket(INTERVAL ${minutes} MINUTE, opens),
+                closes - INTERVAL 1 SECOND,
+                INTERVAL ${minutes} MINUTE
+            )) AS timestamp
+        FROM (${stretches})
+        WHERE closes > opens
+    )
+)`;
+
+/** What was watched, as stretches for {@link slotsWithin}. */
+export const WATCHED_STRETCHES_SQL = `
+    SELECT timestamp AS opens, timestamp + to_seconds(seconds_watched) AS closes FROM viewings`;
+
 export function whereClause(
     baseConditions: string[],
     dateColumn?: string,

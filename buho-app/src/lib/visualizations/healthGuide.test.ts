@@ -3,12 +3,17 @@ import type { DayReading } from '#lib/data/queries/healthGuideQueries.ts';
 import {
     dayCurves,
     formatEvery,
+    EXAMPLE_NIGHT,
+    EXAMPLE_PHASES,
+    EXAMPLE_PLAIN_NIGHT,
     EXAMPLE_RHYTHM,
     labelledReadings,
     monitoringListing,
+    nightLanes,
     rhythmRows,
     rhythmStart,
     slotAverages,
+    stageRows,
 } from './healthGuide';
 
 const reading = (metric: string, minute: number, value: number): DayReading => ({
@@ -136,5 +141,38 @@ describe('slotAverages', () => {
             { slot: 120, value: 62 },
             { slot: 122, value: 80 },
         ]);
+    });
+});
+
+describe('a night', () => {
+    it('is the example’s digits laid end to end, a stage going on until the next', () => {
+        expect(EXAMPLE_NIGHT.end - EXAMPLE_NIGHT.start).toBe(EXAMPLE_PHASES.length * 5);
+        EXAMPLE_NIGHT.stretches.forEach((stretch, i, all) => {
+            if (i > 0) expect(stretch.start).toBe(all[i - 1].end);
+            if (i > 0) expect(stretch.stage).not.toBe(all[i - 1].stage);
+        });
+    });
+
+    it('has a row for each stage it went through, awake on top', () => {
+        expect(nightLanes(EXAMPLE_NIGHT)).toEqual(['awake', 'rem', 'light', 'deep']);
+        expect(nightLanes(EXAMPLE_PLAIN_NIGHT)).toEqual(['asleep']);
+    });
+
+    it('shares its time between the stages, the export’s word under each', () => {
+        const rows = stageRows(
+            {
+                stages: [
+                    { stage: 'deep', minutes: 25 },
+                    { stage: 'light', minutes: 75 },
+                    { stage: 'in_bed', minutes: 500 },
+                ],
+            },
+            { deep: '1', light: '2' }
+        );
+        expect(rows.map(({ label, detail, share }) => [label, detail, share])).toEqual([
+            ['Light', '2', 0.75],
+            ['Deep', '1', 0.25],
+        ]);
+        expect(stageRows({ stages: [{ stage: 'asleep', minutes: 400 }] }, {})).toEqual([]);
     });
 });

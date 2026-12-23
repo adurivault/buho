@@ -1,0 +1,3 @@
+Country,Track Identifier,Media type,Date Played,Hours,Play Duration Milliseconds,End Reason Type,Source Type,Play Count,Skip Count,Ignore For Recommendations,Track Reference,Track Description
+France,1001,AUDIO,20240301,8,200000,NATURAL_END_OF_TRACK,IPHONE,1,0,,1001,The Example Tides - Low Water
+France,1003,AUDIO,20240709,0,240000,NATURAL_END_OF_TRACK,MACINTOSH,1,0,,1003,Sample - Sons - Contour Lines

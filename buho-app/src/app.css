@@ -140,6 +140,8 @@
        its fill and peak below instead. */
         --accent-listening: #aa6edb;
         --accent-listening-soft: #f5ecfe;
+        --accent-watching: #0b9aa4;
+        --accent-watching-soft: #def6f8;
         --accent-positions: #df6436;
         --accent-positions-soft: #feece5;
         --accent-messages: #228de9;
@@ -161,6 +163,7 @@
        it) and a denser step for the strong end of a ramp and for the marks too
        thin to carry a pastel — lines, ticks, dots (`--peak-*`, about 4:1). */
         --fill-listening: #c89af1;
+        --fill-watching: #27cbd7;
         --fill-positions: #f69370;
         --fill-messages: #6fb6fe;
         --fill-activity: #ebb353;
@@ -168,6 +171,7 @@
         --fill-health: #f28db4;
         --fill-photos: #9ca5f4;
         --peak-listening: #9658c6;
+        --peak-watching: #02848d;
         --peak-positions: #c94c18;
         --peak-messages: #017dd6;
         --peak-activity: #b87501;
@@ -242,6 +246,8 @@
 
         --accent-listening: #d7a6fc;
         --accent-listening-soft: #2e1f39;
+        --accent-watching: #38d5e1;
+        --accent-watching-soft: #012d30;
         --accent-positions: #fea387;
         --accent-positions-soft: #3b1d14;
         --accent-messages: #89c3ff;
@@ -257,6 +263,7 @@
 
         /* On ink the accent already reads as a mark, so both steps are the accent. */
         --fill-listening: var(--accent-listening);
+        --fill-watching: var(--accent-watching);
         --fill-positions: var(--accent-positions);
         --fill-messages: var(--accent-messages);
         --fill-activity: var(--accent-activity);
@@ -264,6 +271,7 @@
         --fill-health: var(--accent-health);
         --fill-photos: var(--accent-photos);
         --peak-listening: var(--accent-listening);
+        --peak-watching: var(--accent-watching);
         --peak-positions: var(--accent-positions);
         --peak-messages: var(--accent-messages);
         --peak-activity: var(--accent-activity);
@@ -296,6 +304,13 @@
         --module-soft: var(--accent-listening-soft);
         --module-fill: var(--fill-listening);
         --module-peak: var(--peak-listening);
+    }
+
+    [data-module='watching'] {
+        --module-accent: var(--accent-watching);
+        --module-soft: var(--accent-watching-soft);
+        --module-fill: var(--fill-watching);
+        --module-peak: var(--peak-watching);
     }
 
     [data-module='positions'] {

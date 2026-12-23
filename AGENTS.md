@@ -1,6 +1,6 @@
 # Buho — Project instructions
 
-Buho is a web app for visualizing personal data exports (music streaming, location history, messages, Google activity, watch data, photos), **100% client-side**: no user data ever leaves the browser. This is the product's central promise — every contribution must respect it.
+Buho is a web app for visualizing personal data exports (music streaming, films and series, location history, messages, Google activity, watch data, photos), **100% client-side**: no user data ever leaves the browser. This is the product's central promise — every contribution must respect it.
 
 ## Stack
 
@@ -16,8 +16,8 @@ All the code lives in `buho-app/`.
 
 Two concepts, never mixed:
 
-- **Source** — an export Buho can read (`spotify`, `deezer`, `lastfm`, `google-timeline`, `google-activity`, `garmin`, `strava`, `messenger`, `instagram`, `whatsapp`, `apple-photos`…). Named after the service.
-- **Module** — a dataset with its own table, route and sidebar entry (`listening`, `positions`, `messages`, `activity`, `steps`, `health`, `photos`). Named after the data. One source can feed several modules (Garmin fills `steps`, `health` and `positions`) and one module can be fed by several sources.
+- **Source** — an export Buho can read (`spotify`, `apple-music`, `deezer`, `lastfm`, `netflix`, `google-timeline`, `google-activity`, `garmin`, `fitbit`, `oura`, `strava`, `messenger`, `instagram`, `whatsapp`, `apple-photos`…). Named after the service.
+- **Module** — a dataset with its own table, route and sidebar entry (`listening`, `watching`, `positions`, `messages`, `activity`, `steps`, `health`, `photos`). Named after the data. One source can feed several modules (Garmin fills `steps`, `health` and `positions`) and one module can be fed by several sources.
 
 Anything module-level — routes, stores, query files, tables, CSS tokens — is named after the module, never the company: `/positions`, `positionsQueries.ts`, `listeningFilterStore`, `--accent-listening`.
 
@@ -27,7 +27,7 @@ Data flow: drop → `data/import/entries.ts` (files/ZIPs → entries, read as st
 
 - `data/modules.ts`: `DATA_MODULES`, the app's spine — the sidebar and the /sources page render from it
 - `data/sources/`: one folder per source, whose parser says which files are its own (`match`) and turns them into rows for any module (`parse`). Adding a source = one folder + one line in `registry.ts` + its entry in `catalog.ts` (its name, and the modules it fills). Text-based sources ship a small **invented** export in `<source>/fixtures/` — never a real one, and no real names, places or IPs in tests either
-- `data/formats/`: decoders shared by sources (FIT, XLSX, ZIP and gzip, long JSON and text files read piece by piece)
+- `data/formats/`: decoders shared by sources (FIT, XLSX, CSV, ZIP and gzip, long JSON and text files read piece by piece)
 - `data/import/session.ts`: the session file, every table in one `.buho` file the user downloads and drops back later
 - `data/db/`: the DuckDB layer — `client.ts` (connection, `query<T>()`), `table.ts` (`defineTable`, and `insertRows`, the one append-with-dedupe path), one file per table, and `moduleTables.ts` (which tables a module has, and how a row says which export it came from). Where two exports tell the same thing, the table keeps both and flags the one to leave out; queries read the view without it (`plays`, `steps`, `positions`, `sleep`), never the table under it
 - `data/queries/`: all SQL, per module, plus `calendarQueries` across modules

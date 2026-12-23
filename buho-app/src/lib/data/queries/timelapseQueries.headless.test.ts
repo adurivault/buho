@@ -3,11 +3,14 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { storeColumns, useHeadlessEngine } from '../db/headless.testutil';
 import {
+    completeTables,
+    dropTable,
     GOOGLE_ACTIVITY_TABLE,
     HEALTH_READINGS_TABLE,
     LOCATION_SEGMENTS_TABLE,
     MESSAGES_TABLE,
     PLAYS_TABLE,
+    SLEEP_STRETCHES_TABLE,
     STEP_PACKETS_TABLE,
 } from '../db';
 import type { DayTallies } from '#lib/calendar/tally.ts';
@@ -22,6 +25,7 @@ const engine = useHeadlessEngine();
 const only = (...modules: ModuleId[]): LoadedModules => ({
     listening: modules.includes('listening'),
     positions: modules.includes('positions'),
+    watching: modules.includes('watching'),
     messages: modules.includes('messages'),
     activity: modules.includes('activity'),
     steps: modules.includes('steps'),
@@ -129,6 +133,7 @@ beforeEach(async () => {
         reading('2025-03-10 18:00:00', 150),
         reading('2025-03-10 03:00:00', 12, 'respiration'),
     ]);
+    await completeTables('health');
     engine.sent.length = 0;
 });
 
@@ -251,5 +256,45 @@ describe('getTimelapsePath', () => {
         expect(Array.from(lat)).toEqual([45.1, 45.3]);
         expect(time[1] - time[0]).toBeCloseTo(11 / 1440, 6);
         expect(isoDay(time[1] * DAY_MS)).toBe('2025-03-12');
+    });
+});
+
+describe('sleep', () => {
+    it('adds up the nights, on the day each ended and in the hours it ran through', async () => {
+        const night = (from: string, to: string, minutes: number) => ({
+            source: 'garmin',
+            timestamp: from,
+            date: from.slice(0, 10),
+            end_timestamp: to,
+            stage: 'asleep' as const,
+            night: from,
+            slept_minutes: minutes,
+        });
+        await storeColumns(SLEEP_STRETCHES_TABLE, [
+            night('2025-03-09 23:30:00', '2025-03-10 01:15:00', 100),
+            night('2025-03-10 23:00:00', '2025-03-11 06:00:00', 400),
+        ]);
+
+        const { amounts, hours, nights } = await getTimelapseRows(only('health'));
+
+        expect(amounts.slept).toEqual([
+            { date: '2025-03-10', value: 100 },
+            { date: '2025-03-11', value: 400 },
+        ]);
+        expect(nights?.map(({ start, end }) => [start, end])).toEqual([
+            [-30, 75],
+            [-60, 360],
+        ]);
+        const { day, name, value } = hours.health!;
+        const first = Date.UTC(2025, 2, 9) / 86_400_000;
+        expect(Array.from(day, (d, i) => [d - first, name[i], value[i]]).slice(0, 4)).toEqual(
+            expect.arrayContaining([
+                [0, 23, 30],
+                [1, 0, 60],
+                [1, 1, 15],
+                [1, 23, 60],
+            ])
+        );
+        await dropTable('sleep_stretches');
     });
 });

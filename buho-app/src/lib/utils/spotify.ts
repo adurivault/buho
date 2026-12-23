@@ -35,6 +35,15 @@ const REASON_LABELS: Record<string, string> = {
     logout: 'you logged out',
     'unexpected-exit': 'the app closed unexpectedly',
     'unexpected-exit-while-paused': 'the app closed while paused',
+    // Apple Music's, for what Spotify has no word for.
+    playback_manually_paused: 'you paused it',
+    playback_suspended: 'playback was suspended',
+    exited_application: 'you closed the app',
+    session_timed_out: 'it stayed paused too long',
+    scrub_begin: 'you moved along the track',
+    scrub_end: 'you moved along the track',
+    failed_to_load: 'it could not be loaded',
+    not_applicable: 'no reason written',
 };
 
 /** Same codes, phrased for the end of a play rather than the start. */

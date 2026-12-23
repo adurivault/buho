@@ -2,6 +2,7 @@ import { isRedirect } from '@sveltejs/kit';
 import { describe, expect, it } from 'vitest';
 import type { ModuleId } from '#lib/data/modules.ts';
 import { loadRows, useGuidePage } from '#lib/guide/page.testutil.ts';
+import { load as health } from './health/guide/+page';
 import { load as listening } from './listening/guide/+page';
 import { load as messages } from './messages/guide/+page';
 import { load as positions } from './positions/guide/+page';
@@ -26,6 +27,7 @@ describe.each([
     ['messages', messages, 'whatsapp', 'messenger'],
     ['positions', positions, 'google-timeline', 'strava'],
     ['steps', steps, 'garmin', 'apple-health'],
+    ['health', health, 'garmin', 'oura'],
 ] as const)('the way into the %s guides', (module, load, first, other) => {
     it('opens the first guide before anything is loaded', () => {
         expect(target(load, module, {})).toBe(`/${module}/guide/${first}`);

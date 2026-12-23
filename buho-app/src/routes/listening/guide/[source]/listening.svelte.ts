@@ -13,7 +13,7 @@ import type { PlaySource } from '#lib/types/play.ts';
 import { longestPlay } from '#lib/visualizations/listeningGuide.ts';
 
 /**
- * What the guides of the three services have in common: the figures any history
+ * What the guides of the services have in common: the figures any history
  * of plays gives, and the play picked on its day. Each service's own fields are
  * read by its guide.
  */

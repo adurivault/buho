@@ -7,7 +7,13 @@ import {
 } from '#lib/data/db/index.ts';
 import { scalar, useHeadlessEngine } from '#lib/data/db/headless.testutil.ts';
 import { SLEEP_STAGES, type SleepStage, type SleepStretch } from '#lib/types/sleep.ts';
-import { getSleepSlots, getSleepSummary } from './sleepQueries';
+import {
+    getDaySleep,
+    getNights,
+    getSleepQuarters,
+    getSleepSlots,
+    getSleepSummary,
+} from './sleepQueries';
 import { getHealthMetrics } from './healthQueries';
 
 useHeadlessEngine();
@@ -91,4 +97,49 @@ it('reads an empty half of the module as empty, not missing', async () => {
     await completeTables('health');
     expect(await getSleepSummary()).toBeNull();
     expect(await getSleepSlots()).toEqual([]);
+});
+
+it('keeps a night whole on the day it ended', async () => {
+    await insertRows(SLEEP_STRETCHES_TABLE, [
+        ...STAGED,
+        stretch('apple-health', 'asleep', '2024-05-02 14:00:00', '2024-05-02 14:20:00'),
+    ]);
+
+    const nights = [
+        { date: '2024-05-02', start: -8, end: 20, slept: 28 },
+        { date: '2024-05-02', start: 840, end: 860, slept: 20 },
+    ];
+    expect(await getNights()).toEqual(nights);
+    expect(await getNights({ startDate: '2024-05-02', endDate: '2024-05-02' })).toEqual(nights);
+    expect(await getNights({ startDate: '2024-05-01', endDate: '2024-05-01' })).toEqual([]);
+});
+
+it('gives each quarter-hour the stage it opens in, counted from one', async () => {
+    await insertRows(SLEEP_STRETCHES_TABLE, STAGED);
+
+    expect(await getSleepQuarters({ startDate: '2024-01-01', endDate: '2024-12-31' })).toEqual([
+        { date: '2024-05-02', quarter: 0, value: 2 },
+        { date: '2024-05-02', quarter: 1, value: 1 },
+    ]);
+});
+
+it('cuts a day’s sleep at its midnights, and counts the night that ended in it', async () => {
+    await insertRows(SLEEP_STRETCHES_TABLE, STAGED);
+
+    expect(await getDaySleep('2024-05-01')).toEqual({
+        stretches: [{ stage: 'light', start: 1432, end: 1440 }],
+        slept: 0,
+    });
+    expect(await getDaySleep('2024-05-02')).toEqual({
+        stretches: [
+            { stage: 'light', start: 0, end: 7 },
+            { stage: 'deep', start: 7, end: 20 },
+        ],
+        slept: 28,
+    });
+    expect(await getDaySleep('2024-05-09')).toEqual({ stretches: [], slept: 0 });
+
+    await dropTable('sleep_stretches');
+    await completeTables('health');
+    expect(await getDaySleep('2024-05-01')).toBeNull();
 });

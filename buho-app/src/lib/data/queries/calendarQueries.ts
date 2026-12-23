@@ -13,7 +13,7 @@
  *
  * The totals say how much each service was used, not how much of a life it
  * saw: a year of listening is the minutes the exports logged, a year of health
- * the days the watch recorded a heart rate on.
+ * the days the watch recorded a heart rate or a night on.
  */
 import { DATA_MODULES, type ModuleId } from '#lib/data/modules.ts';
 import type { HealthMetric } from '#lib/types/health.ts';
@@ -36,11 +36,21 @@ import {
     type PlaySpan,
     type PositionRow,
     type QuarterValue,
+    type ViewingSpan,
 } from '#lib/calendar/timeline.ts';
 import { query } from '../db';
 import { measureConditions, measureSql, type Measure } from '../sql/measure';
-import { isIsoDate, tableWithin, whereClause, type DateRange, type DayAmount } from './common';
+import {
+    isIsoDate,
+    slotsWithin,
+    tableWithin,
+    WATCHED_STRETCHES_SQL,
+    whereClause,
+    type DateRange,
+    type DayAmount,
+} from './common';
 import { getHealthMetrics, getHealthSlots, SLOT_MINUTES } from './healthQueries';
+import { getDaySleep, getNights, getSleepQuarters } from './sleepQueries';
 
 /** Which modules hold data — `dataStore.loaded`. */
 export type LoadedModules = Record<ModuleId, boolean>;
@@ -64,15 +74,11 @@ export const QUARTER_SQL =
 // Years
 // ---------------------------------------------------------------------------
 
+/** Minutes watched, over any grouping of viewings. */
+export const WATCHED_MINUTES_SQL = 'CAST(COALESCE(SUM(seconds_watched), 0) / 60 AS DOUBLE)';
+
 interface YearTotal {
-    from:
-        | 'plays'
-        | 'positions'
-        | 'messages'
-        | 'google_activity'
-        | 'steps'
-        | 'health_readings'
-        | 'photos';
+    from: string;
     total: string;
     where?: string;
 }
@@ -82,6 +88,8 @@ function yearTotal(module: ModuleId, measure: Measure): YearTotal {
     switch (module) {
         case 'listening':
             return { from: 'plays', total: `COALESCE(${measureSql(measure)}, 0)` };
+        case 'watching':
+            return { from: 'viewings', total: WATCHED_MINUTES_SQL };
         case 'positions':
             return { from: 'positions', total: KM_SQL, where: PLACED_SQL };
         case 'messages':
@@ -92,9 +100,12 @@ function yearTotal(module: ModuleId, measure: Measure): YearTotal {
             return { from: 'steps', total: 'COALESCE(SUM(steps), 0)' };
         case 'health':
             return {
-                from: 'health_readings',
+                from: `(
+                    SELECT date FROM health_readings WHERE metric = '${HEART_RATE}'
+                    UNION ALL
+                    SELECT DATE(end_timestamp) AS date FROM sleep
+                )`,
                 total: 'COUNT(DISTINCT date)',
-                where: `metric = '${HEART_RATE}'`,
             };
         case 'photos':
             return { from: 'photos', total: 'COUNT(*)' };
@@ -106,8 +117,8 @@ function yearTotal(module: ModuleId, measure: Measure): YearTotal {
  * recorded anything on, which is what lets the picker say "from 10 Mar".
  *
  * Totals are in each module's own unit: minutes listened (plays, under the
- * plays measure), kilometres travelled, messages sent and received, Google
- * activity entries, steps, and days with a heart-rate reading.
+ * plays measure), minutes watched, kilometres travelled, messages sent and received, Google
+ * activity entries, steps, and days with a heart-rate reading or a night.
  *
  * @param measure what listening counts — `listeningMeasure.measure`.
  */
@@ -176,11 +187,13 @@ export async function getYearData(
     const data: YearData = {
         year,
         listening: null,
+        watching: null,
         positions: null,
         messages: null,
         activity: null,
         steps: null,
         health: null,
+        nights: null,
         photos: null,
     };
     if (!Number.isInteger(year) || year < 1000 || year > 9999) return data;
@@ -195,20 +208,26 @@ export async function getYearData(
             measureConditions(measure)
         );
     }
+    if (loaded.watching) {
+        data.watching = await getDailyCounts('viewings', WATCHED_MINUTES_SQL, range);
+    }
     if (loaded.positions) data.positions = await getPositionDays(range);
     if (loaded.messages) data.messages = await getDailyCounts('messages', 'COUNT(*)', range);
     if (loaded.activity) {
         data.activity = await getDailyCounts('google_activity', 'COUNT(*)', range);
     }
     if (loaded.steps) data.steps = await getDailyCounts('steps', 'SUM(steps)', range);
-    if (loaded.health) data.health = await getHeartRateZones(range, options.heartRateStops);
+    if (loaded.health) {
+        data.health = await getHeartRateZones(range, options.heartRateStops);
+        data.nights = await getNights(range);
+    }
     if (loaded.photos) data.photos = await getDailyCounts('photos', 'COUNT(*)', range);
     return data;
 }
 
 /** One figure a day from one table, for the days in `range` that have rows; every day without one. */
 export async function getDailyCounts(
-    table: 'plays' | 'messages' | 'google_activity' | 'steps' | 'photos',
+    table: 'plays' | 'viewings' | 'messages' | 'google_activity' | 'steps' | 'photos',
     figure: string,
     range?: DateRange,
     conditions: string[] = []
@@ -317,6 +336,7 @@ const PER_QUARTER: Partial<
     Record<ModuleId, { from: string; value: string; where?: string; least?: number }>
 > = {
     listening: { from: 'plays', value: 'COUNT(*)' },
+    watching: { from: slotsWithin(WATCHED_STRETCHES_SQL, 15), value: 'SUM(lasted)' },
     positions: { from: 'positions', value: KM_SQL, where: PLACED_SQL },
     messages: { from: 'messages', value: 'COUNT(*)' },
     activity: { from: 'google_activity', value: 'COUNT(*)' },
@@ -327,7 +347,7 @@ const PER_QUARTER: Partial<
 
 /**
  * Every loaded module quarter-hour by quarter-hour across the year — plays,
- * kilometres, messages, entries, steps — for the year's clock. Only the
+ * minutes watched, kilometres, messages, entries, steps — for the year's clock. Only the
  * quarter-hours something happened in — for steps, the ones you walked in
  * (see {@link WALKING_STEPS}) — each record in the one its timestamp falls in,
  * as on the day's tracks. Health comes as each quarter-hour's average heart
@@ -360,6 +380,12 @@ export async function getYearQuarters(
     return quarters;
 }
 
+/** The year's nights on the same clock: the stage each quarter-hour opens in. */
+export async function getYearSleep(year: number, loaded: LoadedModules): Promise<QuarterCell[]> {
+    if (!loaded.health || !Number.isInteger(year) || year < 1000 || year > 9999) return [];
+    return getSleepQuarters({ startDate: `${year}-01-01`, endDate: `${year}-12-31` });
+}
+
 // ---------------------------------------------------------------------------
 // One day
 // ---------------------------------------------------------------------------
@@ -383,11 +409,13 @@ export async function getDayTimeline(
         date,
         positions: null,
         listening: null,
+        watching: null,
         messages: null,
         activity: null,
         photos: null,
         steps: null,
         heartRate: null,
+        sleep: null,
     };
     if (!isIsoDate(date)) return timeline;
 
@@ -398,6 +426,9 @@ export async function getDayTimeline(
     if (loaded.listening) {
         const plays = await query<PlaySpan>(PLAYS_SQL, [date]);
         timeline.listening = { plays, sessions: listeningSessions(plays) };
+    }
+    if (loaded.watching) {
+        timeline.watching = await query<ViewingSpan>(VIEWINGS_SQL, [date]);
     }
     if (loaded.messages) {
         timeline.messages = messagesByConversation(await query<MessageTick>(MESSAGES_SQL, [date]));
@@ -416,6 +447,7 @@ export async function getDayTimeline(
             quarters: quarterSeries(await query<QuarterValue>(HEART_RATE_SQL, [date])),
             stops: options.heartRateStops ?? (await getHeartRateStops()),
         };
+        timeline.sleep = await getDaySleep(date);
     }
     return timeline;
 }
@@ -485,6 +517,17 @@ const PLAYS_SQL = `
         track_name AS track,
         artist_name AS artist
     FROM plays
+    WHERE date = CAST($1 AS DATE)
+    ORDER BY timestamp
+`;
+
+const VIEWINGS_SQL = `
+    SELECT
+        ${MINUTE_OF_DAY_SQL} AS start,
+        seconds_watched / 60.0 AS minutes,
+        show_title AS "show",
+        CONCAT_WS(' · ', season, episode) AS episode
+    FROM viewings
     WHERE date = CAST($1 AS DATE)
     ORDER BY timestamp
 `;

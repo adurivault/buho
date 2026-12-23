@@ -5,14 +5,17 @@
  * Naming them by shape is what lets the two axes disagree where they should:
  * the Steps *dataset* is footprints, while Garmin the *device maker* is its
  * triangle — one glyph per meaning, not one per row of a table. Same for
- * Listening, which is a note: Spotify, Deezer and Last.fm each keep their own
+ * Listening, which is a note: Spotify, Deezer and the others each keep their own
  * mark, on the rows that are actually about them.
  */
 export type IconName =
     | 'music-note'
     | 'spotify'
+    | 'apple-music'
     | 'deezer'
     | 'lastfm'
+    | 'clapperboard'
+    | 'netflix'
     | 'map-pin'
     | 'arc'
     | 'dawarich'
@@ -20,7 +23,10 @@ export type IconName =
     | 'google-activity'
     | 'footprints'
     | 'heartbeat'
+    | 'bed'
     | 'garmin'
+    | 'fitbit'
+    | 'oura'
     | 'apple-health'
     | 'image'
     | 'flower'

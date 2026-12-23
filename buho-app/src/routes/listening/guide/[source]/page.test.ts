@@ -9,6 +9,7 @@ import {
     prose,
     useGuidePage,
 } from '#lib/guide/page.testutil.ts';
+import AppleMusicGuide from './AppleMusicGuide.svelte';
 import DeezerGuide from './DeezerGuide.svelte';
 import LastfmGuide from './LastfmGuide.svelte';
 import SpotifyGuide from './SpotifyGuide.svelte';
@@ -332,6 +333,8 @@ describe('the guides by service', () => {
                 ipAddr: '203.0.113.9',
                 msPlayed: 204_000,
                 platform: 'android',
+                country: null,
+                reasonEnd: null,
             });
         });
 
@@ -363,6 +366,42 @@ describe('the guides by service', () => {
             expect(prose('listening-row')).toContain(
                 'This one is the play picked in the day further down.'
             );
+        });
+    });
+
+    describe('Apple Music', () => {
+        it('reads as its own article, and says that the file names no artist', () => {
+            render(AppleMusicGuide);
+            expect(
+                screen.getByRole('heading', {
+                    level: 1,
+                    name: 'Inside an Apple Music play history',
+                })
+            ).toBeInTheDocument();
+            const row = screen.getByRole('group', { name: 'An example play' });
+            expect(row).toHaveTextContent(/End Reason Type\s+= NATURAL_END_OF_TRACK/);
+            expect(row).not.toHaveTextContent('Hollow Pines');
+            expect(row).not.toHaveTextContent('203.0.113.24');
+            expect(figures()).toHaveLength(0);
+        });
+
+        it('says why its plays stopped, in Apple’s words', async () => {
+            loadRows('listening', { 'apple-music': 1_000 });
+            mockExport();
+            vi.mocked(guideQueries.getListeningDays).mockResolvedValue([
+                { date: '2016-03-13', value: 40 },
+                { date: '2019-03-14', value: 210 },
+            ]);
+            vi.mocked(guideQueries.getStoredPlay).mockResolvedValue(null);
+            render(AppleMusicGuide);
+            const reasons = await screen.findByRole('list', { name: 'Why the plays stopped' });
+            expect(reasons).toHaveTextContent('NATURAL_END_OF_TRACK');
+            expect(reasons).toHaveTextContent('TRACK_SKIPPED_FORWARDS');
+            expect(guideQueries.getPlayReasons).toHaveBeenCalledWith('apple-music', undefined);
+            expect(prose('listening-row')).toContain(
+                '35% of the plays here, and offline, 40 plays'
+            );
+            expect(prose('listening-years')).toContain('There are 4 years here.');
         });
     });
 
