@@ -354,10 +354,11 @@ export function generateMyActivity(options: ActivityOptions = {}): RawMyActivity
     const iso = (minute: number) => instant(agenda, minute).toISOString();
 
     // What gets watched shifts with the life: running once it starts, travel
-    // before a trip, city walks around the move, comfort viewing when ill.
+    // before a holiday, city walks around the move, comfort viewing when ill.
     const topicWeight = (video: Video, day: LifeDay) => {
         if (video.topic === 'running') return day.date >= firstRun ? 3 : 0.05;
-        if (video.topic === 'travel') return upcomingTrip(day) ? 6 : 0.4;
+        // There is nearly always a trip ahead: a heavier weight and it is all they watch.
+        if (video.topic === 'travel') return upcomingTrip(day)?.purpose === 'holiday' ? 2 : 0.3;
         if (video.topic === 'city') return Math.abs(daysBetween(day.date, moveDay)) < 60 ? 4 : 0.8;
         if (video.topic === 'comedy') return day.kind === 'sick' ? 5 : 1;
         if (video.topic === 'tech') return day.phase === 'B' ? 1.6 : 0.6;

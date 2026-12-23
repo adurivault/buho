@@ -73,6 +73,29 @@ describe('the entries follow the life', () => {
         expect(early.length / running.length).toBeLessThan(0.15);
     });
 
+    it('watches travel videos before a holiday, without watching nothing else', () => {
+        const watched = parsed.filter((r) => r.action === 'watched');
+        const channels = new Map<string, number>();
+        for (const { secondary } of watched) {
+            if (secondary) channels.set(secondary, (channels.get(secondary) ?? 0) + 1);
+        }
+        expect(Math.max(...channels.values()) / watched.length).toBeLessThan(0.25);
+
+        const starts = life
+            .filter((day) => day.trip?.purpose === 'holiday' && day.trip.from === day.date)
+            .map((day) => Date.parse(day.date));
+        const looksForward = (date: string) =>
+            starts.some((start) => {
+                const wait = (start - Date.parse(date)) / 86_400_000;
+                return wait > 0 && wait <= 14;
+            });
+        const travelShare = (rows: ActivityRow[]) =>
+            rows.filter((r) => r.secondary === 'Slow Travel').length / rows.length;
+        expect(travelShare(watched.filter((r) => looksForward(r.date)))).toBeGreaterThan(
+            travelShare(watched.filter((r) => !looksForward(r.date))) * 1.5
+        );
+    });
+
     it('watches more on a sick day than on an office day', () => {
         const watchedOn = (kind: string) => {
             const count = parsed.filter(
