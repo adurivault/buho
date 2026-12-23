@@ -444,4 +444,105 @@ describe('whatsappTextParser', () => {
         const prose = entry('notes.txt', 'Bought milk today.\nCalled the plumber.');
         expect(whatsappTextParser.match(prose, 'Bought milk today.')).toBe(0);
     });
+
+    const chatOf = (content: string) => parseWhatsappChat(content, entry('_chat.txt', content))!;
+    const localTime = (...parts: [number, number, number, number, number, number?]) =>
+        new Date(...parts).getTime();
+
+    it.each([
+        ['Android', '2024-03-06 14:32 - Alice: hej'],
+        ['Android, with a comma', '2024-03-06, 14:32 - Alice: hej'],
+        ['Android, with slashes', '2024/03/06 14:32 - Alice: hej'],
+        ['Android, in French', '2024-03-06 à 14:32 - Alice : hej'],
+        ['a 12-hour clock', '2024-03-06, 2:32 p.m. - Alice: hej'],
+        ['iOS', '[2024-03-06 14:32:00] Alice: hej'],
+        ['iOS, with a comma', '[2024-03-06, 14:32:00] Alice: hej'],
+    ])('reads a year-first date: %s', (_, line) => {
+        const [message] = chatOf(line).messages;
+        expect(message.sender).toBe('Alice');
+        expect(message.text).toBe('hej');
+        expect(message.timestampMs).toBe(localTime(2024, 2, 6, 14, 32));
+    });
+
+    it('takes the month of a year-first date as written, whatever the other dates say', () => {
+        const chat = chatOf(`2024-03-06 14:32 - Alice: hej
+2024-03-25 09:00 - Jules: hej hej`);
+        expect(chat.messages.map((message) => message.timestampMs)).toEqual([
+            localTime(2024, 2, 6, 14, 32),
+            localTime(2024, 2, 25, 9, 0),
+        ]);
+        // Month-first elsewhere in the file does not turn it around.
+        const mixed = chatOf(`2024-03-06 14:32 - Alice: hej
+12/25/24, 9:00 AM - Jules: hi`);
+        expect(mixed.messages[0].timestampMs).toBe(localTime(2024, 2, 6, 14, 32));
+        expect(mixed.messages[1].timestampMs).toBe(localTime(2024, 11, 25, 9, 0));
+    });
+
+    it('lets a year-first date have no say in the day/month order', () => {
+        const yearFirst = { day: 25, month: 3, yearFirst: true };
+        const monthFirst = { day: 3, month: 25, yearFirst: false };
+        expect(inferDayFirst([yearFirst, monthFirst] as never)).toBe(false);
+    });
+
+    it.each([
+        '06/03/2024 à 14:32 - Alice : salut',
+        '06/03/2024 à 14:32 - Alice: salut',
+        '06/03/2024 à 14:32 - Alice\u00A0: salut',
+        '06/03/2024\u00A0à\u00A014:32 - Alice\u202F: salut',
+    ])('reads an older French export: %j', (line) => {
+        const [message] = chatOf(line).messages;
+        expect(message.sender).toBe('Alice');
+        expect(message.text).toBe('salut');
+        expect(message.timestampMs).toBe(localTime(2024, 2, 6, 14, 32));
+    });
+
+    it.each([
+        '6/3/2024, 2:32 p. m. - Alice: hola',
+        '6/3/2024, 2:32 p.m. - Alice: hola',
+        '6/3/2024, 2:32 p.\u00A0m. - Alice: hola',
+        '6/3/2024, 2:32\u00A0p.\u00A0m. - Alice: hola',
+        '6/3/2024, 2:32\u202Fp.\u202Fm. - Alice: hola',
+        '6/3/2024, 2:32\u202FPM - Alice: hola',
+        '[6/3/24, 2:32:00\u202Fp.\u00A0m.] Alice: hola',
+    ])('reads a dotted or spaced AM/PM: %j', (line) => {
+        const [message] = chatOf(line).messages;
+        expect(message.sender).toBe('Alice');
+        expect(message.text).toBe('hola');
+        expect(message.timestampMs).toBe(localTime(2024, 2, 6, 14, 32));
+    });
+
+    it('puts "12 a. m." at midnight and "12 p. m." at noon', () => {
+        const chat = chatOf(`6/3/2024, 12:05 a. m. - Alice: hola
+6/3/2024, 12:05 p. m. - Alice: hola`);
+        expect(chat.messages.map((message) => new Date(message.timestampMs).getHours())).toEqual([
+            0, 12,
+        ]);
+    });
+
+    it.each([
+        ['Swedish', '2024-03-06 14:32 - Alice: hej'],
+        ['older French', '06/03/2024 à 14:32 - Alice : salut'],
+        ['Spanish', '6/3/2024, 2:32\u00A0p.\u00A0m. - Alice: hola'],
+    ])('claims a renamed %s export', (_, line) => {
+        expect(whatsappTextParser.match(entry('alice.txt', line), line)).toBeGreaterThan(0);
+    });
+
+    it('claims a year-first export that opens on notices alone', () => {
+        const notices = '2024-03-06 14:32 - Alice added Jules';
+        const named = entry('WhatsApp Chat with Hiking club.txt', notices);
+        expect(whatsappTextParser.match(named, notices)).toBeGreaterThan(0);
+    });
+
+    it.each([
+        ['a log', '2024-03-06 14:32:01 ERROR server: connection lost'],
+        ['a log with dashes', '2024-03-06 14:32:01 - INFO: started'],
+        ['a log with milliseconds', '2024-03-06 14:32:01,123 - server - INFO - started: ok'],
+        ['a log with ISO dates', '2024-03-06T14:32:01Z server: started'],
+        ['a log without a level', '[2024-03-06 14:32:01] started'],
+        ['a journal', '2024-03-06 14:32 - Called the plumber'],
+        ['a dated list', '2024-03-06 - Dentist: 14:30'],
+    ])('does not claim %s that starts its lines with the year', (_, line) => {
+        const content = `${line}\n${line}`;
+        expect(whatsappTextParser.match(entry('notes.txt', content), content)).toBe(0);
+    });
 });

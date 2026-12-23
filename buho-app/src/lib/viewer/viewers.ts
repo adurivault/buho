@@ -550,7 +550,7 @@ export const VIEWERS: Viewer[] = [
             },
             {
                 question: 'Does my phone’s language matter?',
-                answer: 'Only for how it writes the date. Day or month first both work, with a 24-hour clock or AM and PM. A date that starts with the year is not read yet.',
+                answer: 'Only for how it writes the date. Day, month or year first all work, with a 24-hour clock or AM and PM. A time written with a dot, as in 14.32, is not read yet.',
             },
             {
                 question: 'Can I read them on my phone?',

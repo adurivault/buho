@@ -5,11 +5,14 @@ import type { ImportEntry, SourceParser, ParsedRows } from '../types';
  * WhatsApp chat exports — the only source that isn't JSON.
  *
  * A chat is a flat text file, one message per line, in the *phone's* locale.
- * Three grammars cover what ships in practice:
+ * These grammars cover what ships in practice:
  *
  *   [06/03/2024, 14:32:01] Alice: hello        (iOS — brackets, seconds)
  *   06/03/2024, 14:32 - Alice: hello           (Android — dash)
  *   3/6/24, 2:32 PM - Alice: hello             (12-hour clock)
+ *   6/3/2024, 2:32 p. m. - Alice: hola         (Spanish 12-hour clock)
+ *   06/03/2024 à 14:32 - Alice : salut         (older French exports)
+ *   2024-03-06 14:32 - Alice: hej              (year first: Sweden, Canada, Japan…)
  *
  * Three things make this harder than it looks, and each is handled below:
  * day/month order is ambiguous, messages can span several lines, and some lines
@@ -20,11 +23,29 @@ import type { ImportEntry, SourceParser, ParsedRows } from '../types';
 const INVISIBLE = /[\u200E\u200F\u202A-\u202E\uFEFF]/g;
 
 /**
- * A message header: date, time, optional AM/PM, then the separator. The sender
- * is captured separately because system lines have none.
+ * The time, after an "à" in older French exports, with an optional AM/PM: "PM",
+ * "p.m.", "p. m.". Phones put no-break spaces around and inside it, which `\s`
+ * covers.
  */
-const HEADER_RE =
-    /^\[?(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4}),?\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AaPp][Mm])?\]?\s*(?:-\s*)?(.*)$/;
+const TIME = String.raw`(?:à\s+)?(?<hour>\d{1,2}):(?<minute>\d{2})(?::(?<second>\d{2}))?(?:\s*(?<meridiem>[ap])\.?\s*m\b\.?)?`;
+
+/**
+ * A message header: date, time, then the separator. The sender is captured
+ * separately because system lines have none.
+ */
+const HEADER_RE = new RegExp(
+    String.raw`^\[?(?<day>\d{1,2})[/.-](?<month>\d{1,2})[/.-](?<year>\d{2,4}),?\s+${TIME}\]?\s*(?:-\s*)?(?<rest>.*)$`,
+    'i'
+);
+
+/**
+ * The same with the year first. Logs date their lines this way too, so here the
+ * bracket or the dash after the time is required.
+ */
+const YEAR_FIRST_RE = new RegExp(
+    String.raw`^(?<bracket>\[)?(?<year>\d{4})[/.-](?<month>\d{1,2})[/.-](?<day>\d{1,2}),?\s+${TIME}(?:\]|\s+-\s)\s*(?<rest>.*)$`,
+    'i'
+);
 
 /** Inside the remainder of a header line, "Sender: text" — or a system notice. */
 const SENDER_RE = /^([^:]{1,60}):\s?([\s\S]*)$/;
@@ -47,23 +68,29 @@ interface HeaderMatch {
     hour: number;
     minute: number;
     second: number;
-    meridiem: string | null;
+    meridiem: 'a' | 'p' | null;
+    /** The year led, so `day` and `month` are what they say. */
+    yearFirst: boolean;
     rest: string;
 }
 
 function matchHeader(line: string): HeaderMatch | null {
-    const m = HEADER_RE.exec(line);
-    if (!m) return null;
+    const yearFirst = YEAR_FIRST_RE.exec(line)?.groups;
+    const groups = yearFirst ?? HEADER_RE.exec(line)?.groups;
+    if (!groups) return null;
+    // WhatsApp writes seconds only between brackets: with a dash, it is a log.
+    if (yearFirst && !yearFirst.bracket && yearFirst.second) return null;
     return {
         // Kept as written; which is the day is decided per file, see below.
-        day: parseInt(m[1], 10),
-        month: parseInt(m[2], 10),
-        year: parseInt(m[3], 10),
-        hour: parseInt(m[4], 10),
-        minute: parseInt(m[5], 10),
-        second: m[6] ? parseInt(m[6], 10) : 0,
-        meridiem: m[7] ? m[7].toLowerCase() : null,
-        rest: m[8] ?? '',
+        day: parseInt(groups.day, 10),
+        month: parseInt(groups.month, 10),
+        year: parseInt(groups.year, 10),
+        hour: parseInt(groups.hour, 10),
+        minute: parseInt(groups.minute, 10),
+        second: groups.second ? parseInt(groups.second, 10) : 0,
+        meridiem: groups.meridiem ? (groups.meridiem.toLowerCase() as 'a' | 'p') : null,
+        yearFirst: yearFirst !== undefined,
+        rest: groups.rest,
     };
 }
 
@@ -73,10 +100,12 @@ function matchHeader(line: string): HeaderMatch | null {
  * `06/03/2024` is 6 March in most of the world and 3 June in the US, and the
  * file says nothing. So scan every header: a first component above 12 can only
  * be a day, a second component above 12 can only be a month-in-second-position.
- * Ties go to day-first, which is what most WhatsApp installs produce.
+ * Ties go to day-first, which is what most WhatsApp installs produce. A date that
+ * starts with the year is never ambiguous and has no say here.
  */
 export function inferDayFirst(headers: HeaderMatch[]): boolean {
     for (const h of headers) {
+        if (h.yearFirst) continue;
         if (h.day > 12) return true;
         if (h.month > 12) return false;
     }
@@ -84,13 +113,14 @@ export function inferDayFirst(headers: HeaderMatch[]): boolean {
 }
 
 function toEpochMs(h: HeaderMatch, dayFirst: boolean): number {
-    const day = dayFirst ? h.day : h.month;
-    const month = dayFirst ? h.month : h.day;
+    const asNamed = h.yearFirst || dayFirst;
+    const day = asNamed ? h.day : h.month;
+    const month = asNamed ? h.month : h.day;
     const year = h.year < 100 ? 2000 + h.year : h.year;
 
     let hour = h.hour;
-    if (h.meridiem === 'pm' && hour < 12) hour += 12;
-    if (h.meridiem === 'am' && hour === 12) hour = 0;
+    if (h.meridiem === 'p' && hour < 12) hour += 12;
+    if (h.meridiem === 'a' && hour === 12) hour = 0;
 
     // Local time: the export carries the phone's wall clock, which is exactly
     // what the rest of the app stores.
@@ -242,8 +272,14 @@ export const whatsappTextParser: SourceParser = {
         if (!/\.txt$/i.test(entry.name)) return 0;
         const clean = peek.replace(INVISIBLE, '');
         const lines = clean.split(/\r?\n/).slice(0, 40);
-        const headerCount = lines.filter((l) => HEADER_RE.test(l)).length;
+        const headers = lines.map(matchHeader).filter((header) => header !== null);
+        const headerCount = headers.length;
         if (headerCount === 0) return 0;
+
+        // Logs and journals start their lines with the year too. Unless the file
+        // is named like an export, someone has to be speaking in it.
+        const named = /whatsapp|^_?chat\b/i.test(entry.name);
+        if (!named && headers.every((h) => h.yearFirst && !SENDER_RE.test(h.rest))) return 0;
 
         // A transcript is mostly headers; a prose file that happens to open with
         // a date is not.
