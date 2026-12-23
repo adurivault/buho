@@ -59,7 +59,7 @@ const ALLOWED_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', 'tiles.openfre
 /**
  * Where the positions map is framed for its capture: the city the demo lives
  * in, at a zoom that holds it whole. The app fits the whole history instead,
- * trips included, which is a country; that stays the app's behaviour, and
+ * trips included, which is half the world; that stays the app's behaviour, and
  * only the capture is framed here.
  */
 const DEMO_CITY = { center: [2.352, 48.849], zoom: 10.15 };

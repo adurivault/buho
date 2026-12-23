@@ -2,7 +2,8 @@ import type { CsvRow } from '#lib/data/formats/csv.ts';
 import type { ViewingColumn } from '#lib/data/sources/netflix/parser.ts';
 import { pad } from '#lib/utils/dates.ts';
 import { buildAgenda, instant, type Agenda } from './agenda';
-import type { City, LifeDay, LifeOptions } from './life';
+import type { City } from './destinations';
+import type { LifeDay, LifeOptions } from './life';
 import { Random } from './random';
 
 /**
@@ -170,7 +171,34 @@ const LAPTOP = 'Netflix Chrome MAC (Cadmium)';
 const TABLET = 'Apple iPad Air';
 const PHONE = 'Apple iPhone 13';
 
-const COUNTRY: Partial<Record<City, string>> = { rome: 'IT (Italy)', barcelona: 'ES (Spain)' };
+/** Every city abroad; the others are in France, like home. */
+const COUNTRY: Partial<Record<City, string>> = {
+    rome: 'IT (Italy)',
+    venice: 'IT (Italy)',
+    barcelona: 'ES (Spain)',
+    malaga: 'ES (Spain)',
+    ronda: 'ES (Spain)',
+    seville: 'ES (Spain)',
+    cordoba: 'ES (Spain)',
+    granada: 'ES (Spain)',
+    lisbon: 'PT (Portugal)',
+    porto: 'PT (Portugal)',
+    london: 'GB (United Kingdom)',
+    amsterdam: 'NL (Netherlands)',
+    berlin: 'DE (Germany)',
+    munich: 'DE (Germany)',
+    vienna: 'AT (Austria)',
+    budapest: 'HU (Hungary)',
+    athens: 'GR (Greece)',
+    naxos: 'GR (Greece)',
+    santorini: 'GR (Greece)',
+    marrakech: 'MA (Morocco)',
+    newyork: 'US (United States)',
+    tokyo: 'JP (Japan)',
+    kyoto: 'JP (Japan)',
+    hiroshima: 'JP (Japan)',
+    osaka: 'JP (Japan)',
+};
 const HOME_COUNTRY = 'FR (France)';
 
 /** A series part-watched: where the next episode is. */

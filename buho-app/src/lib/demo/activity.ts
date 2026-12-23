@@ -2,6 +2,7 @@ import type { RawMyActivityEntry } from '#lib/types/googleActivity.ts';
 import { DEMO_ARTISTS } from './catalog';
 import ROUTES from './routes.json';
 import { buildAgenda, instant, type Agenda, type Move, type Stay } from './agenda';
+import { DESTINATIONS } from './destinations';
 import { type LifeDay, type LifeOptions } from './life';
 import { Random, zipfWeights } from './random';
 
@@ -157,6 +158,11 @@ const CHANNELS: Record<
             'Annecy',
             'Lisbon',
             'Naples',
+            'Tokyo',
+            'Vienna',
+            'Athens',
+            'New York',
+            'Marrakech',
         ],
         minutes: [12, 30],
     },
@@ -245,6 +251,11 @@ const PLACE_NAMES: Record<string, string> = {
     'demo-gareDeLyon': 'Gare de Lyon',
     'demo-montparnasse': 'Gare Montparnasse',
     'demo-orly': 'Paris Orly Airport',
+    'demo-cdg': 'Paris Charles de Gaulle Airport',
+    'demo-gareDuNord': 'Gare du Nord',
+    'demo-gareDeLest': "Gare de l'Est",
+    'demo-chantilly': 'Château de Chantilly',
+    'demo-vernon': 'Gare de Vernon - Giverny',
     'demo-pigalle': 'Pigalle',
     'demo-belleville': 'Belleville',
     'demo-montparnasseFriends': 'Rue Daguerre',
@@ -258,48 +269,6 @@ const PLACE_NAMES: Record<string, string> = {
 const PLACE_COORDS: Record<string, [number, number]> = Object.fromEntries(
     Object.entries(ROUTES.places).map(([key, at]) => [`demo-${key}`, at as [number, number]])
 );
-
-const SIGHTS: Record<string, string[]> = {
-    marseille: [
-        '',
-        'Gare Saint-Charles',
-        'Vieux-Port',
-        'Notre-Dame de la Garde',
-        'Vallon des Auffes',
-        'MuCEM',
-        'Le Panier',
-        'Cours Julien',
-    ],
-    rome: [
-        '',
-        'Colosseum',
-        'Roman Forum',
-        'Pantheon',
-        'Piazza Navona',
-        'Trevi Fountain',
-        'Spanish Steps',
-        'Trastevere',
-    ],
-    barcelona: [
-        '',
-        'Sagrada Família',
-        'Passeig de Gràcia',
-        'Barri Gòtic',
-        'El Born',
-        'Barceloneta',
-        'Montjuïc',
-    ],
-    biarritz: [
-        '',
-        'Grande Plage',
-        'Rocher de la Vierge',
-        'Port des Pêcheurs',
-        'Côte des Basques',
-        'Phare de Biarritz',
-    ],
-    quiberon: ['', 'Port Maria', 'Côte Sauvage', 'Pointe du Percho', 'Beg Rohu'],
-    annecy: ['', 'Vieille ville', 'Le Pâquier', 'Pont des Amours', 'Imperial Palace'],
-};
 
 /** Every video the person might watch. */
 function videoCatalog(random: Random): Video[] {
@@ -534,9 +503,8 @@ export function generateMyActivity(options: ActivityOptions = {}): RawMyActivity
             case 'sight': {
                 const trip = day.trip;
                 const index = Number(episode.place.id.split('-').pop());
-                if (trip && SIGHTS[trip.city]?.[index]) {
-                    map(episode.from - random.range(5, 30), SIGHTS[trip.city][index], lat, lon);
-                }
+                const sight = trip && DESTINATIONS[trip.city].sights[index];
+                if (sight) map(episode.from - random.range(5, 30), sight, lat, lon);
                 if (random.bool(0.5))
                     search(
                         between(episode.from, episode.to),
@@ -569,7 +537,7 @@ export function generateMyActivity(options: ActivityOptions = {}): RawMyActivity
         if (episode.mode === 'train' || episode.mode === 'plane') {
             search(
                 episode.from - random.range(30, 120),
-                episode.mode === 'train' ? 'sncf train status' : 'orly departures',
+                episode.mode === 'train' ? 'train status' : 'flight status',
                 end[0],
                 end[1]
             );
@@ -587,12 +555,15 @@ export function generateMyActivity(options: ActivityOptions = {}): RawMyActivity
         const trip = upcomingTrip(day);
         if (trip && random.bool(0.6)) {
             const name = trip.name.toLowerCase();
+            const from = trip.before ? DESTINATIONS[trip.before].name.toLowerCase() : 'paris';
             const query = random.pick([
                 trip.mode === 'train'
-                    ? `train paris ${name}`
+                    ? `train ${from} ${name}`
                     : trip.mode === 'plane'
-                      ? `flights paris ${name}`
-                      : `paris ${name} drive time`,
+                      ? `flights ${from} ${name}`
+                      : trip.mode === 'ferry'
+                        ? `ferry ${from} ${name}`
+                        : `${from} ${name} drive time`,
                 `${name} things to do`,
                 `hotel ${name}`,
                 `${name} weather`,

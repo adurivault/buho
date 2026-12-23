@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { generateTimeline } from './places';
-import { buildAgenda } from './agenda';
+import { buildAgenda, meters, type LatLon } from './agenda';
 import { parseTimelineData } from '#lib/data/sources/googleTimeline/parse.ts';
 import { haversineMeters } from '#lib/data/geo/haversine.ts';
 
@@ -72,6 +72,62 @@ describe('the journeys are drawn along the way', () => {
             if (a.endTimestamp === b.timestamp) longest = Math.max(longest, km(a, b));
         }
         expect(longest).toBeLessThan(60);
+    });
+
+    /** Every journey sets off from where the last one ended, in every city. */
+    it('leaves from where it is, and arrives where it stays', () => {
+        let here: LatLon | null = null;
+        const jumps: string[] = [];
+        for (const episode of agenda.episodes) {
+            const [start, end]: LatLon[] =
+                episode.type === 'stay'
+                    ? [
+                          [episode.place.lat, episode.place.lon],
+                          [episode.place.lat, episode.place.lon],
+                      ]
+                    : [episode.path[0], episode.path[episode.path.length - 1]];
+            // A beach or a terminal can be a good walk from the nearest street.
+            if (here && meters(here, start) > 900) {
+                jumps.push(`${here} > ${start} (${episode.type})`);
+            }
+            here = end;
+        }
+        expect(jumps).toEqual([]);
+    });
+});
+
+describe('seen from far away', () => {
+    it('reaches other continents, and most of the countries around', () => {
+        const farthest = Math.max(...stays.map((s) => km(s, PARIS)));
+        expect(farthest).toBeGreaterThan(9_000);
+        // Squares of two degrees slept, eaten or walked in.
+        const squares = new Set(
+            stays.map((s) => `${Math.floor(s.lat / 2)}/${Math.floor(s.lon / 2)}`)
+        );
+        expect(squares.size).toBeGreaterThan(25);
+    });
+
+    /** The clock goes forward on the way to Tokyo, and the flight is no faster for it. */
+    it('flies at the speed of a plane, whatever the time it lands', () => {
+        const flights = moving.filter((s) => s.activityType === 'flying');
+        expect(flights.length).toBeGreaterThan(20);
+        for (const { speedKmh } of flights) {
+            expect(speedKmh).toBeGreaterThan(300);
+            expect(speedKmh).toBeLessThan(900);
+        }
+    });
+
+    it('sleeps at night on the other side of the world', () => {
+        // The first night away is spent in the air.
+        const nights = agenda.days.filter(
+            ({ trip }, i) => trip?.city === 'tokyo' && agenda.days[i - 2]?.trip === trip
+        );
+        expect(nights.length).toBeGreaterThan(2);
+        for (const { date } of nights) {
+            const small = `${date} 04:00:00`;
+            const bed = stays.find((s) => s.timestamp <= small && s.endTimestamp > small);
+            expect(bed?.placeId).toBe('demo-tokyo-0');
+        }
     });
 });
 

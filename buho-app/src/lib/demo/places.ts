@@ -13,7 +13,8 @@ import { Random } from './random';
  * midnight. A journey is an activity and the path the phone sampled along it,
  * on the streets the routing took — commutes by bike or by métro, runs round
  * the park, the walk home from the bar, the motorway to the parents', the
- * railway to Marseille. A few days a year the phone records nothing.
+ * railway to Vienna, the ferry to Naxos. Times are written on the clock of the
+ * place, as the phone does. A few days a year it records nothing.
  */
 
 export interface PlacesOptions extends LifeOptions {
@@ -29,6 +30,7 @@ const ACTIVITY: Record<Mode, string> = {
     metro: 'in subway',
     car: 'in passenger vehicle',
     train: 'in train',
+    ferry: 'in ferry',
     plane: 'flying',
 };
 
@@ -42,12 +44,19 @@ const SAMPLE_SECONDS: Record<Exclude<Mode, 'metro'>, number> = {
     bike: 25,
     car: 30,
     train: 120,
-    plane: 240,
+    ferry: 180,
+    plane: 180,
 };
 
-/** "2024-03-01T08:30:00.000+01:00", as the phone writes it. */
-function iso(date: Date): string {
-    const offset = -date.getTimezoneOffset();
+/** How far the pace of a journey may stray from even: a train keeps its own. */
+const WAVER: Partial<Record<Mode, number>> = { train: 0.2, ferry: 0.1, plane: 0.08 };
+
+/**
+ * "2024-03-01T08:30:00.000+01:00", as the phone writes it: the clock on the wall,
+ * which is `ahead` minutes ahead of the one at home, and how far it is from UTC.
+ */
+function iso(date: Date, ahead = 0): string {
+    const offset = ahead - date.getTimezoneOffset();
     const sign = offset < 0 ? '-' : '+';
     const abs = Math.abs(offset);
     return `${localTimestamp(date).replace(' ', 'T')}.000${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`;
@@ -101,11 +110,11 @@ export function generateTimeline(options: PlacesOptions = {}): RawTimelineEntry[
         const start = instant(agenda, episode.from);
         const end = instant(agenda, episode.to);
         if (untracked.has(localDate(start))) continue;
-        const startTime = iso(start);
-        const endTime = iso(end);
 
         if (episode.type === 'stay') {
-            const { id, lat, lon, semanticType } = episode.place;
+            const { id, lat, lon, semanticType, clock } = episode.place;
+            const startTime = iso(start, clock);
+            const endTime = iso(end, clock);
             entries.push({
                 startTime,
                 endTime,
@@ -116,8 +125,10 @@ export function generateTimeline(options: PlacesOptions = {}): RawTimelineEntry[
             continue;
         }
 
-        const { path, mode } = episode;
+        const { path, mode, clock, shift } = episode;
         if (path.length < 2) continue;
+        const startTime = iso(start, clock);
+        const endTime = iso(end, clock + shift);
         entries.push({
             startTime,
             endTime,
@@ -131,7 +142,7 @@ export function generateTimeline(options: PlacesOptions = {}): RawTimelineEntry[
             },
         });
 
-        const seconds = (episode.to - episode.from) * 60;
+        const seconds = (episode.to - episode.from - shift) * 60;
         const points: { at: LatLon; second: number }[] = [];
         if (mode === 'metro') {
             // Underground: a fix at some of the stations, wherever the signal
@@ -151,7 +162,7 @@ export function generateTimeline(options: PlacesOptions = {}): RawTimelineEntry[
             const cumulative = distances(path);
             const total = cumulative[cumulative.length - 1];
             const step = SAMPLE_SECONDS[mode];
-            const waver = random.range(0, 0.5);
+            const waver = random.range(0, WAVER[mode] ?? 0.5);
             const cycles = random.int(1, 4);
             const progress = (x: number) =>
                 x + (waver * Math.sin(2 * Math.PI * cycles * x)) / (2 * Math.PI * cycles);
@@ -162,7 +173,10 @@ export function generateTimeline(options: PlacesOptions = {}): RawTimelineEntry[
             ) {
                 const at = along(path, cumulative, total * progress(t / seconds));
                 points.push({
-                    at: mode === 'plane' ? at : jitter(at, mode === 'train' ? 30 : 5),
+                    at:
+                        mode === 'plane'
+                            ? at
+                            : jitter(at, mode === 'train' || mode === 'ferry' ? 30 : 5),
                     second: t,
                 });
             }

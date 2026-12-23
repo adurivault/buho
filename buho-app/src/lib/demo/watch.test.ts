@@ -138,9 +138,11 @@ describe('the heart answers the day', () => {
     });
 
     it('climbs during a run', () => {
-        // The heart lags, so only the second half of each running window counts.
+        // A run before the first step of the day is counted from midnight, asleep
+        // included: only the quarter-hours that were all running count.
         const windows = packets
             .filter((p) => p.runningSteps > 0 && p.runningSteps === p.steps)
+            .filter((p) => !p.startTimestamp.endsWith('00:00:00'))
             .map((p) => [p.timestamp.slice(0, 11) + p.timestamp.slice(11, 13), p] as const);
         const byHour = new Map(windows);
         const duringRuns = heart.filter((r) => {

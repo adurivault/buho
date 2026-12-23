@@ -3,6 +3,7 @@ import type { LifeDay, LifeOptions } from './life';
 import type { FaceAttributeId, PhotoFace, PhotoRow, PhotoScoreId } from '#lib/types/photos.ts';
 import { localDate, localTimestamp } from '#lib/utils/dates.ts';
 import { buildAgenda, type Agenda } from './agenda';
+import { DESTINATIONS } from './destinations';
 import { atMinute, summer } from './life';
 import { Random } from './random';
 
@@ -268,18 +269,9 @@ const PEOPLED: Partial<Record<Activity, number>> = {
     lunch: 0.2,
 };
 
-const TRIP_SCENES: Record<string, SceneKind[]> = {
-    marseille: ['sea', 'city', 'sea', 'table'],
-    rome: ['city', 'museum', 'city', 'table'],
-    barcelona: ['city', 'sea', 'city', 'table'],
-    biarritz: ['sea', 'sea', 'city', 'table'],
-    quiberon: ['sea', 'sea', 'park', 'table'],
-    annecy: ['mountain', 'mountain', 'forest', 'table'],
-};
-
 function sceneOf(activity: Activity, day: LifeDay, random: Random): SceneKind {
     if (activity === 'sight' || (day.trip && activity === 'park')) {
-        return random.pick(TRIP_SCENES[day.trip?.city ?? 'rome']);
+        return random.pick(DESTINATIONS[day.trip?.city ?? 'rome'].scenes);
     }
     if (activity === 'museum') return 'museum';
     if (activity === 'bar') return 'night';

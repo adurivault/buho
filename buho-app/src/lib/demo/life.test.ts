@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lifeDays } from './life';
+import { lifeDays, type Trip } from './life';
 
 /**
  * The shared calendar is uneven on purpose: these hold it to the turns the
@@ -39,6 +39,43 @@ describe('the life turns halfway', () => {
             days.slice(from, to).filter((day) => day.run !== 'none').length / (to - from);
         expect(often(middle, race)).toBeGreaterThan(often(first, middle) * 1.2);
         expect(often(race + 1, days.length)).toBeLessThan(often(middle, race) * 0.6);
+    });
+});
+
+describe('the trips', () => {
+    const trips = [...new Set(days.flatMap((day) => (day.trip ? [day.trip] : [])))];
+    const dayAfter = (date: string) =>
+        new Date(Date.parse(date) + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+    it('goes away often, to many places, by every means there is', () => {
+        expect(trips.length).toBeGreaterThan(35);
+        expect(new Set(trips.map(({ city }) => city)).size).toBeGreaterThan(20);
+        expect(new Set(trips.map(({ mode }) => mode))).toEqual(
+            new Set(['train', 'plane', 'car', 'ferry'])
+        );
+        expect(new Set(trips.map(({ purpose }) => purpose))).toEqual(
+            new Set(['holiday', 'family', 'work'])
+        );
+    });
+
+    it('goes on from one stage of a journey to the next without a day at home', () => {
+        const onward = trips.filter((trip) => trip.next && trip !== trips.at(-1));
+        expect(onward.length).toBeGreaterThan(8);
+        for (const trip of onward) {
+            const following: Trip = trips[trips.indexOf(trip) + 1];
+            expect(following.city).toBe(trip.next);
+            expect(following.before).toBe(trip.city);
+            expect(following.from).toBe(dayAfter(trip.to));
+        }
+    });
+
+    it('stays at home with a cold, a bad ankle or a race to run', () => {
+        const away = days.filter((day) => day.trip);
+        expect(away.every((day) => day.kind !== 'sick' && !day.laidUp && day.run === 'none')).toBe(
+            true
+        );
+        // Most of the life is still at home.
+        expect(away.length / days.length).toBeLessThan(0.2);
     });
 });
 
