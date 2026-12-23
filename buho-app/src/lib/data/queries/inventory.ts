@@ -9,6 +9,7 @@ import {
     scopeOf,
     type ModuleTable,
 } from '#lib/data/db/index.ts';
+import { OWNER_IS_GUESSED, getOwners } from './owner';
 
 /**
  * What is currently loaded, source by source — and how to take one back out.
@@ -43,6 +44,11 @@ export interface LoadedSource {
     holdings: SourceHolding[];
     /** Everything it holds, across modules. */
     rows: number;
+    /**
+     * The names taken for the reader's own, for the messaging services that
+     * export without saying whose conversations they are.
+     */
+    owners?: string[];
 }
 
 /** The tables an export writes to: those of the modules it fills, save another export's own. */
@@ -60,17 +66,19 @@ const tablesOf = ({ id, fills }: CatalogSource): ModuleTable[] =>
  */
 export async function getInventory(): Promise<LoadedSource[]> {
     const loaded: LoadedSource[] = [];
+    const owners = await getOwners();
 
     for (const source of CATALOG_SOURCES) {
-        const holdings: SourceHolding[] = [];
+        const byModule = new Map<ModuleId, number>();
 
         for (const table of tablesOf(source)) {
             if (table.beside) continue;
             const rows = await countRows(table.spec.table, scopeOf(table, source.id));
-            if (rows > 0) holdings.push({ module: table.module, rows });
+            if (rows > 0) byModule.set(table.module, (byModule.get(table.module) ?? 0) + rows);
         }
 
-        if (holdings.length === 0) continue;
+        if (byModule.size === 0) continue;
+        const holdings = [...byModule].map(([module, rows]) => ({ module, rows }));
         loaded.push({
             id: source.id,
             label: source.label,
@@ -78,6 +86,9 @@ export async function getInventory(): Promise<LoadedSource[]> {
             network: source.network,
             holdings,
             rows: holdings.reduce((total, holding) => total + holding.rows, 0),
+            ...(source.network && OWNER_IS_GUESSED.has(source.network)
+                ? { owners: owners.get(source.network) ?? [] }
+                : {}),
         });
     }
 

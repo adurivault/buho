@@ -69,3 +69,13 @@ export function jsonLines(
     }
     return [{ indent, key, ...jsonScalar(value), comma }];
 }
+
+/** The same lines, a note beside each key that has one, the first time it comes up. */
+export function annotate(lines: RecordLine[], notes: Record<string, string>): RecordLine[] {
+    const said = new Set<string>();
+    return lines.map((line) => {
+        if (!line.key || !notes[line.key] || said.has(line.key)) return line;
+        said.add(line.key);
+        return { ...line, note: notes[line.key] };
+    });
+}

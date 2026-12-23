@@ -34,6 +34,7 @@ vi.mock('#lib/data/db/index.ts', async (importOriginal) => ({
         tables.set(table, (tables.get(table) ?? 0) + rows.length);
     }),
     countRows: vi.fn(async (name: string) => tables.get(name) ?? 0),
+    completeTables: vi.fn(async () => {}),
     tableExists: vi.fn(async (name: string) => tables.has(name)),
     loadSpatial: vi.fn().mockResolvedValue(undefined),
 }));
@@ -43,6 +44,10 @@ vi.mock('#lib/data/db/index.ts', async (importOriginal) => ({
 vi.mock('#lib/data/queries/inventory.ts', () => ({
     getInventory: vi.fn().mockResolvedValue([]),
     removeSource: vi.fn().mockResolvedValue([]),
+}));
+vi.mock('#lib/data/queries/owner.ts', () => ({
+    getOwners: vi.fn().mockResolvedValue(new Map()),
+    setOwner: vi.fn().mockResolvedValue(undefined),
 }));
 
 // The background geo phase, held open by `gate` so a test can observe the app
@@ -146,16 +151,18 @@ function asFileList(files: File[]): FileList {
 }
 
 /**
- * A stand-in for a picked file. jsdom implements neither `File.text()` nor
- * `Blob.slice().text()`, so both have to be faked — and both matter: the
- * importer sniffs the head with `slice` before any parser reads the whole file.
+ * A picked file. jsdom implements neither `File.text()` nor `Blob.slice().text()`,
+ * so both are added — and both matter: the importer sniffs the head with `slice`
+ * before any parser reads the whole file.
  */
 function textFile(name: string, text: string): File {
-    return {
-        name,
+    const file = new File([text], name);
+    const cut = file.slice.bind(file);
+    return Object.assign(file, {
         text: async () => text,
-        slice: (start = 0, end = text.length) => ({ text: async () => text.slice(start, end) }),
-    } as unknown as File;
+        slice: (start = 0, end = text.length) =>
+            Object.assign(cut(start, end), { text: async () => text.slice(start, end) }),
+    });
 }
 
 function jsonFile(name: string, content: unknown): File {
@@ -164,7 +171,7 @@ function jsonFile(name: string, content: unknown): File {
 
 /** Fill a module with the sample, the way `demo/load.ts` does. */
 async function loadSample(module: ModuleId) {
-    tables.set(db.tableOf(module), 1);
+    tables.set(db.countedTables(module)[0], 1);
     await dataStore.loadDemoData(module);
 }
 
@@ -224,7 +231,7 @@ describe('dataStore', () => {
         );
         await settle();
 
-        expect(db.dropTable).toHaveBeenCalledWith('plays');
+        expect(db.dropTable).toHaveBeenCalledWith('play_records');
         expect(dataStore.isDemo).toBe(false);
     });
 
@@ -277,7 +284,7 @@ describe('dataStore', () => {
         await dataStore.clearDemo('listening');
         await settle();
 
-        expect(db.dropTable).toHaveBeenCalledWith('plays');
+        expect(db.dropTable).toHaveBeenCalledWith('play_records');
         expect(dataStore.isSample('listening')).toBe(false);
         expect(dataStore.loaded.listening).toBe(false);
     });
@@ -304,7 +311,7 @@ describe('dataStore', () => {
         await settle();
 
         expect(db.dropTable).toHaveBeenCalledWith('messages');
-        expect(db.dropTable).not.toHaveBeenCalledWith('plays');
+        expect(db.dropTable).not.toHaveBeenCalledWith('play_records');
         expect(dataStore.isSample('listening')).toBe(true);
         expect(dataStore.isSample('messages')).toBe(false);
     });
@@ -333,7 +340,7 @@ describe('dataStore', () => {
 
         // Imports accumulate: a Deezer export must not erase Spotify's. Taking
         // an export back out goes through removeSource.
-        expect(db.dropTable).not.toHaveBeenCalledWith('plays');
+        expect(db.dropTable).not.toHaveBeenCalledWith('play_records');
     });
 
     it('handleFiles should report files no parser claimed', async () => {
@@ -603,7 +610,7 @@ describe('dataStore', () => {
         );
         await settle();
 
-        expect(db.dropTable).toHaveBeenCalledWith('plays');
+        expect(db.dropTable).toHaveBeenCalledWith('play_records');
         // A music-only drop has no business emptying the map.
         expect(db.dropTable).not.toHaveBeenCalledWith('location_segments');
         expect(dataStore.loaded.positions).toBe(true);

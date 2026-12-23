@@ -7,7 +7,7 @@ import type {
     GapBin,
     ReactionCount,
 } from '#lib/data/queries/messagesGuideQueries.ts';
-import type { RecordLine } from './jsonListing';
+import { annotate, jsonLines, type RecordLine } from './jsonListing';
 import { percent } from '#lib/utils/format.ts';
 
 /**
@@ -101,6 +101,71 @@ export const metaListing: RecordLine[] = [
     { indent: 1, value: ']' },
     { indent: 0, value: '}' },
 ];
+
+/**
+ * One message of Telegram's `result.json`, invented. The text is a list as soon
+ * as it has a link or a word in bold, and a plain string otherwise.
+ */
+const TELEGRAM_MESSAGE = {
+    id: 2041,
+    type: 'message',
+    date: '2024-03-01T15:15:00',
+    date_unixtime: '1709302500',
+    edited: '2024-03-01T15:15:20',
+    from: 'Sam Sample',
+    from_id: 'user1000002',
+    reply_to_message_id: 2038,
+    text: ['Coffee here? ', { type: 'link', text: 'https://example.com/menu' }],
+    reactions: [{ type: 'emoji', count: 1, emoji: '❤' }],
+};
+
+const TELEGRAM_NOTES: Record<string, string> = {
+    id: 'Its number',
+    type: 'A call or a new member is “service” instead',
+    date: 'When, on the exporting computer’s clock',
+    date_unixtime: 'The same instant, in seconds since 1970',
+    edited: 'When it was last changed, if it was',
+    from: 'Who wrote it, by display name',
+    from_id: 'And by number, which never changes',
+    reply_to_message_id: 'The message it answers, if it quotes one',
+    text: 'A list, as soon as there is a link in it',
+    count: 'How many people reacted with this emoji',
+};
+
+export const telegramListing: RecordLine[] = annotate(jsonLines(TELEGRAM_MESSAGE), TELEGRAM_NOTES);
+
+/** 1 March 2024, 14:15 UTC, in nanoseconds since 2001: past what a number holds exactly. */
+const APPLE_NANOSECONDS = '730995300000000000';
+
+/** One row of Apple's `message` table, the few columns that matter out of some ninety. Invented. */
+export function imessageListing(): RecordLine[] {
+    const column = (key: string, value: string, note: string): RecordLine => ({
+        indent: 1,
+        key,
+        value,
+        tone: 'plain',
+        note,
+    });
+    return [
+        { indent: 0, value: 'message', note: 'One row per message' },
+        column('ROWID', '48213', 'Its number, in order of arrival'),
+        column('text', '', 'Empty more often than not'),
+        column('attributedBody', '<176 bytes>', 'The text, with its formatting'),
+        column('handle_id', '12', 'The other person: line 12 of another table'),
+        column('is_from_me', '0', '1 when you wrote it'),
+        column('service', 'iMessage', 'Or SMS, or RCS'),
+        column('date', APPLE_NANOSECONDS, 'When, in nanoseconds since 2001, in UTC'),
+        column('date_read', '730995420000000000', 'When you read it: two minutes later'),
+        column('associated_message_type', '0', '2000 for a ❤, 2001 for a 👍'),
+        column('date_retracted', '0', 'When it was unsent, if it was'),
+    ];
+}
+
+/** Names in a sentence: "Alex", "Alex and Alexandre", "A, B and C". */
+export function listNames(names: string[]): string {
+    if (names.length <= 1) return names[0] ?? '';
+    return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
 
 /** What a message holds besides text, in the order a sentence lists it. */
 const EXTRAS: Array<{ key: string; one: string; many: string }> = [

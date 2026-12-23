@@ -22,6 +22,7 @@ function monitoringFile(parts: Partial<DecodedFit>, offsetMinutes = 0): DecodedF
         stressLevelMesgs: [],
         respirationRateMesgs: [],
         monitoringHrDataMesgs: [],
+        hrvValueMesgs: [],
         ...parts,
     };
 }
@@ -41,12 +42,14 @@ describe('collectHealthReadings', () => {
 
         expect(readings).toEqual([
             {
+                source: 'garmin',
                 timestamp: '2024-03-31 06:00:00',
                 date: '2024-03-31',
                 metric: 'heart_rate',
                 value: 61,
             },
             {
+                source: 'garmin',
                 timestamp: '2024-03-31 06:01:00',
                 date: '2024-03-31',
                 metric: 'heart_rate',

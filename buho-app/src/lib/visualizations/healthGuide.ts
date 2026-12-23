@@ -8,6 +8,11 @@ import type { RecordLine } from './jsonListing';
  * plain rows, so each figure its prose quotes can be tested.
  */
 
+/** The signals the guide is about: what every watch writes all day long. */
+export const GUIDE_METRICS = HEALTH_METRICS.filter(
+    ({ id }) => id === 'heart_rate' || id === 'respiration' || id === 'stress'
+);
+
 /** A decoded reading as a line: its time, the field the FIT profile names it by, its value. */
 const fitLine = (time: string, field: string, value: string) =>
     `${time}  ${field.padEnd(18)}  ${value}`;
@@ -58,7 +63,7 @@ export function rhythmRows(
     start: number,
     length = RHYTHM_MINUTES
 ): RhythmRow[] {
-    return HEALTH_METRICS.map((metric) => ({
+    return GUIDE_METRICS.map((metric) => ({
         id: metric.id,
         label: metric.label,
         readings: readings
@@ -122,7 +127,7 @@ const EXAMPLE_VALUES: Record<string, number[]> = {
 };
 
 /** An invented half hour from 8:00: a heart rate every 2 minutes, stress every 3, breathing every 4. */
-export const EXAMPLE_RHYTHM: RhythmRow[] = HEALTH_METRICS.map((metric) => {
+export const EXAMPLE_RHYTHM: RhythmRow[] = GUIDE_METRICS.map((metric) => {
     const every = metric.id === 'heart_rate' ? 2 : metric.id === 'stress' ? 3 : 4;
     return {
         id: metric.id,
@@ -168,7 +173,7 @@ export function slotAverages(
         .map(([slot, sum]) => ({ slot, value: sum.total / sum.count }));
 }
 
-const metricOf = (id: string) => HEALTH_METRICS.find((metric) => metric.id === id);
+const metricOf = (id: string) => GUIDE_METRICS.find((metric) => metric.id === id);
 
 /** A metric's name in words: "Heart rate". */
 export const metricLabel = (id: string) => metricOf(id)?.label ?? id;
@@ -176,7 +181,7 @@ export const metricUnit = (id: string) => metricOf(id)?.unit ?? '';
 
 /** One day's readings as curves, in the order the metrics are read. */
 export function dayCurves(readings: DayReading[]): DayCurve[] {
-    return HEALTH_METRICS.map((metric) => ({
+    return GUIDE_METRICS.map((metric) => ({
         id: metric.id,
         label: metric.label,
         unit: metric.unit,

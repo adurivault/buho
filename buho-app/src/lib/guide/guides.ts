@@ -8,8 +8,9 @@ import { modulesFilledBy, type CatalogSource } from '#lib/data/sources/catalog.t
  *
  * Each export is built differently, so a module fed by several has a guide per
  * source, at `/<module>/guide/<source>`; the others have a single one, at
- * `/<module>/guide`. Not every export has its guide: Apple Health fills the
- * steps, whose guide is about Garmin's counters.
+ * `/<module>/guide`. An export filling several modules need not have a guide in
+ * each: Apple Health's is with the steps, though it brings nights and a watch's
+ * heart rate too.
  */
 
 /** What a guide says it is about. */
@@ -109,6 +110,15 @@ const GUIDES = {
                     'What an Arc Timeline export holds: the visits and trips of every day, a location every few seconds, read sample by sample, then day by day.',
                 about: 'Arc Timeline export',
             },
+            {
+                id: 'dawarich',
+                label: 'Dawarich',
+                title: 'Inside a Dawarich export',
+                seoTitle: 'Dawarich export, explained position by position — Buho',
+                description:
+                    'What a Dawarich export holds: a position every few seconds while you move, with the battery and the Wi-Fi of the moment, read point by point, then day by day.',
+                about: 'Dawarich location history export',
+            },
         ],
     },
     messages: {
@@ -142,6 +152,24 @@ const GUIDES = {
                     'What Instagram’s download of your direct messages holds: every message with its sender, time and reactions, enough to see when you write, to whom, and how fast the replies come.',
                 about: 'Instagram data export',
             },
+            {
+                id: 'telegram',
+                label: 'Telegram',
+                title: 'Inside a Telegram export',
+                seoTitle: 'Telegram export, explained message by message — Buho',
+                description:
+                    'What Telegram Desktop’s result.json holds: every chat and message with its sender, time and reactions, enough to see when you write, to whom, and how fast the replies come.',
+                about: 'Telegram Desktop data export',
+            },
+            {
+                id: 'imessage',
+                label: 'iMessage',
+                title: 'Inside the Messages database',
+                seoTitle: 'iMessage chat.db, explained row by row — Buho',
+                description:
+                    'What chat.db, the database of Apple’s Messages app, holds: every iMessage and SMS with its time, sender and reactions, and no names. Read row by row, then day by day.',
+                about: 'Apple Messages database (chat.db)',
+            },
         ],
     },
     activity: {
@@ -161,7 +189,7 @@ const GUIDES = {
     },
     steps: {
         topic: 'step counts',
-        href: () => resolve('/steps/guide'),
+        href: (source) => resolve('/steps/guide/[source]', { source }),
         about: [
             {
                 id: 'garmin',
@@ -171,6 +199,15 @@ const GUIDES = {
                 description:
                     'What a Garmin export holds about your steps: two counters, walking and running, written now and then from midnight, and what they add up to day after day.',
                 about: 'Garmin Connect data export',
+            },
+            {
+                id: 'apple-health',
+                label: 'Apple Health',
+                title: 'Inside an Apple Health export',
+                seoTitle: 'Apple Health export.xml, explained record by record — Buho',
+                description:
+                    'What the export.xml of the iPhone’s Health app holds: a record for every few minutes of steps, how fast you walk and how long your steps are, read line by line, then day by day.',
+                about: 'Apple Health data export (export.xml)',
             },
         ],
     },

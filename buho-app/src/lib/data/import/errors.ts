@@ -9,7 +9,7 @@
  * "Nothing Buho reads in 12 files" reads as nothing at all.
  *
  * So every failure Buho raises itself carries its code, and message-sniffing is
- * left for what it is genuinely for — errors thrown by JSZip, DuckDB or the
+ * left for what it is genuinely for — errors thrown by DuckDB or the
  * engine, which have no code to carry.
  */
 export type ImportFailure =
@@ -19,10 +19,12 @@ export type ImportFailure =
     | 'unrecognised'
     /** A parser claimed files and they held no rows: an empty conversation. */
     | 'recognised-empty'
-    /** Past what a browser tab can unpack, refused before trying. */
-    | 'zip-too-large'
+    /** A zip behind a password, or packed in a way no browser unpacks. */
+    | 'zip-unsupported'
     /** Not a zip, or a damaged one. */
     | 'zip-damaged'
+    /** A saved session that is cut short, or from a newer version. */
+    | 'session-damaged'
     /** The allocation failed — usually a big archive, sometimes DuckDB. */
     | 'out-of-memory'
     /** A file claimed by a parser turned out not to be valid JSON. */
@@ -41,8 +43,9 @@ export const IMPORT_FAILURES: ImportFailure[] = [
     'empty-selection',
     'unrecognised',
     'recognised-empty',
-    'zip-too-large',
+    'zip-unsupported',
     'zip-damaged',
+    'session-damaged',
     'out-of-memory',
     'invalid-json',
     'library-blocked',

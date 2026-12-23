@@ -126,7 +126,11 @@ describe('health guide', () => {
             expect(prose('health-days')).toContain('2 days here.');
             expect(prose('health-days')).toContain('121 bpm, on');
             expect(queries.getDayReadings).toHaveBeenCalledWith('2024-03-03');
-            expect(healthQueries.getHealthSlots).toHaveBeenCalledWith('heart_rate', undefined);
+            expect(healthQueries.getHealthSlots).toHaveBeenCalledWith(
+                'heart_rate',
+                undefined,
+                'garmin'
+            );
         });
 
         it('opens the day of the highest heart rate on request', async () => {

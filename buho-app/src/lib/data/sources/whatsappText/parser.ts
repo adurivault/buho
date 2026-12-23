@@ -114,18 +114,49 @@ function classify(text: string): { kind: string; mediaKind: MediaKind } {
     return { kind: 'text', mediaKind: 'none' };
 }
 
-/** "WhatsApp Chat with Alice.txt" / "_chat.txt" in a folder → the contact name. */
-function threadNameFor(entry: ImportEntry): string {
+/**
+ * What WhatsApp calls an export, around the name of the chat. The words are in
+ * the phone's language and only two things hold across them: the name of the app,
+ * and what stands before the chat's — "with", or a dash on an iPhone.
+ *
+ *   WhatsApp Chat with Alice.txt      Discussion WhatsApp avec Alice.txt
+ *   WhatsApp Chat - Alice.zip         Chat de WhatsApp con Alice.txt
+ */
+const TITLE = /^.*?whatsapp.*?(?:\s[-–]\s|\s(?:with|avec|mit|con|com|met|med|ile|z|с)\s)(.+)$/iu;
+
+/** What a browser adds to the second download of the same file: "Alice (1)". */
+const COPY = /\s\(\d{1,2}\)$/;
+
+/** The chat named by the title of an export, or null when it is no such title. */
+function chatIn(title: string): string | null {
+    // macOS writes a file name's accents apart from their letters, the chat's own
+    // text does not.
+    const name = title.normalize('NFC').replace(/\.(txt|zip)$/i, '');
+    return TITLE.exec(name)?.[1].replace(COPY, '').trim() || null;
+}
+
+/** The name of the chat, or null when nothing around the file says it. */
+function titleOf(entry: ImportEntry): string | null {
+    // An iPhone names every chat `_chat.txt`: whose it is, is the zip's name, or
+    // the folder's once unzipped.
+    const folder = entry.path.split('/').slice(-2, -1)[0] ?? '';
     const base = entry.name.replace(/\.txt$/i, '');
-    const withMatch = /^(?:WhatsApp Chat (?:with|avec|mit|con) )(.+)$/i.exec(base);
-    if (withMatch) return withMatch[1].trim();
-    if (/^_?chat$/i.test(base)) {
-        const folder = entry.path.split('/').slice(-2, -1)[0] ?? '';
-        const folderMatch = /^(?:WhatsApp Chat (?:with|avec|mit|con) )(.+)$/i.exec(folder);
-        if (folderMatch) return folderMatch[1].trim();
-        if (folder) return folder;
+    const around = [folder, entry.archive ?? ''];
+    if (!UNNAMED.test(base)) return chatIn(base) ?? base.normalize('NFC');
+    for (const name of around) {
+        const chat = chatIn(name);
+        if (chat) return chat;
     }
-    return base || 'Unknown';
+    // Renamed by hand: the name is the owner's own word for it.
+    return around.find((name) => name !== '')?.normalize('NFC') ?? null;
+}
+
+const UNNAMED = /^_?chat(?: ?\(\d+\)|[ -]\d+)?$/i;
+
+/** A name as it can be compared: a file name loses the signs its system refuses. */
+function comparable(name: string): string {
+    const bare = name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+    return bare || name;
 }
 
 export function parseWhatsappChat(content: string, entry: ImportEntry): ParsedThreadDraft | null {
@@ -182,13 +213,25 @@ export function parseWhatsappChat(content: string, entry: ImportEntry): ParsedTh
 
     if (messages.length === 0) return null;
 
+    const title = titleOf(entry);
+    const named = title === null ? null : comparable(title);
+    const titled = [...senders].find((sender) => comparable(sender) === named) ?? null;
+
+    // On an iPhone the notices of a group ("Alice changed the group's icon") are
+    // signed with the group's own name: whoever is named after the group is nobody.
+    const isGroup = senders.size > 2;
+    const spoken = isGroup ? messages.filter(({ sender }) => sender !== titled) : messages;
+    if (isGroup && titled !== null) senders.delete(titled);
     const participants = [...senders];
+
     return {
         network: 'whatsapp',
-        threadName: threadNameFor(entry),
+        // As the chat itself writes it, when it does: this is what tells the other
+        // person from the owner (see `ownersOf` in import/buildRows.ts).
+        threadName: titled ?? title ?? participants.slice(0, 3).join(', '),
         participants,
-        isGroup: participants.length > 2,
-        messages,
+        isGroup,
+        messages: spoken,
     };
 }
 
@@ -205,8 +248,7 @@ export const whatsappTextParser: SourceParser = {
         // A transcript is mostly headers; a prose file that happens to open with
         // a date is not.
         let score = 0.5 + Math.min(0.3, (headerCount / Math.max(1, lines.length)) * 0.4);
-        if (/^_?chat\.txt$/i.test(entry.name)) score += 0.15;
-        if (/^WhatsApp Chat/i.test(entry.name)) score += 0.15;
+        if (/^_?chat\.txt$|whatsapp/i.test(entry.name)) score += 0.15;
         return Math.min(1, score);
     },
 

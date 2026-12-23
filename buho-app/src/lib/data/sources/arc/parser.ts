@@ -1,7 +1,7 @@
-import { gunzipChunks } from '#lib/data/formats/gunzip.ts';
-import { forEachJsonItem, pieces } from '#lib/data/formats/jsonItems.ts';
+import { gunzipChunks } from '#lib/data/formats/inflate.ts';
+import { forEachJsonItem } from '#lib/data/formats/jsonItems.ts';
 import type { LocationSegment } from '#lib/types/positions.ts';
-import type { ImportEntry, SourceParser, ParsedRows } from '../types';
+import { chunksOf, type ImportEntry, type SourceParser, type ParsedRows } from '../types';
 import { itemSegments, type OffsetCursor } from './segments';
 
 /**
@@ -43,8 +43,8 @@ export const arcParser: SourceParser = {
         const ordered = [...entries].sort((a, b) => a.name.localeCompare(b.name));
         for (const entry of ordered) {
             try {
-                const bytes = await entry.bytes();
-                const chunks = /\.gz$/i.test(entry.name) ? gunzipChunks(bytes) : pieces(bytes);
+                const bytes = chunksOf(entry);
+                const chunks = /\.gz$/i.test(entry.name) ? gunzipChunks(bytes) : bytes;
                 await forEachJsonItem(chunks, (item) => {
                     // One at a time rather than spread: a long trip still runs
                     // to hundreds of points once thinned.

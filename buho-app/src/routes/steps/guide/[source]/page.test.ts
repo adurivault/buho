@@ -8,7 +8,8 @@ import {
     prose,
     useGuidePage,
 } from '#lib/guide/page.testutil.ts';
-import Page from './+page.svelte';
+import AppleHealthGuide from './AppleHealthGuide.svelte';
+import Page from './GarminGuide.svelte';
 
 vi.mock('#lib/components/visualizations/ConstellationChart.svelte', () => ({ default: () => {} }));
 vi.mock('#lib/visualizations/d3/yearStrips.ts', () => ({
@@ -25,8 +26,12 @@ vi.mock('#lib/data/queries/stepsGuideQueries.ts', () => ({
     getDayPackets: vi.fn(),
     getCadenceBands: vi.fn(),
     getStepWeekHours: vi.fn(),
+    getGaitSummary: vi.fn(),
+    getWalkingSpeeds: vi.fn(),
+    SPEED_BIN_KMH: 0.5,
 }));
 
+import { formatKm } from '#lib/utils/format.ts';
 import * as queries from '#lib/data/queries/stepsGuideQueries.ts';
 import type { StepsSummary } from '#lib/data/queries/stepsGuideQueries.ts';
 
@@ -40,13 +45,14 @@ const SUMMARY: StepsSummary = {
     distanceMeters: 4630,
     firstDate: '2024-03-01',
     lastDate: '2024-03-03',
+    spanSeconds: 900,
     movingSpanSeconds: 900,
     restingSpanSeconds: 7200,
 };
 
 useGuidePage();
 
-describe('steps guide', () => {
+describe('the Garmin guide', () => {
     describe('before any export is loaded', () => {
         it('reads as an article: a title, then every step in order', () => {
             render(Page);
@@ -112,7 +118,7 @@ describe('steps guide', () => {
             expect(
                 await screen.findByRole('slider', { name: /Every window of/ })
             ).toBeInTheDocument();
-            expect(queries.getDayPackets).toHaveBeenCalledWith('2024-03-01');
+            expect(queries.getDayPackets).toHaveBeenCalledWith('garmin', '2024-03-01');
         });
 
         it('puts the export’s own figures inside the sentences, in colour', async () => {
@@ -122,6 +128,7 @@ describe('steps guide', () => {
                 '4 times here, about every 15 minutes while you moved, every 2 hours at rest'
             );
             expect(prose('steps-file')).toContain('of the steps here,');
+            expect(prose('steps-file')).toContain(`rather than measured: ${formatKm(4.63)} here,`);
             expect(prose('steps-days')).toContain('steps on the day shown, in');
             expect(prose('steps-days')).toContain('on Saturdays around 11:00');
             expect(prose('steps-days')).toContain('half of the days here are over');
@@ -136,6 +143,87 @@ describe('steps guide', () => {
             expect(
                 await screen.findByText(/Steps from Apple Health are loaded too/)
             ).toBeInTheDocument();
+        });
+    });
+});
+
+describe('the Apple Health guide', () => {
+    it('reads as an article, and shows a record as the file spells it', () => {
+        render(AppleHealthGuide);
+        expect(
+            screen.getByRole('heading', { level: 1, name: 'Inside an Apple Health export' })
+        ).toBeInTheDocument();
+        expect(
+            screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)
+        ).toEqual(['A million lines', 'How you walk', 'What the counts add up to']);
+        expect(
+            screen.getByRole('group', { name: 'A step record of export.xml' })
+        ).toHaveTextContent('type="HKQuantityTypeIdentifierStepCount"');
+        expect(figures()).toHaveLength(0);
+        expect(placeholders().length).toBeGreaterThan(0);
+    });
+
+    describe('with an export', () => {
+        beforeEach(() => {
+            loadRows('steps', { 'apple-health': 40 });
+            vi.mocked(queries.getStepsSummary).mockResolvedValue({
+                ...SUMMARY,
+                packets: 40,
+                runningSteps: 0,
+                spanSeconds: 420,
+                movingSpanSeconds: null,
+                restingSpanSeconds: null,
+            });
+            vi.mocked(queries.getStepDays).mockResolvedValue([{ date: '2024-03-01', value: 5650 }]);
+            vi.mocked(queries.getDayPackets).mockResolvedValue([
+                { start: 420, end: 428, steps: 800, runningSteps: 0, activeSeconds: 0 },
+            ]);
+            vi.mocked(queries.getStepWeekHours).mockResolvedValue([
+                { dow: 1, hour: 8, value: 850 },
+            ]);
+            vi.mocked(queries.getGaitSummary).mockResolvedValue({
+                walking_speed: { readings: 30, median: 5 },
+                step_length: { readings: 30, median: 70.6 },
+                double_support: { readings: 25, median: 26.4 },
+            });
+            vi.mocked(queries.getWalkingSpeeds).mockResolvedValue([
+                { from: 4.5, readings: 10 },
+                { from: 5, readings: 20 },
+            ]);
+        });
+
+        it('reads the phone’s windows and its walks', async () => {
+            render(AppleHealthGuide);
+            await waitFor(() =>
+                expect(prose('steps-file')).toContain(
+                    '40 windows here, half of them under 7 minutes.'
+                )
+            );
+            expect(queries.getStepsSummary).toHaveBeenCalledWith('apple-health', undefined);
+            expect(prose('steps-file')).toContain(`the same window, ${formatKm(4.63)} in all.`);
+            expect(prose('steps-gait')).toContain(
+                'It was, 30 times here, half of them under 5 km/h.'
+            );
+            expect(prose('steps-gait')).toContain('A step of yours is about 71 cm long.');
+            expect(prose('steps-gait')).toContain('26% for you');
+            const walks = await screen.findByRole('list', { name: 'Walks by speed' });
+            expect(within(walks).getAllByRole('listitem')).toHaveLength(2);
+        });
+
+        it('draws its windows in ink, with no word of running', async () => {
+            render(AppleHealthGuide);
+            await screen.findByRole('slider', { name: /Every window of/ });
+            expect(screen.queryByText(/Dark bars hold running steps/)).toBeNull();
+        });
+
+        it('says nothing of the walks to a phone that measured none', async () => {
+            vi.mocked(queries.getGaitSummary).mockResolvedValue({});
+            vi.mocked(queries.getWalkingSpeeds).mockResolvedValue([]);
+            render(AppleHealthGuide);
+            expect(
+                await screen.findByText('This phone never measured a walk.')
+            ).toBeInTheDocument();
+            expect(prose('steps-gait')).not.toContain('for you');
         });
     });
 });

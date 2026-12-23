@@ -18,14 +18,10 @@
     import { WEEKDAY_NAMES, peakCell } from '#lib/visualizations/d3/weekHour.ts';
     import {
         SESSION_BIN,
-        chatListing,
         chatRows,
-        extraParts,
         formatGap,
         gapRows,
         messageMarks,
-        metaListing,
-        reactionRows,
         shareUnder,
     } from '#lib/visualizations/messagesGuide.ts';
 
@@ -37,18 +33,22 @@
     import GuideValue from '#lib/components/guide/GuideValue.svelte';
     import GuideWeek from '#lib/components/guide/GuideWeek.svelte';
     import GuideYearStrips from '#lib/components/guide/GuideYearStrips.svelte';
-    import JsonListing from '#lib/components/guide/JsonListing.svelte';
     import RankedBars from '#lib/components/guide/RankedBars.svelte';
     import ShowDay from '#lib/components/guide/ShowDay.svelte';
     import MeasureToggle from '#lib/components/visualizations/MeasureToggle.svelte';
+    import ImessageFile from './ImessageFile.svelte';
+    import MetaFile from './MetaFile.svelte';
+    import TelegramFile from './TelegramFile.svelte';
+    import WhatsappFile from './WhatsappFile.svelte';
 
     /**
      * What one service's export of your messages records, told by what a
      * reader learns from it, in three parts: the file and what it leaves out;
      * the chats, where a conversation ends and how long a reply takes; then
-     * when each side writes, how far back it all goes, and the silences. WhatsApp writes a text
-     * file per chat; Messenger and Instagram, both Meta's, the same JSON, which
-     * also has the photos, the unsent messages and the reactions.
+     * when each side writes, how far back it all goes, and the silences. The
+     * first part is each service's own, in a component of its own: WhatsApp
+     * writes a text file per chat, Meta a folder of JSON, Telegram one file for
+     * the account, and Apple exports nothing but keeps a database.
      *
      * The figures read the guide's own service only: a Messenger message never
      * went through WhatsApp's text file.
@@ -60,11 +60,18 @@
 
     let { source }: Props = $props();
 
-    /** Messenger and Instagram: Meta's JSON, the reactions in it. */
-    const meta = $derived(source !== 'whatsapp');
+    /** What the export is made of, and what each chat is in it. */
+    const FILES: Record<GuideNetwork, { title: string; chat: string }> = {
+        whatsapp: { title: 'One line per message', chat: 'Each file' },
+        messenger: { title: 'One folder per chat', chat: 'Each folder' },
+        instagram: { title: 'One folder per chat', chat: 'Each folder' },
+        telegram: { title: 'One file for every chat', chat: 'Each entry of the list' },
+        imessage: { title: 'One row per message', chat: 'Each row of the table called “chat”' },
+    };
+    const file = $derived(FILES[source]);
 
     const STEPS = $derived([
-        { id: 'messages-file', title: meta ? 'One folder per chat' : 'One line per message' },
+        { id: 'messages-file', title: file.title },
         { id: 'messages-chats', title: 'Chats and conversations' },
         { id: 'messages-days', title: 'Who writes when' },
     ]);
@@ -86,6 +93,9 @@
             reactions: getReactionRanking(source, undefined, range),
         }),
         holds: ({ summary }) => summary.messages > 0,
+        // The invented chats are on the other three.
+        // svelte-ignore state_referenced_locally
+        sampled: source !== 'telegram' && source !== 'imessage',
     });
     const { blank, ready, day, days, history, period } = $derived(guide);
     const summary = $derived(guide.figures?.summary);
@@ -96,18 +106,10 @@
 
     /* --- what the prose quotes -------------------------------------------------- */
 
-    const count = (kind: string) => summary?.kinds[kind] ?? 0;
-    const extras = $derived(extraParts(summary ?? null));
     const busiest = $derived(busiestDay(days));
     const silence = $derived(longestGap(days));
     const myPeak = $derived(peakCell(guide.figures?.mine ?? []));
     const theirPeak = $derived(peakCell(guide.figures?.theirs ?? []));
-
-    /** Names in a sentence: "Alex", "Alex and Alexandre", "A, B and C". */
-    function listNames(names: string[]): string {
-        if (names.length <= 1) return names[0] ?? '';
-        return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-    }
 
     /* --- one day, then every week -------------------------------------------------- */
 
@@ -167,6 +169,13 @@
             Instagram’s “Download your information”, asked for in JSON, has a folder for each of
             your chats in direct messages: every message, with its sender, its time and its
             reactions.
+        {:else if source === 'telegram'}
+            Telegram’s computer app writes your whole account into one file: every chat, every
+            message, with its sender, its time and its reactions, back to the first one you sent.
+        {:else if source === 'imessage'}
+            Apple has no export for Messages, but your Mac keeps every conversation in one database,
+            iMessage and SMS together, and you can take a copy: who wrote, when, and which hearts
+            and thumbs came back.
         {:else}
             A WhatsApp chat export is just a text file. Every message is in it, with its date, time
             and sender: enough to see when you write, to whom, and how fast the replies come.
@@ -181,97 +190,32 @@
     {/snippet}
 
     <GuideStep id="messages-file">
-        {#if meta}
-            <div class="guide-prose">
-                <p>
-                    {#if source === 'messenger'}In “Download your information”, asked for in JSON,
-                        each{:else}Each{/if} chat is a folder in <code>messages/inbox</code>, its
-                    messages in a file named
-                    <code>message_1.json</code>, then <code>message_2.json</code> and on when there are
-                    many. Message requests and archived chats have folders of their own, beside the inbox.
-                    A message looks like this:
-                </p>
-            </div>
-
-            <JsonListing lines={metaListing} label="A message of a chat file" />
-
-            <div class="guide-prose">
-                <p>
-                    Accents and emoji come out garbled, é as Ã©, an old bug of Meta’s export: the
-                    bytes are right but labelled with the wrong encoding, so the text can be put
-                    back as it was. Each chat also lists its participants, you among them, without
-                    saying which one is you. In this guide, the name found in the most chats is
-                    taken as yours{#if blank || (ready && summary && summary!.selves.length > 0)}:
-                        <GuideValue value={() => listNames(summary!.selves)} />{/if}.
-                </p>
-                <p>
-                    A message can also be a photo, a video, a voice message or a link, the file
-                    itself in the chat’s folder{#if blank || (ready && extras.length > 0)}: here, {#each extras as part, index (part.key)}{index ===
-                            0
-                                ? ''
-                                : index === extras.length - 1
-                                  ? ' and '
-                                  : ', '}<GuideValue value={part.value} />
-                            {part.noun}{/each}{/if}. A message its sender unsent stays in the file,
-                    marked
-                    <code>
-                        is_unsent
-                    </code>{#if blank || (ready && summary && summary!.unsent > 0)}&nbsp;(<GuideValue
-                            value={() => summary!.unsent.toLocaleString()}
-                        /> here){/if}. And every reaction is there, with who gave it{#if blank || (ready && summary && summary!.reactions > 0)}:
-                        <GuideValue value={() => summary!.reactions.toLocaleString()} /> here, on <GuideValue
-                            value={() => percent(summary!.reacted / summary!.messages)}
-                        /> of the messages{/if}.
-                </p>
-            </div>
-
-            <GuideFigure
-                caption="The reactions used most, and the share of them on your messages."
-                ready={reactions.length > 0}
-                empty="No reaction in this export."
-                placeholderHeight={240}
-            >
-                <RankedBars rows={reactionRows(reactions)} label="Reactions by use" verbatim />
-            </GuideFigure>
+        {#if source === 'whatsapp'}
+            <WhatsappFile {summary} />
+        {:else if source === 'telegram'}
+            <TelegramFile {summary} {reactions} />
+        {:else if source === 'imessage'}
+            <ImessageFile {summary} {reactions} />
         {:else}
-            <div class="guide-prose">
-                <p>
-                    Each chat is exported on its own, as a text file with one line per message: the
-                    date and the time, the sender’s name as your phone shows it, then the text.
-                </p>
-            </div>
-
-            <JsonListing lines={chatListing} label="A few minutes of a chat" />
-
-            <div class="guide-prose">
-                <p>
-                    That is all there is: no reactions, no read receipts, no time zone, and no way
-                    to tell which name is yours. In this guide, the name found in the most chats is
-                    taken as yours{#if blank || (ready && summary && summary!.selves.length > 0)}:
-                        <GuideValue value={() => listNames(summary!.selves)} />{/if}. Without the
-                    media files, a photo is just
-                    <code>
-                        &lt;Media omitted&gt;
-                    </code>{#if blank || (ready && count('media') > 0)}&nbsp;(<GuideValue
-                            value={() => count('media').toLocaleString()}
-                        /> here){/if}, and a deleted message is kept as “This message was deleted”{#if blank || (ready && count('placeholder') > 0)}&nbsp;(<GuideValue
-                            value={() => count('placeholder').toLocaleString()}
-                        /> here){/if}.
-                </p>
-            </div>
+            <MetaFile {source} {summary} {reactions} />
         {/if}
     </GuideStep>
 
     <GuideStep id="messages-chats">
         <div class="guide-prose">
             <p>
-                Each {meta ? 'folder' : 'file'} is one chat, with one person or a group{#if blank || (ready && summary)}:
+                {file.chat} is one chat, with one person or a group{#if blank || (ready && summary)}:
                     <GuideValue value={() => summary!.chats.toLocaleString()} />
                     here{#if blank || summary!.groups > 0}, <GuideValue
                             value={() => summary!.groups.toLocaleString()}
                         />
                         of them {plural(summary?.groups, 'a group', 'groups')}{/if}{/if}.
-                {#if !meta}In a group, only the members who wrote appear in the file.{/if}
+                {#if source === 'whatsapp' || source === 'telegram'}
+                    In a group, only the members who wrote appear in the file.
+                {:else if source === 'imessage'}
+                    Somebody you reach by iMessage and by SMS can have two rows, joined here into
+                    one chat.
+                {/if}
                 {#if blank || (ready && chats.length > 0 && chats[0].messages > 0)}
                     The busiest, “<GuideValue value={() => chats[0].chat} />”, has
                     <GuideValue value={() => chats[0].messages.toLocaleString()} />
@@ -384,7 +328,21 @@
         </GuideFigure>
 
         <div class="guide-prose">
-            {#if meta}
+            {#if source === 'telegram'}
+                <p>
+                    Telegram keeps your chats on its servers, whatever phone you had at the time, so
+                    the export goes back to the start of each one{#if blank || history.length > 0},
+                        here to <GuideValue value={() => formatDay(history[0].date)} />{/if}. What
+                    either side deleted for both is missing.
+                </p>
+            {:else if source === 'imessage'}
+                <p>
+                    The database goes back as far as Messages does on that Mac{#if blank || history.length > 0},
+                        here to <GuideValue value={() => formatDay(history[0].date)} />{/if}. With
+                    Messages in iCloud, that includes what the iPhone had before the Mac existed.
+                    With <em>Keep Messages</em> set to 30 days or a year, the rest is gone for good.
+                </p>
+            {:else if source !== 'whatsapp'}
                 <p>
                     Meta keeps your messages on its servers, so the export goes back years, to the
                     oldest chat you haven’t deleted{#if blank || history.length > 0}, here to <GuideValue

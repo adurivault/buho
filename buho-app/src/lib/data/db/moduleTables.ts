@@ -1,11 +1,12 @@
 import type { ModuleId } from '../modules';
 import { GOOGLE_ACTIVITY_TABLE } from './activity';
-import { deleteBy, dropTable } from './client';
+import { createTable, deleteBy, dropTable, tableExists } from './client';
 import { HEALTH_READINGS_TABLE } from './health';
 import { MESSAGES_TABLE } from './messages';
 import { PHOTOS_TABLE, PHOTO_FACES_TABLE } from './photos';
 import { PLAYS_TABLE } from './plays';
 import { LOCATION_SEGMENTS_TABLE } from './positions';
+import { SLEEP_STRETCHES_TABLE } from './sleep';
 import { GAIT_READINGS_TABLE, STEP_PACKETS_TABLE } from './steps';
 import { refreshDerived, type TableSpec } from './table';
 
@@ -35,14 +36,36 @@ export const MODULE_TABLES: ModuleTable[] = [
     { module: 'activity', spec: GOOGLE_ACTIVITY_TABLE, from: { source: 'google-activity' } },
     { module: 'steps', spec: STEP_PACKETS_TABLE, from: { column: 'source' } },
     { module: 'steps', spec: GAIT_READINGS_TABLE, from: { source: 'apple-health' }, beside: true },
-    { module: 'health', spec: HEALTH_READINGS_TABLE, from: { source: 'garmin' } },
+    { module: 'health', spec: HEALTH_READINGS_TABLE, from: { column: 'source' } },
+    // Counted like the readings: a phone with no watch fills nothing else here.
+    { module: 'health', spec: SLEEP_STRETCHES_TABLE, from: { column: 'source' } },
     { module: 'photos', spec: PHOTOS_TABLE, from: { column: 'source' } },
     { module: 'photos', spec: PHOTO_FACES_TABLE, from: { column: 'source' }, beside: true },
 ];
 
-/** The name of the table a module counts its rows in. */
-export const tableOf = (module: ModuleId): string =>
-    MODULE_TABLES.find((table) => table.module === module && !table.beside)!.spec.table;
+/** The tables of a module, those beside it included. */
+export const tablesOf = (module: ModuleId): ModuleTable[] =>
+    MODULE_TABLES.filter((table) => table.module === module);
+
+/** The names of the tables a module counts its rows in. */
+export const countedTables = (module: ModuleId): string[] =>
+    tablesOf(module).flatMap(({ spec, beside }) => (beside ? [] : [spec.table]));
+
+/**
+ * Create the tables a module counts that nothing filled. A module can be loaded
+ * with one of them only — nights and not a single heartbeat — and whatever reads
+ * the other should find it empty, not missing.
+ */
+export async function completeTables(module: ModuleId): Promise<void> {
+    for (const { spec, beside } of tablesOf(module)) {
+        if (beside || (await tableExists(spec.table))) continue;
+        await createTable(spec.table, spec.schema);
+        await refreshDerived(spec);
+    }
+}
+
+export const isBeside = (spec: Pick<TableSpec<never>, 'table'>): boolean =>
+    MODULE_TABLES.some((table) => table.spec.table === spec.table && table.beside === true);
 
 /** Which export each row of a table came from, by catalog id. */
 export function exportOf<Row>(spec: TableSpec<Row>): (row: Row) => string {

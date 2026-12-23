@@ -27,8 +27,15 @@ export interface HealthMetricSummary {
     peak: number;
 }
 
-/** What the table actually holds — the page builds its controls from this. */
-export async function getHealthMetrics(dateRange?: DateRange): Promise<HealthMetricSummary[]> {
+/**
+ * What the table actually holds — the page builds its controls from this.
+ *
+ * @param source one export's readings only, by its catalog id.
+ */
+export async function getHealthMetrics(
+    dateRange?: DateRange,
+    source?: string
+): Promise<HealthMetricSummary[]> {
     const sql = `
         SELECT
             metric,
@@ -40,10 +47,11 @@ export async function getHealthMetrics(dateRange?: DateRange): Promise<HealthMet
             CAST(quantile_cont(value, 0.95) AS DOUBLE) as high,
             CAST(quantile_cont(value, 0.995) AS DOUBLE) as peak
         FROM ${tableWithin('health_readings', dateRange)}
+        ${source ? 'WHERE source = ?' : ''}
         GROUP BY metric
     `;
 
-    return query<HealthMetricSummary>(sql);
+    return query<HealthMetricSummary>(sql, source ? [source] : []);
 }
 
 /**
@@ -75,18 +83,23 @@ export interface HealthSlot {
  * One averaged reading per (day, slot), ready to be laid out as an image.
  *
  * @param dateRange the days to read, all of them when absent.
+ * @param source one export's readings only, by its catalog id.
  */
-export async function getHealthSlots(metric: string, dateRange?: DateRange): Promise<HealthSlot[]> {
+export async function getHealthSlots(
+    metric: string,
+    dateRange?: DateRange,
+    source?: string
+): Promise<HealthSlot[]> {
     const sql = `
         SELECT
             epoch_ms(DATE(timestamp)::TIMESTAMP) as x,
             CAST(FLOOR((hour(timestamp) * 60 + minute(timestamp)) / ${SLOT_MINUTES}) AS INTEGER) as slot,
             CAST(AVG(value) AS DOUBLE) as value
         FROM health_readings
-        ${whereClause(['metric = ?'], 'date', dateRange)}
+        ${whereClause(source ? ['metric = ?', 'source = ?'] : ['metric = ?'], 'date', dateRange)}
         GROUP BY 1, 2
         ORDER BY 1
     `;
 
-    return query<HealthSlot>(sql, [metric]);
+    return query<HealthSlot>(sql, source ? [metric, source] : [metric]);
 }

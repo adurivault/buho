@@ -1,8 +1,12 @@
+import { createScanner, rowsFromScan } from '#lib/data/sources/appleHealth/records.ts';
 import { describe, expect, it } from 'vitest';
 import type { DayPacket } from '#lib/data/queries/stepsGuideQueries.ts';
 import {
     cadenceRows,
     counterListing,
+    healthListing,
+    healthRecord,
+    speedRows,
     formatSpan,
     medianSteps,
     packetMarks,
@@ -83,5 +87,32 @@ describe('wording', () => {
         expect(formatSpan(60)).toBe('1 minute');
         expect(formatSpan(900)).toBe(`${(15).toLocaleString()} minutes`);
         expect(formatSpan(7200)).toBe(`${(2).toLocaleString()} hours`);
+    });
+});
+
+describe('healthListing', () => {
+    it('is one line of the file, which the parser reads', () => {
+        const scanner = createScanner();
+        scanner.line(healthRecord);
+        const { steps } = rowsFromScan(scanner.result(), 'Europe/Paris');
+        // Written in the summer offset of the export, on a winter morning.
+        expect(steps).toMatchObject([
+            { startTimestamp: '2024-01-15 06:52:10', timestamp: '2024-01-15 07:01:44', steps: 812 },
+        ]);
+        expect(healthListing.map((line) => line.value).join(' ')).toBe(healthRecord);
+    });
+});
+
+describe('speedRows', () => {
+    it('sets each speed against the most common, and drops the stray ones', () => {
+        const rows = speedRows([
+            { from: 1, readings: 1 },
+            { from: 4.5, readings: 100 },
+            { from: 5, readings: 300 },
+        ]);
+        expect(rows.map((row) => [row.id, row.share])).toEqual([
+            ['4.5', 100 / 300],
+            ['5', 1],
+        ]);
     });
 });

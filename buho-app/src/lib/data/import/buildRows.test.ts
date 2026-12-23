@@ -93,6 +93,59 @@ describe('buildMessageRows — identity across exports', () => {
         expect(new Set(rows.map((r) => r.contact))).toEqual(new Set(['Alice']));
     });
 
+    /** The other person wrote more: a vote on who speaks the most would elect them. */
+    it('knows a conversation of two is named after the other one', () => {
+        const rows = buildMessageRows([
+            thread('whatsapp-text', 'Alice', 'Me', [
+                msg('Alice', 0),
+                msg('Alice', 1),
+                msg('Me', 2),
+            ]),
+        ]);
+
+        expect(rows.map((r) => r.direction)).toEqual(['received', 'received', 'sent']);
+        expect(rows.every((r) => r.contact === 'Alice')).toBe(true);
+    });
+
+    it('takes nobody for the owner when only the other one ever wrote', () => {
+        const rows = buildMessageRows([
+            {
+                ...thread('whatsapp-text', 'Alice', 'Me', [msg('Alice', 0)]),
+                participants: ['Alice'],
+            },
+        ]);
+
+        expect(rows.map((r) => r.direction)).toEqual(['received']);
+        expect(rows[0].contact).toBe('Alice');
+    });
+
+    it('recognises in a group the owner it already knows', () => {
+        const group: ParsedThread = {
+            ...thread('whatsapp-text', 'Hiking club', 'Me', [
+                msg('Alice', 0),
+                msg('Alice', 1),
+                msg('Me', 2),
+                msg('Bob', 3),
+            ]),
+            participants: ['Alice', 'Me', 'Bob'],
+            isGroup: true,
+        };
+
+        // On its own, the group's loudest member is all there is to go by.
+        expect(buildMessageRows([group]).filter((r) => r.direction === 'sent')).toHaveLength(2);
+
+        const rows = buildMessageRows([group], new Map([['messenger', ['Me']]]));
+        expect(rows.filter((r) => r.direction === 'sent').map((r) => r.sender)).toEqual(['Me']);
+    });
+
+    it('drops a known owner a conversation turns out to be with', () => {
+        const rows = buildMessageRows(
+            [thread('whatsapp-text', 'Alice', 'Me', [msg('Alice', 0), msg('Me', 1)])],
+            new Map([['messenger', ['Alice']]])
+        );
+        expect(rows.map((r) => r.direction)).toEqual(['received', 'sent']);
+    });
+
     it('still works with a single export', () => {
         const rows = buildMessageRows([
             thread('meta-json', 'Alice', 'Me', [msg('Me', 0), msg('Alice', 1)]),

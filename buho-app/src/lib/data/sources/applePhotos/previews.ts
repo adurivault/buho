@@ -28,6 +28,8 @@ type Listing = Map<string, FileSystemEntryLike[]>;
 
 interface Library {
     root: FileSystemEntryLike;
+    /** The invented one that comes with the sample. */
+    sample: boolean;
     folders: Map<string, Promise<FileSystemEntryLike | null>>;
     listings: Map<string, Promise<Listing>>;
 }
@@ -41,15 +43,21 @@ const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((listener) => listener());
 
 /** Hold on to a dropped library, to read previews from for the rest of the session. */
-export function rememberLibrary(root: FileSystemEntryLike): void {
+export function rememberLibrary(root: FileSystemEntryLike, sample = false): void {
     if (libraries.some((library) => library.root.fullPath === root.fullPath)) return;
-    libraries.push({ root, folders: new Map(), listings: new Map() });
+    libraries.push({ root, sample, folders: new Map(), listings: new Map() });
     notify();
 }
 
 /** Let go of every library, with the previews already handed out. */
-export function forgetLibraries(): void {
-    libraries.length = 0;
+export const forgetLibraries = (): void => keepLibraries(() => false);
+
+/** Let go of the sample's, and keep the one a real import may have just brought. */
+export const forgetSampleLibrary = (): void => keepLibraries(({ sample }) => !sample);
+
+function keepLibraries(keep: (library: Library) => boolean): void {
+    const kept = libraries.filter(keep);
+    libraries.splice(0, Infinity, ...kept);
     for (const url of urls.values()) {
         void url.then((value) => value && URL.revokeObjectURL(value));
     }

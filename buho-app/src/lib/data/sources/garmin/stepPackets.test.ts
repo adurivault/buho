@@ -43,6 +43,7 @@ function monitoringFile(
         stressLevelMesgs: [],
         respirationRateMesgs: [],
         monitoringHrDataMesgs: [],
+        hrvValueMesgs: [],
     };
 }
 
@@ -415,6 +416,7 @@ describe('markWorn', () => {
         timestamp: string,
         metric: HealthReading['metric'] = 'heart_rate'
     ): HealthReading => ({
+        source: 'garmin',
         timestamp,
         date: timestamp.slice(0, 10),
         metric,

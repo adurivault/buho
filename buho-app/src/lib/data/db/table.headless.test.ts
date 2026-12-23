@@ -100,6 +100,7 @@ const gaitReading: GaitReading = {
 };
 
 const reading: HealthReading = {
+    source: 'garmin',
     timestamp: '2024-05-01 10:00:00',
     date: '2024-05-01',
     metric: 'heart_rate',

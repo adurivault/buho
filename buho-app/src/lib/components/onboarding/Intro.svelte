@@ -4,7 +4,7 @@
     import DropZone from '#lib/components/DropZone.svelte';
     import Shot from '#lib/components/Shot.svelte';
     import { DATA_MODULES } from '#lib/data/modules.ts';
-    import { moduleShots } from '#lib/shots.ts';
+    import { MODULE_SHOTS } from '#lib/shots.ts';
 
     /**
      * The door: the top of the home page.
@@ -59,13 +59,12 @@
     </div>
 
     <ul class="tiles">
-        <!-- A tile is the module's explorer as the demo draws it, so a module
-             with no demo yet has none. -->
-        {#each DATA_MODULES.filter((m) => moduleShots(m.id)) as module (module.id)}
+        <!-- A tile is the module's explorer as the demo draws it. -->
+        {#each DATA_MODULES as module (module.id)}
             <li>
                 <a class="tile" data-module={module.id} href={resolvePage(module.href)}>
                     <span class="picture">
-                        <Shot shot={moduleShots(module.id)!.page} />
+                        <Shot shot={MODULE_SHOTS[module.id].page} />
                     </span>
                     <span class="name">
                         <Icon name={module.icon} size={15} />
@@ -81,19 +80,26 @@
     /* The headline and the drop zone on the left, the modules on the right.
        Three rows of tiles fit the window's height: the window less the page's
        padding, its brand line and the two gaps between rows, shared by three
-       tiles, each a caption under a picture of the page's own proportions. */
+       tiles, each a caption under a picture of the page's own proportions. The
+       fourth row starts under the fold. */
     .intro {
-        --tile-height: calc((100dvh - 3 * var(--gap-y, 2rem) - 1.75rem - 2.5rem) / 3);
+        --rows-height: calc(100dvh - 3 * var(--gap-y, 2rem) - 1.75rem);
+        --tile-height: calc((var(--rows-height) - 2.5rem) / 3);
         --tile-width: calc((var(--tile-height) - var(--caption)) * 1224 / 800);
         --caption: 2.5rem;
         display: grid;
         grid-template-columns: minmax(20rem, 1fr) minmax(0, calc(2 * var(--tile-width) + 1.25rem));
-        align-items: center;
         gap: clamp(2rem, 4vw, 3.5rem);
     }
 
+    /* In the middle of the rows the window shows, not of all of them. */
     .pitch {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-self: start;
         max-width: 30rem;
+        min-height: var(--rows-height);
     }
 
     h1 {
@@ -175,6 +181,18 @@
         border-bottom: 1px solid hsl(var(--border));
     }
 
+    /* A tile left alone on its row takes all of it, cropped to the others' height. */
+    @media (min-width: 600px) {
+        .tiles li:last-child:nth-child(odd) {
+            grid-column: 1 / -1;
+        }
+
+        .tiles li:last-child:nth-child(odd) .picture {
+            aspect-ratio: 2448 / 800;
+            overflow: hidden;
+        }
+    }
+
     .name {
         display: flex;
         align-items: center;
@@ -194,6 +212,10 @@
     @media (max-width: 959px) {
         .intro {
             grid-template-columns: minmax(0, 1fr);
+        }
+
+        .pitch {
+            min-height: 0;
         }
     }
 

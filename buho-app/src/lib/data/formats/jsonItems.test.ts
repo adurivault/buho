@@ -27,6 +27,13 @@ describe('forEachJsonItem', () => {
         expect(await itemsOf(doc)).toEqual(JSON.parse(doc).timelineItems);
     });
 
+    it('cuts the items out of a list with nothing around it', async () => {
+        const list = '[ {"title": "a", "products": [{"id": 1}]}, {"title": "]"} ]';
+        for (const size of [1, 5, Infinity]) {
+            expect(await itemsOf(list, size)).toEqual(JSON.parse(list));
+        }
+    });
+
     /**
      * A decompressor hands out pieces of whatever size it likes, so an item —
      * or an escape inside a string — can straddle any two of them.

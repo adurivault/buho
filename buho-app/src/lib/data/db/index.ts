@@ -12,6 +12,7 @@ export * from './plays';
 export * from './positions';
 export * from './steps';
 export * from './health';
+export * from './sleep';
 export * from './messages';
 export * from './activity';
 export * from './photos';

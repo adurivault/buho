@@ -1,46 +1,45 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import JSZip from 'jszip';
 import { collectDrop, entriesFromZip, entriesFromFileList } from './entries';
 
-/**
- * A real File — JSZip needs an actual Blob — with `size` overridden, so a
- * multi-gigabyte archive can be simulated without allocating one.
- */
-function fakeZip(name: string, size: number, bytes: Uint8Array = new Uint8Array()): File {
-    const file = new File([bytes as unknown as BlobPart], name);
-    Object.defineProperty(file, 'size', { value: size });
-    return file;
+const zipFile = (name: string, bytes: Uint8Array) => new File([bytes as unknown as BlobPart], name);
+
+/** Where a four-byte signature is, searching backwards from the end. */
+function findSignature(bytes: Uint8Array, signature: number): number {
+    const data = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    let at = bytes.length - 4;
+    while (at >= 0 && data.getUint32(at, true) !== signature) at--;
+    return at;
 }
 
-describe('entriesFromZip — oversized archives', () => {
-    it('refuses an archive past the 2 GiB ceiling, naming it and the way out', async () => {
-        const file = fakeZip('facebook-export.zip', 2.6 * 1024 ** 3);
-
-        await expect(entriesFromZip(file)).rejects.toThrow(/facebook-export\.zip/);
-        await expect(entriesFromZip(file)).rejects.toThrow(/2\.6 GB/);
-        await expect(entriesFromZip(file)).rejects.toThrow(/too large to open in a browser tab/);
-        // The message has to say what to do instead, not just what failed.
+describe('entriesFromZip', () => {
+    it('names the file that is no zip, and says what to do', async () => {
+        const file = zipFile('notazip.zip', new Uint8Array([1, 2, 3]));
+        await expect(entriesFromZip(file)).rejects.toMatchObject({ code: 'zip-damaged' });
+        await expect(entriesFromZip(file)).rejects.toThrow(/notazip\.zip/);
         await expect(entriesFromZip(file)).rejects.toThrow(/Choose a folder/);
     });
 
-    it('does not even try to unpack it', async () => {
-        const load = vi.spyOn(JSZip, 'loadAsync');
-        try {
-            await entriesFromZip(fakeZip('huge.zip', 3 * 1024 ** 3)).catch(() => {});
-            expect(load).not.toHaveBeenCalled();
-        } finally {
-            load.mockRestore();
-        }
+    it('refuses a zip cut short by a download that stopped', async () => {
+        const zip = new JSZip();
+        zip.file('messages/inbox/alice_1/message_1.json', '{"messages":[]}');
+        const bytes = await zip.generateAsync({ type: 'uint8array' });
+
+        await expect(
+            entriesFromZip(zipFile('half.zip', bytes.subarray(0, bytes.length - 30)))
+        ).rejects.toMatchObject({ code: 'zip-damaged' });
     });
 
-    it('blames memory when a big-but-legal archive fails to unpack', async () => {
-        const file = fakeZip('big.zip', 1.5 * 1024 ** 3, new Uint8Array([1, 2, 3]));
-        await expect(entriesFromZip(file)).rejects.toThrow(/ran out of memory/);
-    });
+    it('says when a zip is behind a password', async () => {
+        const zip = new JSZip();
+        zip.file('message_1.json', '{"messages":[]}');
+        const bytes = await zip.generateAsync({ type: 'uint8array' });
+        // The directory's flags, eight bytes into its one entry.
+        bytes[findSignature(bytes, 0x02014b50) + 8] |= 1;
 
-    it('blames the file itself when a small one fails', async () => {
-        const file = fakeZip('notazip.zip', 2048, new Uint8Array([1, 2, 3]));
-        await expect(entriesFromZip(file)).rejects.toThrow(/damaged or not a zip/);
+        await expect(entriesFromZip(zipFile('locked.zip', bytes))).rejects.toThrow(
+            /locked\.zip" is protected by a password/
+        );
     });
 
     it('reads a normal archive, keeping paths and skipping attachments', async () => {
@@ -49,10 +48,26 @@ describe('entriesFromZip — oversized archives', () => {
         zip.file('messages/inbox/alice_1/photos/a.jpg', 'binary');
         const bytes = await zip.generateAsync({ type: 'uint8array' });
 
-        const entries = await entriesFromZip(fakeZip('ok.zip', bytes.length, bytes));
+        const entries = await entriesFromZip(zipFile('ok.zip', bytes));
 
         expect(entries.map((e) => e.path)).toEqual(['messages/inbox/alice_1/message_1.json']);
         expect(await entries[0].text()).toBe('{"messages":[]}');
+    });
+
+    it('remembers which zip each file came out of, the nearest one', async () => {
+        const inner = new JSZip();
+        inner.file('_chat.txt', 'hello');
+        const outer = new JSZip();
+        outer.file('_chat.txt', 'hello');
+        outer.file('WhatsApp Chat - Alice.zip', await inner.generateAsync({ type: 'uint8array' }));
+        const bytes = await outer.generateAsync({ type: 'uint8array' });
+
+        const entries = await entriesFromZip(zipFile('WhatsApp Chat - Bob.zip', bytes));
+
+        expect(entries.map((e) => e.archive)).toEqual([
+            'WhatsApp Chat - Bob',
+            'WhatsApp Chat - Alice',
+        ]);
     });
 
     it('peeks at a zip member without holding it', async () => {
@@ -60,7 +75,7 @@ describe('entriesFromZip — oversized archives', () => {
         zip.file('messages/inbox/alice_1/message_1.json', '{"messages":[],"padding":"xxxxxxxx"}');
         const bytes = await zip.generateAsync({ type: 'uint8array' });
 
-        const [entry] = await entriesFromZip(fakeZip('ok.zip', bytes.length, bytes));
+        const [entry] = await entriesFromZip(zipFile('ok.zip', bytes));
 
         expect(await entry.peek(12)).toBe('{"messages":');
         // Nothing was memoized along the way: the full read still works, and the
@@ -74,7 +89,7 @@ describe('entriesFromZip — oversized archives', () => {
         zip.file('UploadedFiles/photo.jpg', 'not for us');
         const bytes = await zip.generateAsync({ type: 'uint8array' });
 
-        const entries = await entriesFromZip(fakeZip('garmin.zip', bytes.length, bytes));
+        const entries = await entriesFromZip(zipFile('garmin.zip', bytes));
 
         expect(entries.map((e) => e.name)).toEqual(['jules.marin_123.fit']);
         expect(Array.from(await entries[0].bytes())).toEqual([0x0e, 0x10, 0x9c, 0x08]);
@@ -90,7 +105,7 @@ describe('entriesFromZip — oversized archives', () => {
         zip.file('Backup/3d/3d1a0f', 'some other file of the phone');
         const bytes = await zip.generateAsync({ type: 'uint8array' });
 
-        const entries = await entriesFromZip(fakeZip('all.zip', bytes.length, bytes));
+        const entries = await entriesFromZip(zipFile('all.zip', bytes));
 
         expect(entries.map((e) => e.name).sort()).toEqual(
             ['2025-04.jsonl', 'chat.db', 'chat.db-wal', backup].sort()
@@ -113,7 +128,7 @@ describe('entriesFromZip — oversized archives', () => {
         outer.file('DI_CONNECT/DI-Connect-Wellness/sleep.json', '[]');
         const outerBytes = await outer.generateAsync({ type: 'uint8array' });
 
-        const entries = await entriesFromZip(fakeZip('garmin.zip', outerBytes.length, outerBytes));
+        const entries = await entriesFromZip(zipFile('garmin.zip', outerBytes));
 
         expect(entries.map((e) => e.name).sort()).toEqual([
             'jules.marin_123.fit',
@@ -139,7 +154,7 @@ describe('entriesFromZip — oversized archives', () => {
         outer.file('level2.zip', await middle.generateAsync({ type: 'uint8array' }));
         const bytes = await outer.generateAsync({ type: 'uint8array' });
 
-        const entries = await entriesFromZip(fakeZip('level1.zip', bytes.length, bytes));
+        const entries = await entriesFromZip(zipFile('level1.zip', bytes));
 
         expect(entries).toEqual([]);
     });
@@ -153,10 +168,10 @@ describe('entriesFromZip — oversized archives', () => {
 
         await expect(
             entriesFromFileList([
-                fakeZip('ok.zip', bytes.length, bytes),
-                fakeZip('huge.zip', 3 * 1024 ** 3),
+                zipFile('ok.zip', bytes),
+                zipFile('broken.zip', bytes.subarray(0, 40)),
             ])
-        ).rejects.toThrow(/too large/);
+        ).rejects.toThrow(/broken\.zip/);
     });
 });
 

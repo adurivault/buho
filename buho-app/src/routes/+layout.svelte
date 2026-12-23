@@ -24,6 +24,16 @@
         initErrorTracking();
         initStaleChunkRecovery(() => dataStore.holdsOwnData);
     });
+
+    /* Nothing imported outlives the tab, so the browser asks before closing it.
+       Listened to only while there is something to lose: the mere listener keeps
+       some browsers from restoring the page on Back. */
+    $effect(() => {
+        if (!dataStore.unsaved) return;
+        const ask = (event: BeforeUnloadEvent) => event.preventDefault();
+        window.addEventListener('beforeunload', ask);
+        return () => window.removeEventListener('beforeunload', ask);
+    });
 </script>
 
 <svelte:head>

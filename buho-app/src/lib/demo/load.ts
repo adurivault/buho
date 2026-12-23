@@ -3,12 +3,17 @@ import {
     HEALTH_READINGS_TABLE,
     LOCATION_SEGMENTS_TABLE,
     MESSAGES_TABLE,
+    PHOTOS_TABLE,
+    PHOTO_FACES_TABLE,
     PLAYS_TABLE,
+    SLEEP_STRETCHES_TABLE,
     STEP_PACKETS_TABLE,
     initDuckDB,
     insertRows,
 } from '#lib/data/db/index.ts';
 import { buildMessageRows } from '#lib/data/import/buildRows.ts';
+import { createScanner, rowsFromScan } from '#lib/data/sources/appleHealth/records.ts';
+import { rememberLibrary } from '#lib/data/sources/applePhotos/previews.ts';
 import { parseSpotifyData } from '#lib/data/sources/spotify/parse.ts';
 import { parseTimelineData } from '#lib/data/sources/googleTimeline/parse.ts';
 import { parseActivityEntry } from '#lib/data/sources/googleActivity/parser.ts';
@@ -30,7 +35,9 @@ import { DATA_MODULES, type ModuleId } from '#lib/data/modules.ts';
  * Every sample takes the same road as a real import — through the parser, the
  * Garmin builders, or `buildMessageRows` — rather than writing rows straight to
  * DuckDB. If the sample skipped a step the import performs, it would be a
- * sample of something the app never actually shows.
+ * sample of something the app never actually shows. The photos are the exception:
+ * their export is a database, and writing one to read it back would take SQLite's
+ * other half.
  *
  * The watch, location and activity samples are one person (`life.ts`), so
  * loading them together lines their days up on the calendar.
@@ -66,8 +73,26 @@ export const BUILDERS: Partial<Record<ModuleId, () => Promise<void>>> = {
         await insertRows(STEP_PACKETS_TABLE, stepPacketsFromFiles(generateWatchFiles()));
     },
     health: async () => {
-        const { generateWatchFiles } = await import('./watch');
+        const [{ generateWatchFiles }, { generateNights }] = await Promise.all([
+            import('./watch'),
+            import('./nights'),
+        ]);
         await insertRows(HEALTH_READINGS_TABLE, healthReadingsFromFiles(generateWatchFiles()));
+        const { sleep } = rowsFromScan(
+            { ...createScanner().result(), sleep: generateNights() },
+            Intl.DateTimeFormat().resolvedOptions().timeZone
+        );
+        await insertRows(SLEEP_STRETCHES_TABLE, sleep);
+    },
+    photos: async () => {
+        const [{ generatePhotos }, { sampleLibrary }] = await Promise.all([
+            import('./photos'),
+            import('./pictures'),
+        ]);
+        const { photos, faces, scenes } = generatePhotos();
+        await insertRows(PHOTOS_TABLE, photos);
+        await insertRows(PHOTO_FACES_TABLE, faces);
+        rememberLibrary(sampleLibrary(scenes), true);
     },
 };
 

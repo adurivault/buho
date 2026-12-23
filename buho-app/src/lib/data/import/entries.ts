@@ -1,6 +1,7 @@
-import JSZip from 'jszip';
+import { collect, type Chunks } from '../formats/inflate';
+import { openZip, type ZipMember } from '../formats/zip';
 import type { ImportEntry } from '../sources/types';
-import { ImportError, type ImportFailure } from './errors';
+import { ImportError } from './errors';
 import { readAllChildren, readFile, type FileSystemEntryLike } from './fsEntries';
 import { rememberLibrary } from '../sources/applePhotos/previews';
 
@@ -26,48 +27,24 @@ const READABLE = /\.(json|jsonl|txt|gpx|tcx)$/i;
  * opens the workbook itself. A `.gz` is not expanded here either: it wraps a
  * single file, which the parser claiming it inflates itself.
  *
- * Apple Health's `export.xml` is text, but read as bytes all the same: it runs
- * to hundreds of megabytes, close to the longest string an engine will build,
- * and its parser decodes it a slice at a time instead.
+ * Apple Health's `export.xml` is text, but read a piece at a time: it runs to
+ * hundreds of megabytes, close to the longest string an engine will build.
  *
  * Apple Photos' `Photos.sqlite` is a database file, opened whole by SQLite,
  * along with the write-ahead log Photos keeps beside it. Apple's Messages keeps
  * its own the same way: `chat.db` on a Mac, and in an iPhone backup a file named
  * after the hash of its path.
+ *
+ * `.buho` is Buho's own, a session saved from here (see `session.ts`).
  */
 const BINARY =
-    /\.(fit|xlsx)$|\.(fit|gpx|tcx|json)\.gz$|(^|\/)export\.xml$|(^|\/)Photos\.sqlite(-wal)?$|(\.db|(^|\/)3d0d7e5fb2ce288813306e4d4636395e047a3d28)(-wal)?$/i;
+    /\.(fit|xlsx|buho)$|\.(fit|gpx|tcx|json)\.gz$|(^|\/)export\.xml$|(^|\/)Photos\.sqlite(-wal)?$|(\.db|(^|\/)3d0d7e5fb2ce288813306e4d4636395e047a3d28)(-wal)?$/i;
 const ZIP = /\.zip$/i;
 
 const isOpenable = (name: string) => READABLE.test(name) || BINARY.test(name);
 
 /** Guard against a pathological archive eating the tab. */
 const MAX_ENTRIES = 100_000;
-
-/**
- * JSZip decompresses the whole archive into memory, so an archive is capped by
- * the engine's largest allocation rather than by disk. 2 GiB is the hard ceiling
- * (`ArrayBuffer` on most engines); past ~1 GiB it is already a coin toss on how
- * much room the tab has left.
- *
- * Meta routinely ships exports well past both, split into multi-gigabyte parts —
- * so this is the common case for a full Messenger history, not a rare one.
- */
-const ZIP_HARD_LIMIT = 2 * 1024 ** 3;
-const ZIP_RISKY_SIZE = 1024 ** 3;
-
-const formatSize = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(1)} GB`;
-
-/**
- * Same advice for every zip failure, since the fix is always the same: the
- * folder path streams file by file and has no size ceiling at all.
- */
-function unzipItYourself(file: File, code: ImportFailure, reason: string): ImportError {
-    return new ImportError(
-        code,
-        `"${file.name}" (${formatSize(file.size)}) ${reason}. Unzip it on your computer, then use "Choose a folder" — that path has no size limit.`
-    );
-}
 
 function basename(path: string): string {
     const parts = path.split('/');
@@ -84,6 +61,41 @@ function fileEntry(file: File, path: string): ImportEntry {
         peek: (length) => file.slice(0, length).text(),
         text: () => file.text(),
         bytes: async () => new Uint8Array(await file.arrayBuffer()),
+        chunks: () => fileChunks(file),
+    };
+}
+
+/** How much of a loose file is read at a time, when it is read in pieces. */
+const PIECE_BYTES = 4 * 1024 * 1024;
+
+async function* fileChunks(file: File): AsyncGenerator<Uint8Array> {
+    for (let at = 0; at < file.size; at += PIECE_BYTES) {
+        yield new Uint8Array(await file.slice(at, at + PIECE_BYTES).arrayBuffer());
+    }
+}
+
+/** The first `length` characters of a text read in pieces, and no more pieces than that takes. */
+async function headOf(chunks: Chunks, length: number): Promise<string> {
+    const decoder = new TextDecoder();
+    let head = '';
+    for await (const chunk of chunks) {
+        // Four bytes is the longest character, so a piece this long is always enough;
+        // the few more are for a byte-order mark.
+        head += decoder.decode(chunk.subarray(0, length * 4 + 4), { stream: true });
+        if (head.length >= length) break;
+    }
+    return head.slice(0, length);
+}
+
+function memberEntry(member: ZipMember, path: string, archive: string): ImportEntry {
+    return {
+        path,
+        name: basename(path),
+        archive,
+        peek: (length) => headOf(member.chunks(), length),
+        text: async () => new TextDecoder().decode(await collect(member.chunks())),
+        bytes: () => collect(member.chunks()),
+        chunks: () => member.chunks(),
     };
 }
 
@@ -97,70 +109,66 @@ function fileEntry(file: File, path: string): ImportEntry {
 const MAX_ZIP_DEPTH = 2;
 
 async function expandZip(
-    zip: JSZip,
+    zip: Blob,
+    /** The zip's own name, without the extension. */
+    archive: string,
     prefix: string,
     depth: number,
     out: ImportEntry[]
 ): Promise<void> {
-    for (const [path, zipEntry] of Object.entries(zip.files)) {
-        if (zipEntry.dir) continue;
+    for (const member of await openZip(zip)) {
         if (out.length >= MAX_ENTRIES) return;
-        const fullPath = prefix + path;
+        const path = prefix + member.path;
+        const nested = ZIP.test(path);
+        if (nested ? depth >= MAX_ZIP_DEPTH : !isOpenable(path)) continue;
+        if (member.unreadable) throw new UnreadableMember(member.unreadable);
 
-        if (ZIP.test(path)) {
-            if (depth >= MAX_ZIP_DEPTH) continue;
-            const nested = await JSZip.loadAsync(await zipEntry.async('uint8array'));
-            await expandZip(nested, `${fullPath}/`, depth + 1, out);
-            continue;
+        if (nested) {
+            const name = basename(path).replace(ZIP, '');
+            await expandZip(await member.blob(), name, `${path}/`, depth + 1, out);
+        } else {
+            out.push(memberEntry(member, path, archive));
         }
+    }
+}
 
-        if (!isOpenable(path)) continue;
-        out.push({
-            path: fullPath,
-            name: basename(path),
-            // JSZip cannot inflate a prefix, so the head is sliced out of a full
-            // decompression. That means paying it twice for the entries a parser
-            // claims — the tradeoff is deliberate: one member is held at a time
-            // instead of every peeked member at once.
-            peek: async (length) => (await zipEntry.async('string')).slice(0, length),
-            text: () => zipEntry.async('string'),
-            bytes: () => zipEntry.async('uint8array'),
-        });
+/** A zip that is whole, holding a file Buho has no way to read. */
+class UnreadableMember extends Error {
+    constructor(readonly why: 'password' | 'compression') {
+        super(`Unreadable zip member: ${why}`);
     }
 }
 
 /**
  * Expand one zip into entries, keeping each file's path inside the archive.
  *
+ * Only the archive's directory is read here, each file when its parser asks for
+ * it, so there is no size past which an archive is refused.
+ *
  * Fails loudly rather than partially: a half-read export looks like a working
  * import with messages mysteriously missing, which is far worse than an error.
  */
 export async function entriesFromZip(file: File): Promise<ImportEntry[]> {
-    if (file.size > ZIP_HARD_LIMIT) {
-        throw unzipItYourself(file, 'zip-too-large', 'is too large to open in a browser tab');
-    }
-
-    let zip: JSZip;
-    try {
-        zip = await JSZip.loadAsync(file);
-    } catch {
-        // Past a gigabyte the failure is almost always the allocation, whatever
-        // the engine chose to throw; below it, a genuinely broken archive.
-        throw file.size > ZIP_RISKY_SIZE
-            ? unzipItYourself(
-                  file,
-                  'out-of-memory',
-                  'was too large for this browser to unpack — it ran out of memory'
-              )
-            : unzipItYourself(
-                  file,
-                  'zip-damaged',
-                  "couldn't be opened, it may be damaged or not a zip"
-              );
-    }
-
     const entries: ImportEntry[] = [];
-    await expandZip(zip, '', 1, entries);
+    try {
+        await expandZip(file, file.name.replace(ZIP, ''), '', 1, entries);
+    } catch (error) {
+        if (error instanceof UnreadableMember) {
+            const why =
+                error.why === 'password'
+                    ? 'is protected by a password'
+                    : "is compressed in a way browsers can't read";
+            throw new ImportError(
+                'zip-unsupported',
+                `"${file.name}" ${why}. Unzip it on your computer, then use "Choose a folder".`
+            );
+        }
+        console.error(`Could not open "${file.name}":`, error);
+        throw new ImportError(
+            'zip-damaged',
+            `"${file.name}" couldn't be opened: it may be damaged, not fully downloaded, or not a zip. Download it again, or unzip it on your computer and use "Choose a folder".`
+        );
+    }
     return entries;
 }
 

@@ -40,6 +40,7 @@ function activityFile(
         stressLevelMesgs: [],
         respirationRateMesgs: [],
         monitoringHrDataMesgs: [],
+        hrvValueMesgs: [],
     };
 }
 

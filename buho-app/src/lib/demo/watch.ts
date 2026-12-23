@@ -315,6 +315,7 @@ export function generateWatchFiles(options: WatchOptions = {}): DecodedFit[] {
             stressLevelMesgs: stress,
             respirationRateMesgs: breath,
             monitoringHrDataMesgs: [],
+            hrvValueMesgs: [],
         };
     }
 }

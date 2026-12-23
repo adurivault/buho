@@ -4,7 +4,7 @@
     import Welcome from '#lib/components/Welcome.svelte';
     import { sourcesFilling } from '#lib/data/sources/catalog.ts';
     import type { DataModule } from '#lib/data/modules.ts';
-    import { moduleShots } from '#lib/shots.ts';
+    import { MODULE_SHOTS } from '#lib/shots.ts';
 
     /**
      * What a module shows before it holds anything: its welcome.
@@ -80,7 +80,7 @@
     rest={module.heading.rest}
     summary={module.blurb}
     questions={module.questions}
-    preview={moduleShots(module.id)}
+    preview={MODULE_SHOTS[module.id]}
     previewName="{module.label} explorer"
     demo={module.hasDemo ? { onLoad: loadSample, building } : undefined}
 >

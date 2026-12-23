@@ -7,6 +7,7 @@ import { tick } from 'svelte';
 import { dataStore } from '#lib/stores/dataStore.svelte.ts';
 import { modals } from '#lib/stores/modals.svelte.ts';
 import { CATALOG_SOURCES } from '#lib/data/sources/catalog.ts';
+import * as owner from '#lib/data/queries/owner.ts';
 import type { LoadedSource } from '#lib/data/queries/inventory.ts';
 import type { ModuleId } from '#lib/data/modules.ts';
 
@@ -49,7 +50,7 @@ describe('ImportDialog', () => {
 
         expect(inputs).toHaveLength(2);
         expect((inputs[0] as HTMLInputElement).accept).toBe(
-            '.json,.txt,.zip,.xlsx,.fit,.db,.db-wal'
+            '.json,.txt,.zip,.xlsx,.fit,.db,.db-wal,.buho'
         );
         expect((inputs[0] as HTMLInputElement).multiple).toBe(true);
         // Folder picking needs its own control: `webkitdirectory` turns the
@@ -212,5 +213,41 @@ describe('ImportDialog', () => {
 
         expect(onClose).toHaveBeenCalledTimes(1);
         expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    describe('who you are, on the services that do not say', () => {
+        const whatsapp = source({
+            id: 'whatsapp',
+            label: 'WhatsApp',
+            network: 'whatsapp',
+            holdings: [{ module: 'messages', rows: 5 }],
+            owners: ['Alice'],
+        });
+
+        it('shows the name it settled on, and takes another', async () => {
+            vi.spyOn(owner, 'getCorrespondents').mockResolvedValue([
+                { name: 'Alice', threads: 1, messages: 3 },
+                { name: 'Me', threads: 1, messages: 2 },
+            ]);
+            const setOwner = vi.spyOn(dataStore, 'setOwner').mockResolvedValue();
+            dataStore.sources = [whatsapp];
+            open();
+            expect(screen.getByText('Alice')).toBeInTheDocument();
+
+            await fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+            await fireEvent.click(await screen.findByRole('checkbox', { name: /^Me/ }));
+            await fireEvent.click(screen.getByRole('checkbox', { name: /^Alice/ }));
+            await fireEvent.click(screen.getByRole('button', { name: "That's me" }));
+
+            expect(setOwner).toHaveBeenCalledWith('whatsapp', ['Me']);
+        });
+
+        it('has nothing to ask about an export that names its owner', () => {
+            dataStore.sources = [
+                { ...whatsapp, id: 'telegram', network: 'telegram', owners: undefined },
+            ];
+            open();
+            expect(screen.queryByRole('button', { name: 'Change' })).toBeNull();
+        });
     });
 });

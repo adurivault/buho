@@ -1,3 +1,5 @@
+import { appleDateToMs } from '#lib/data/sources/imessage/chatDb.ts';
+import { readTelegramExport } from '#lib/data/sources/telegramJson/parser.ts';
 import { describe, expect, it } from 'vitest';
 import { parseWhatsappChat } from '#lib/data/sources/whatsappText/parser.ts';
 import { buildMessageRows } from '#lib/data/import/buildRows.ts';
@@ -18,6 +20,9 @@ import {
     gapRows,
     messageMarks,
     metaListing,
+    imessageListing,
+    listNames,
+    telegramListing,
     reactionRows,
     shareUnder,
 } from './messagesGuide';
@@ -218,5 +223,52 @@ describe('reactionRows', () => {
             ['❤', '40', 1, `${percent(0.75)} on yours`],
             ['😆', '10', 0.25, `${percent(0)} on yours`],
         ]);
+    });
+});
+
+/** A listing's left column, as the text it prints. */
+const asText = (lines: typeof telegramListing) =>
+    lines
+        .map(
+            (line) =>
+                `${line.key === undefined ? '' : `"${line.key}": `}${line.value}${line.comma ? ',' : ''}`
+        )
+        .join('\n');
+
+describe('telegramListing', () => {
+    it('is a message the parser reads: valid JSON, both its times the same instant', async () => {
+        const message = JSON.parse(asText(telegramListing));
+        expect(Date.parse(`${message.date}+01:00`) / 1000).toBe(Number(message.date_unixtime));
+        const chat = {
+            name: 'Sam Sample',
+            type: 'personal_chat',
+            id: 1000002,
+            messages: [message],
+        };
+        const read = await readTelegramExport(new TextEncoder().encode(JSON.stringify(chat)));
+        expect(read!.chats[0].messages.get(2041)).toMatchObject({
+            text: 'Coffee here? https://example.com/menu',
+            kind: 'link',
+            reactions: ['❤'],
+        });
+    });
+});
+
+describe('imessageListing', () => {
+    it('writes its dates in nanoseconds of Apple’s calendar', () => {
+        const value = (key: string) =>
+            Number(imessageListing().find((line) => line.key === key)!.value);
+        expect(new Date(appleDateToMs(value('date'))).toISOString()).toBe(
+            '2024-03-01T14:15:00.000Z'
+        );
+        expect(appleDateToMs(value('date_read')) - appleDateToMs(value('date'))).toBe(120_000);
+    });
+});
+
+describe('listNames', () => {
+    it('makes a sentence of any number of names', () => {
+        expect(listNames([])).toBe('');
+        expect(listNames(['Alex'])).toBe('Alex');
+        expect(listNames(['Alex', 'Sam', 'Robin'])).toBe('Alex, Sam and Robin');
     });
 });

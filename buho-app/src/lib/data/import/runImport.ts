@@ -1,11 +1,13 @@
 import * as db from '#lib/data/db/index.ts';
 import type { ModuleId } from '#lib/data/modules.ts';
+import { getOwners } from '#lib/data/queries/owner.ts';
 import { readDrop, type DropResult } from '#lib/data/sources/registry.ts';
 import type { ImportEntry } from '#lib/data/sources/types.ts';
 import type { MessageRow } from '#lib/types/messages.ts';
 import { bucket, durationBucket, fileBucket } from '#lib/analytics.ts';
 import { buildMessageRows } from './buildRows';
 import { ImportError, type ImportStage } from './errors';
+import { SESSION_FILE, contentsOf, readManifest, restoreSession } from './session';
 
 /** What one drop put into one module. */
 export interface ModuleImportCount {
@@ -53,6 +55,8 @@ export interface ImportOutcome {
     rowsByService: Map<string, number>;
     failedParsers: string[];
     files: number;
+    /** Whether all of it came from a saved session, so the reader has it in a file already. */
+    alreadySaved: boolean;
 }
 
 /** One module's share of a drop: what to store, and how to count it. */
@@ -66,40 +70,65 @@ interface ModuleLoad {
     store(): Promise<void>;
 }
 
-function moduleLoad<Row>(
-    module: ModuleId,
-    noun: string,
-    rows: Row[],
-    table: db.TableSpec<Row>,
-    /** Stored next to the rows and not tallied with them, which count a module in one unit. */
-    storeBeside: () => Promise<void> = async () => {}
-): ModuleLoad {
-    const serviceOf = db.exportOf(table);
+/** Rows bound for one table. */
+interface TableLoad {
+    /** Rows per export they came from; none for a table kept beside the module's own. */
+    services: Map<string, number>;
+    store(): Promise<void>;
+}
+
+function tableLoad<Row>(table: db.TableSpec<Row>, rows: Row[]): TableLoad {
     const services = new Map<string, number>();
-    for (const row of rows) {
-        const service = serviceOf(row);
-        services.set(service, (services.get(service) ?? 0) + 1);
+    if (!db.isBeside(table)) {
+        const serviceOf = db.exportOf(table);
+        for (const row of rows) add(services, serviceOf(row), 1);
     }
-    const store = async () => {
-        await db.insertRows(table, rows);
-        await storeBeside();
+    return { services, store: () => db.insertRows(table, rows) };
+}
+
+const add = (totals: Map<string, number>, service: string, rows: number) =>
+    totals.set(service, (totals.get(service) ?? 0) + rows);
+
+function moduleLoad(module: ModuleId, noun: string, ...tables: TableLoad[]): ModuleLoad {
+    const services = new Map<string, number>();
+    for (const table of tables) {
+        for (const [service, rows] of table.services) add(services, service, rows);
+    }
+    return {
+        module,
+        noun,
+        rows: [...services.values()].reduce((total, rows) => total + rows, 0),
+        services,
+        store: async () => {
+            for (const { store } of tables) await store();
+        },
     };
-    return { module, noun, rows: rows.length, services, store };
 }
 
 /** What a drop puts in each module. */
 function moduleLoads(drop: DropResult, messages: MessageRow[]): ModuleLoad[] {
     return [
-        moduleLoad('listening', 'plays', drop.plays, db.PLAYS_TABLE),
-        moduleLoad('messages', 'messages', messages, db.MESSAGES_TABLE),
-        moduleLoad('activity', 'entries', drop.activity, db.GOOGLE_ACTIVITY_TABLE),
-        moduleLoad('positions', 'positions', drop.positions, db.LOCATION_SEGMENTS_TABLE),
-        moduleLoad('steps', 'step packets', drop.steps, db.STEP_PACKETS_TABLE, () =>
-            db.insertRows(db.GAIT_READINGS_TABLE, drop.gait)
+        moduleLoad('listening', 'plays', tableLoad(db.PLAYS_TABLE, drop.plays)),
+        moduleLoad('messages', 'messages', tableLoad(db.MESSAGES_TABLE, messages)),
+        moduleLoad('activity', 'entries', tableLoad(db.GOOGLE_ACTIVITY_TABLE, drop.activity)),
+        moduleLoad('positions', 'positions', tableLoad(db.LOCATION_SEGMENTS_TABLE, drop.positions)),
+        moduleLoad(
+            'steps',
+            'step packets',
+            tableLoad(db.STEP_PACKETS_TABLE, drop.steps),
+            tableLoad(db.GAIT_READINGS_TABLE, drop.gait)
         ),
-        moduleLoad('health', 'health readings', drop.health, db.HEALTH_READINGS_TABLE),
-        moduleLoad('photos', 'photos', drop.photos, db.PHOTOS_TABLE, () =>
-            db.insertRows(db.PHOTO_FACES_TABLE, drop.photoFaces)
+        moduleLoad(
+            'health',
+            'health readings',
+            tableLoad(db.HEALTH_READINGS_TABLE, drop.health),
+            tableLoad(db.SLEEP_STRETCHES_TABLE, drop.sleep)
+        ),
+        moduleLoad(
+            'photos',
+            'photos',
+            tableLoad(db.PHOTOS_TABLE, drop.photos),
+            tableLoad(db.PHOTO_FACES_TABLE, drop.photoFaces)
         ),
     ].filter((load) => load.rows > 0);
 }
@@ -126,12 +155,12 @@ function dominant(totals: Map<string, number>): string {
  * them apart again. Only the module being filled is cleared — a drop of music
  * must not claim the sample conversations are now yours.
  *
- * The whole table goes, which is safe because the sample never shares one with
+ * The whole of its tables goes, which is safe because the sample never shares one with
  * real rows: this is the only way real rows reach a module holding it.
  */
 async function replaceSample(module: ModuleId, hooks: ImportHooks): Promise<void> {
     if (!hooks.isSample(module)) return;
-    await db.dropTable(db.tableOf(module));
+    for (const { spec } of db.tablesOf(module)) await db.dropTable(spec.table);
     hooks.sampleReplaced(module);
 }
 
@@ -169,7 +198,12 @@ export async function runImport(
         message: 'Working out what you dropped...',
         progress: 0.2,
     });
-    const drop = await readDrop(entries);
+    // A saved session holds rows, not an export: no parser has anything to read in it.
+    const saved = entries.filter(({ name }) => SESSION_FILE.test(name));
+    const sessions = await Promise.all(
+        saved.map(async (entry) => ({ entry, manifest: await readManifest(entry) }))
+    );
+    const drop = await readDrop(entries.filter((entry) => !saved.includes(entry)));
     const { failures, unrecognisedFiles, threads } = drop;
     for (const { parser, error } of failures) hooks.parserFailed(parser, error);
 
@@ -180,9 +214,16 @@ export async function runImport(
             progress: 0.25,
         });
     }
-    const loads = moduleLoads(drop, buildMessageRows(threads));
+    // A sample's owner is invented, and goes when the first real rows arrive.
+    const owners =
+        threads.length && db.isReady() && !hooks.isSample('messages')
+            ? await getOwners()
+            : undefined;
+    const loads = moduleLoads(drop, buildMessageRows(threads, owners));
 
-    if (loads.length === 0) {
+    const restored = sessions.flatMap(({ manifest }) => contentsOf(manifest));
+
+    if (loads.length === 0 && restored.length === 0) {
         if (threads.length || drop.gait.length) {
             // Recognised, but empty: a conversation with no messages, walking
             // measures with no step to go with. Silently reporting success would
@@ -212,8 +253,36 @@ export async function runImport(
         });
     }
     await db.initDuckDB();
-    const report: ImportReport = { modules: [], unrecognisedFiles };
+    const byModule = new Map<ModuleId, { rows: number; services: Set<string> }>();
     const rowsByService = new Map<string, number>();
+    const tally = (module: ModuleId, rows: number, services: Iterable<[string, number]>) => {
+        const found = byModule.get(module) ?? { rows: 0, services: new Set() };
+        found.rows += rows;
+        for (const [service, count] of services) {
+            found.services.add(service);
+            add(rowsByService, service, count);
+        }
+        byModule.set(module, found);
+    };
+    const makeRoom = async (module: ModuleId) => {
+        await hooks.moduleIncoming(module);
+        await replaceSample(module, hooks);
+    };
+
+    for (const { entry, manifest } of sessions) {
+        const contents = contentsOf(manifest);
+        for (const { module } of contents) await makeRoom(module);
+        await restoreSession(entry, manifest, (share) =>
+            hooks.progress({
+                status: 'importing',
+                message: 'Opening your saved session...',
+                progress: 0.4 + 0.5 * share,
+            })
+        );
+        for (const { module, rows, services } of contents) {
+            tally(module, rows, Object.entries(services));
+        }
+    }
 
     for (const [index, { module, noun, rows, services, store }] of loads.entries()) {
         hooks.progress({
@@ -221,17 +290,21 @@ export async function runImport(
             message: `Importing ${rows.toLocaleString()} ${noun}...`,
             progress: 0.4 + (0.55 * index) / loads.length,
         });
-        await hooks.moduleIncoming(module);
-        await replaceSample(module, hooks);
+        await makeRoom(module);
         await store();
-        report.modules.push({ module, rows, services: [...services.keys()].sort() });
-        for (const [service, count] of services) {
-            rowsByService.set(service, (rowsByService.get(service) ?? 0) + count);
-        }
+        tally(module, rows, services);
     }
 
     return {
-        report,
+        report: {
+            modules: [...byModule].map(([module, { rows, services }]) => ({
+                module,
+                rows,
+                services: [...services].sort(),
+            })),
+            unrecognisedFiles,
+        },
+        alreadySaved: loads.length === 0,
         rowsByService,
         failedParsers: failures.map(({ parser }) => parser),
         files: entries.length,

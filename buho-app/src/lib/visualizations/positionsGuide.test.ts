@@ -1,3 +1,4 @@
+import { readPoint } from '#lib/data/sources/dawarich/points.ts';
 import { describe, expect, it } from 'vitest';
 import type { DayPoint } from '#lib/data/queries/positionsGuideQueries.ts';
 import { parseTimelineData } from '#lib/data/sources/googleTimeline/parse.ts';
@@ -12,6 +13,7 @@ import {
     timelineListing,
     zoneTree,
     arcItemListing,
+    dawarichPointListing,
     garminRecordListing,
     longestOuting,
     semicircles,
@@ -223,5 +225,21 @@ describe('the guides of recorded tracks', () => {
         expect(marks[0]).toMatchObject({ start: 480, end: 545 });
         expect(marks[0].lines?.[0]).toBe('A visit, 1 h 05');
         expect(marks[1].end).toBeUndefined();
+    });
+});
+
+describe('dawarichPointListing', () => {
+    it('is a point the parser keeps', () => {
+        const text = dawarichPointListing
+            .map(
+                (line) =>
+                    `${line.key === undefined ? '' : `"${line.key}": `}${line.value}${line.comma ? ',' : ''}`
+            )
+            .join('');
+        expect(readPoint(JSON.parse(text))).toMatchObject({
+            lat: 48.8566,
+            lon: 2.3522,
+            speed: 1.4,
+        });
     });
 });

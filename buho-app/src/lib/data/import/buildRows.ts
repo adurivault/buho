@@ -13,33 +13,44 @@ const DOUBLE_TEXT_SECONDS = 300;
  */
 export const REACTION_SEPARATOR = ',';
 
+/** The most frequent of `names`, or null when there is none. */
+function mostFrequent(names: Iterable<string>): string | null {
+    const counts = new Map<string, number>();
+    for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
+    let best: string | null = null;
+    for (const [name, count] of counts) {
+        if (best === null || count > counts.get(best)!) best = name;
+    }
+    return best;
+}
+
+/** The person a conversation of two is named after: never the owner. */
+const namesake = (thread: ParsedThread): string | null =>
+    !thread.isGroup && thread.participants.includes(thread.threadName) ? thread.threadName : null;
+
 /**
- * Who the export belongs to, within one network: the participant that appears in
- * every thread. With a single thread (or a tie), the participant who sent the
- * most messages wins — the owner is by far the most prolific sender of their own
- * export.
+ * Who the export belongs to when nothing says so: the participant that appears in
+ * the most threads, and of those tied, the one who sent the most messages.
  *
- * This runs **per network**, never across: your Facebook display name and your
- * WhatsApp name are different strings for the same person, and a global vote
- * would elect whichever network you imported more of.
+ * A guess, and wrong for a lone group whose loudest member is somebody else. The
+ * reader can say who they are instead (see `queries/owner.ts`).
  */
-export function detectSelf(threads: ParsedThread[]): string | null {
+function voteForOwner(threads: ParsedThread[]): string | null {
     const threadCounts = new Map<string, number>();
     const sentCounts = new Map<string, number>();
 
     for (const thread of threads) {
-        for (const participant of thread.participants) {
-            threadCounts.set(participant, (threadCounts.get(participant) ?? 0) + 1);
+        const other = namesake(thread);
+        // A sender that never made the participant list still counts: some exports
+        // have no participant list at all.
+        for (const name of new Set(thread.participants)) {
+            if (name !== other) threadCounts.set(name, (threadCounts.get(name) ?? 0) + 1);
         }
-        for (const message of thread.messages) {
-            sentCounts.set(message.sender, (sentCounts.get(message.sender) ?? 0) + 1);
+        for (const { sender } of thread.messages) {
+            if (sender === other) continue;
+            if (!threadCounts.has(sender)) threadCounts.set(sender, 0);
+            sentCounts.set(sender, (sentCounts.get(sender) ?? 0) + 1);
         }
-    }
-
-    // A sender that never made the participant list still counts: some exports
-    // (WhatsApp text) have no participant list at all.
-    for (const sender of sentCounts.keys()) {
-        if (!threadCounts.has(sender)) threadCounts.set(sender, 0);
     }
 
     let best: string | null = null;
@@ -57,6 +68,45 @@ export function detectSelf(threads: ParsedThread[]): string | null {
 }
 
 /**
+ * The owner's names in the threads of one export, by the surest sign it gives.
+ *
+ *   1. The export says outright (`self`).
+ *   2. A conversation of two is named after the other one, so the owner is
+ *      whoever is left. Who writes the most says nothing: it is often the other.
+ *   3. The names already known to be the owner's on this service, from what is
+ *      loaded or because the reader said so.
+ *   4. A vote.
+ *
+ * This runs **per export**, never across: your Facebook display name and your
+ * WhatsApp name are different strings for the same person, and a global vote
+ * would elect whichever service you imported more of.
+ */
+function ownersOf(threads: ParsedThread[], known: string[]): string[] {
+    const declared = threads.find((thread) => thread.self)?.self;
+    if (declared) return [declared];
+
+    const others = new Set(threads.map(namesake));
+    const speakers = new Set(
+        threads.flatMap(({ participants, messages }) => [
+            ...participants,
+            ...messages.map((message) => message.sender),
+        ])
+    );
+    const recognised = known.filter((name) => speakers.has(name) && !others.has(name));
+
+    const left = mostFrequent(
+        threads
+            .filter((thread) => namesake(thread) !== null && thread.participants.length === 2)
+            .map((thread) => thread.participants.find((name) => name !== thread.threadName)!)
+    );
+    if (left !== null) return [left, ...recognised];
+    if (recognised.length > 0) return recognised;
+
+    const elected = voteForOwner(threads);
+    return elected === null ? [] : [elected];
+}
+
+/**
  * Turn parsed threads into table rows, deriving each message's conversational
  * context: the gap to the previous message, the reply delay when the speaker
  * actually changed, whether it is a relance (`isDoubleText`), and which
@@ -69,7 +119,11 @@ export function detectSelf(threads: ParsedThread[]): string | null {
  * Messages without a usable timestamp are dropped; threads are walked in
  * chronological order regardless of the order the export listed them in.
  */
-export function buildMessageRows(threads: ParsedThread[]): MessageRow[] {
+export function buildMessageRows(
+    threads: ParsedThread[],
+    /** The names already known to be the owner's, by service. */
+    known: ReadonlyMap<string, string[]> = new Map()
+): MessageRow[] {
     // Grouped by export, not just by service: Meta's standard download and its
     // secure-storage download are both Messenger, yet each spells the owner's
     // name its own way. Voting across both would elect one and mislabel every
@@ -82,17 +136,23 @@ export function buildMessageRows(threads: ParsedThread[]): MessageRow[] {
         else byGroup.set(key, [thread]);
     }
 
-    /** Every name that turned out to be the user; direction is judged against all. */
-    const selves = new Set<string>();
+    /**
+     * Every name that turned out to be the user, by service: direction is judged
+     * against all of a service's, whichever of its exports they came from.
+     */
+    const owners = new Map<Network, Set<string>>();
 
     for (const groupThreads of byGroup.values()) {
-        const me = groupThreads.find((thread) => thread.self)?.self ?? detectSelf(groupThreads);
-        if (me !== null) selves.add(me);
+        const { network } = groupThreads[0];
+        const selves = owners.get(network) ?? new Set();
+        for (const name of ownersOf(groupThreads, known.get(network) ?? [])) selves.add(name);
+        owners.set(network, selves);
     }
 
     const rows: MessageRow[] = [];
 
     for (const groupThreads of byGroup.values()) {
+        const selves = owners.get(groupThreads[0].network)!;
         for (const thread of groupThreads) {
             const contact = thread.isGroup
                 ? thread.threadName

@@ -50,8 +50,8 @@ export interface ParsedThread {
     /**
      * The owner's sender name, when the export says outright which messages
      * are theirs: Telegram names its account holder, Messages marks each one
-     * sent from the device. Overrides the vote in `detectSelf`, which is left to
-     * the exports that don't say.
+     * sent from the device. The exports that don't say leave it to be worked
+     * out (see `ownersOf` in import/buildRows.ts).
      */
     self?: string;
 }

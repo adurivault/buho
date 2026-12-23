@@ -69,6 +69,8 @@ export type EventName =
     // One service failed inside a drop the others may have survived — invisible
     // to `import-done` / `import-error`, which only see the drop's overall verdict.
     | 'parse-error'
+    // Someone kept what they had loaded in a file, to come back to.
+    | 'session-save'
     // The import dialog opened from inside a module.
     | 'import-open'
     | 'geo-enrich'
@@ -461,8 +463,8 @@ export type FailureReason = ImportFailure;
 const FAILURE_CODES = new Set<string>(IMPORT_FAILURES);
 
 /**
- * A failure Buho raised itself carries its code; anything else — JSZip, DuckDB,
- * the engine — has to be recognised from what it says.
+ * A failure Buho raised itself carries its code; anything else — DuckDB, the
+ * browser — has to be recognised from what it says.
  *
  * The code is read structurally rather than with `instanceof`: an error that
  * crossed a worker boundary is a plain object by the time it lands here, and

@@ -144,10 +144,10 @@ export async function getZoneHours(dateRange?: DateRange): Promise<ZoneHours[]> 
     return rows.map((row) => ({ ...row, hours: row.hours ?? 0 }));
 }
 
-/* --- the recorded tracks: a watch's, Strava's, Arc's -------------------------- */
+/* --- the recorded tracks: a watch's, Strava's, Arc's, Dawarich's -------------- */
 
 /** The sources whose rows are recorded fixes, each with a guide of its own. */
-export type TrackSource = 'garmin' | 'strava' | 'arc';
+export type TrackSource = 'garmin' | 'strava' | 'arc' | 'dawarich';
 
 /**
  * Where one outing ends and the next begins: ten minutes without a fix, or a
@@ -184,7 +184,7 @@ const outingsCte = (dateRange?: DateRange) => `
 export interface TrackSummary {
     /** Recorded fixes. */
     points: number;
-    /** Arc's visits: one stationary row each. */
+    /** Arc's visits, or Dawarich's silences: one stationary row each. */
     visits: number;
     /** Distinct places among the visits. */
     places: number;
@@ -271,7 +271,7 @@ export interface TrackPoint extends DayPoint {
     kmh: number | null;
     heart: number | null;
     altitude: number | null;
-    /** An Arc visit: where the phone stayed, not a fix along the way. */
+    /** Where the phone stayed, not a fix along the way. */
     stationary: boolean;
 }
 

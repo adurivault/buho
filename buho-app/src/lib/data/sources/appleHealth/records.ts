@@ -1,5 +1,8 @@
 import type { GaitMetric, GaitReading, StepPacket } from '#lib/types/steps.ts';
+import type { HealthMetric, HealthReading } from '#lib/types/health.ts';
+import type { SleepStretch } from '#lib/types/sleep.ts';
 import { wallClock, wallClockDate } from '#lib/utils/dates.ts';
+import { isAsleep, resolveNights, stageOf, type SleepRecord } from './sleep';
 import { buildZoneTimeline, offsetMinutesAt, type ZoneMarker } from './timeZones';
 
 /**
@@ -18,7 +21,7 @@ export type AppleDevice = 'iPhone' | 'Watch';
 /**
  * A record as the export states it, before its time is resolved.
  *
- * Only Apple's own devices are read. Every app with Health access writes its
+ * Only Apple's own devices are read, the nights aside (see `sleep.ts`). Every app with Health access writes its
  * copy of what it recorded into the same file — Garmin Connect its heart rate,
  * Strava its runs — under no device at all. Those copies are the other exports'
  * business: read here they would land a second time under the wrong name, and
@@ -32,6 +35,15 @@ interface RawRecord {
     unit: string;
     value: number;
 }
+
+/** What a watch measures, and what brings it to the unit it is shown in. */
+const VITALS: Record<string, { metric: HealthMetric; unit: string }> = {
+    HKQuantityTypeIdentifierHeartRate: { metric: 'heart_rate', unit: 'count/min' },
+    HKQuantityTypeIdentifierRespiratoryRate: { metric: 'respiration', unit: 'count/min' },
+    HKQuantityTypeIdentifierHeartRateVariabilitySDNN: { metric: 'hrv_sdnn', unit: 'ms' },
+};
+
+const SLEEP = '<Record type="HKCategoryTypeIdentifierSleepAnalysis"';
 
 const STEPS = 'HKQuantityTypeIdentifierStepCount';
 const DISTANCE = 'HKQuantityTypeIdentifierDistanceWalkingRunning';
@@ -116,6 +128,8 @@ export interface ScannedExport {
     /** Distance by the window it was counted over, in meters. */
     distances: Map<string, number>;
     gait: RawRecord[];
+    vitals: RawRecord[];
+    sleep: SleepRecord[];
     markers: ZoneMarker[];
 }
 
@@ -128,6 +142,8 @@ export function createScanner() {
         steps: [],
         distances: new Map(),
         gait: [],
+        vitals: [],
+        sleep: [],
         markers: [],
     };
     // The opening tag metadata lines belong to, kept unparsed: only the few
@@ -136,9 +152,17 @@ export function createScanner() {
 
     function record(line: string, at: number) {
         parent = line;
+        if (line.startsWith(SLEEP, at)) {
+            const stage = stageOf(attr(line, 'value') ?? '');
+            const startMs = parseAppleDate(attr(line, 'startDate') ?? '');
+            const endMs = parseAppleDate(attr(line, 'endDate') ?? '');
+            if (stage)
+                scan.sleep.push({ writer: attr(line, 'sourceName') ?? '', stage, startMs, endMs });
+            return;
+        }
         if (!line.startsWith('<Record type="HKQuantityTypeIdentifier', at)) return;
         const type = attr(line, 'type') ?? '';
-        if (type !== STEPS && type !== DISTANCE && !(type in GAIT)) return;
+        if (type !== STEPS && type !== DISTANCE && !(type in GAIT) && !(type in VITALS)) return;
         const device = deviceOf(line);
         const start = attr(line, 'startDate');
         const end = attr(line, 'endDate');
@@ -150,7 +174,8 @@ export function createScanner() {
         else if (type === DISTANCE) {
             const m = meters(value, raw.unit);
             if (m != null) scan.distances.set(windowKey(raw), m);
-        } else scan.gait.push(raw);
+        } else if (type in VITALS) scan.vitals.push(raw);
+        else scan.gait.push(raw);
     }
 
     return {
@@ -167,38 +192,6 @@ export function createScanner() {
         },
         result: (): ScannedExport => scan,
     };
-}
-
-/** Bytes per decoded slice: small enough to never hold the file as a string. */
-const CHUNK_BYTES = 8 * 1024 * 1024;
-
-const yieldToBrowser = () => new Promise((resolve) => setTimeout(resolve, 0));
-
-/** Call `onLine` for every line of a UTF-8 file, a slice at a time. */
-export async function forEachLine(
-    bytes: Uint8Array,
-    onLine: (line: string) => void,
-    chunkBytes = CHUNK_BYTES
-) {
-    const decoder = new TextDecoder('utf-8');
-    let carry = '';
-    for (let offset = 0; offset < bytes.length; offset += chunkBytes) {
-        const last = offset + chunkBytes >= bytes.length;
-        const text =
-            carry +
-            decoder.decode(bytes.subarray(offset, offset + chunkBytes), {
-                stream: !last,
-            });
-        let from = 0;
-        for (let nl = text.indexOf('\n'); nl >= 0; nl = text.indexOf('\n', from)) {
-            onLine(text.slice(from, nl));
-            from = nl + 1;
-        }
-        carry = text.slice(from);
-        // Hundreds of megabytes is seconds of work: let the progress bar paint.
-        if (!last) await yieldToBrowser();
-    }
-    if (carry) onLine(carry);
 }
 
 /** One instant as wall-clock in a zone. */
@@ -233,7 +226,7 @@ function preferWatch(packets: { packet: StepPacket; device: AppleDevice }[]): St
 export function rowsFromScan(
     scan: ScannedExport,
     fallbackZone: string
-): { steps: StepPacket[]; gait: GaitReading[] } {
+): { steps: StepPacket[]; gait: GaitReading[]; health: HealthReading[]; sleep: SleepStretch[] } {
     const timeline = buildZoneTimeline(scan.markers, fallbackZone);
 
     const packets: { packet: StepPacket; device: AppleDevice }[] = [];
@@ -276,8 +269,31 @@ export function rowsFromScan(
         gait.push({ source: 'apple-health', ...at, metric: spec.metric, value });
     }
 
+    const health: HealthReading[] = [];
+    for (const raw of scan.vitals) {
+        const { metric, unit } = VITALS[raw.type];
+        const ms = parseAppleDate(raw.start);
+        if (!Number.isFinite(ms) || raw.unit !== unit || raw.value <= 0) continue;
+        const at = local(ms, timeline.zoneAt(ms));
+        health.push({ source: 'apple-health', ...at, metric, value: raw.value });
+    }
+
+    const sleep = resolveNights(scan.sleep).flatMap((night) => {
+        // One zone for the whole of it, or a night would jump an hour half-way.
+        const zone = timeline.zoneAt(night[0].startMs);
+        const started = local(night[0].startMs, zone).timestamp;
+        return night.map(({ startMs, endMs, stage }) => ({
+            source: 'apple-health',
+            ...local(startMs, zone),
+            endTimestamp: local(endMs, zone).timestamp,
+            stage,
+            night: started,
+            sleptMinutes: isAsleep(stage) ? (endMs - startMs) / 60_000 : 0,
+        }));
+    });
+
     const steps = preferWatch(packets).sort((a, b) =>
         a.timestamp < b.timestamp ? -1 : a.timestamp > b.timestamp ? 1 : 0
     );
-    return { steps, gait };
+    return { steps, gait, health, sleep };
 }

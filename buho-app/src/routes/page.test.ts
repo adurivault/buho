@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import LandingPage from './+page.svelte';
 import { CATALOG_SOURCES } from '#lib/data/sources/catalog.ts';
 import { DATA_MODULES } from '#lib/data/modules.ts';
-import { moduleShots } from '#lib/shots.ts';
+import { MODULE_SHOTS } from '#lib/shots.ts';
 import { funnelLabel } from '#lib/onboarding/funnel.ts';
 import { dataStore } from '#lib/stores/dataStore.svelte.ts';
 
@@ -84,11 +84,9 @@ describe('the intro', () => {
         render(LandingPage);
 
         for (const module of DATA_MODULES) {
-            const shots = moduleShots(module.id);
-            if (!shots) continue;
             const link = screen.getByRole('link', { name: module.label });
             expect(link.getAttribute('href')).toBe(`/${module.href}`);
-            const file = shots.page.file;
+            const file = MODULE_SHOTS[module.id].page.file;
             expect(link.querySelector(`img[src$="shots/${file}-light.webp"]`)).not.toBeNull();
         }
     });

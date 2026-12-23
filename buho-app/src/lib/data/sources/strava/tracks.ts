@@ -5,7 +5,7 @@ import { inferredOffsetMinutes } from '#lib/data/geo/localOffset.ts';
 import { trackSegments } from '#lib/data/geo/trackSegments.ts';
 import type { ImportEntry } from '#lib/data/sources/types.ts';
 import type { LocationSegment } from '#lib/types/positions.ts';
-import { gunzip } from '#lib/data/formats/gunzip.ts';
+import { gunzip } from '#lib/data/formats/inflate.ts';
 import { normaliseSport, parseGpx, parseTcx, type ParsedTrack } from './xml';
 
 /**

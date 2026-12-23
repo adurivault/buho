@@ -26,7 +26,7 @@ export type DemoNetwork = Extract<Network, 'messenger' | 'instagram' | 'whatsapp
  *
  * Not one string, because it is not one string in real exports: Meta writes the
  * name on the account, WhatsApp writes whatever the phone's contact card says.
- * `detectSelf` settles the owner per export precisely because these disagree,
+ * `ownersOf` settles the owner per export precisely because these disagree,
  * and a sample where they agreed would be exercising an easier problem than the
  * one the importer actually has.
  */

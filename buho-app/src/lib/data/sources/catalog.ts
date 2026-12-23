@@ -258,14 +258,12 @@ export const CATALOG_SOURCES: CatalogSource[] = [
                 'Open the tool and enter your <strong>Last.fm username</strong>.',
                 'Pick <strong>Scrobbles</strong> and <strong>JSON</strong>, not CSV or XML, then click <strong>Go</strong>.',
             ],
-            warning:
-                'If you also import Spotify for the same years, each play is counted twice, once per service.',
             wait: {
                 title: 'Wait for the tool to finish',
                 body: "Keep the page open. It fetches 200 scrobbles per request, so a long history takes a few minutes. Then save the file, named <code class='text-xs'>scrobbles-&lt;user&gt;-&lt;number&gt;.json</code>.",
             },
             dropNote:
-                'The number in the filename marks where the export stopped. Enter it in the tool later to fetch only newer scrobbles, then drop the new file too. Buho removes the overlap.',
+                'The number in the filename marks where the export stopped. Enter it in the tool later to fetch only newer scrobbles, then drop the new file too. Buho removes the overlap, with Spotify and Deezer as well: a song scrobbled from one of them counts once.',
         },
     },
     {
@@ -403,7 +401,7 @@ export const CATALOG_SOURCES: CatalogSource[] = [
                 title: 'Wait for the email, from a few minutes to a few hours',
             },
             dropNote:
-                'Large Takeout zips can be too big for the browser to unpack. If that happens, unzip it yourself and use <strong>Choose a folder</strong>, which has no size limit.',
+                'A large Takeout comes as several zip files. Download all of them and drop them together, zipped or unzipped.',
         },
     },
     {
@@ -620,7 +618,7 @@ export const CATALOG_SOURCES: CatalogSource[] = [
         id: 'garmin',
         label: 'Garmin Connect',
         metaDescription:
-            'Export all your Garmin watch data — steps, heart rate, GPS tracks — from Garmin Connect and chart it in your browser. Nothing leaves your device.',
+            'Export all your Garmin watch data — steps, heart rate, sleep, GPS tracks — from Garmin Connect and chart it in your browser. Nothing leaves your device.',
         icon: 'garmin',
         parserIds: ['garmin'],
         request: 'Account → Data Management → Export Your Data',
@@ -633,7 +631,7 @@ export const CATALOG_SOURCES: CatalogSource[] = [
             label: 'Open Garmin',
         },
         guide: {
-            intro: 'One request exports everything your watch recorded, including steps, heart rate and the GPS tracks of your activities.',
+            intro: 'One request exports everything your watch recorded, including steps, heart rate, sleep and the GPS tracks of your activities.',
             get: 'Request it from Garmin Connect',
             steps: [
                 'Sign in at <strong>garmin.com</strong> and open <strong>Account</strong> → <strong>Data Management</strong>.',
@@ -650,7 +648,7 @@ export const CATALOG_SOURCES: CatalogSource[] = [
         id: 'apple-health',
         label: 'Apple Health',
         metaDescription:
-            'Export all your Apple Health data from the iPhone — years of steps, and how you walk — and chart it in your browser. Nothing leaves your device.',
+            'Export your Apple Health data from the iPhone — years of steps, sleep and heart rate — and chart it in your browser. Nothing leaves your device.',
         icon: 'apple-health',
         parserIds: ['apple-health'],
         request: 'Health app → your picture → Export All Health Data',
@@ -658,10 +656,10 @@ export const CATALOG_SOURCES: CatalogSource[] = [
         delay: 'A minute or two, on the phone',
         wait: 'instant',
         madeOnPhone: true,
-        fills: ['steps'],
+        fills: ['steps', 'health'],
         link: { href: 'x-apple-health://', label: 'Open Health', iphoneApp: true },
         guide: {
-            intro: 'The Health app exports everything your iPhone counted, including years of steps and how fast you walk.',
+            intro: 'The Health app exports everything your iPhone counted, including years of steps, how fast you walk and when you slept. With an Apple Watch, your heart rate and breathing too.',
             get: 'Export it from the Health app',
             steps: [
                 'Open the <strong>Health</strong> app and tap your picture in the top right.',
@@ -672,7 +670,7 @@ export const CATALOG_SOURCES: CatalogSource[] = [
                 body: 'Preparing the file takes a minute or two. Save <code>export.zip</code> to Files, or send it with AirDrop or email.',
             },
             dropNote:
-                'Drop the <code>.zip</code> without unzipping it. It unpacks to several hundred megabytes, so reading takes a little while. Data other apps wrote into Health, like Garmin Connect or Strava, is read from their own exports instead.',
+                'Drop the <code>.zip</code> without unzipping it. It unpacks to several hundred megabytes, so reading takes a little while. Nights are read whichever app recorded them. Anything else other apps wrote into Health, like the steps from Garmin Connect, is read from their own exports instead.',
         },
     },
     {

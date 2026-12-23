@@ -350,4 +350,31 @@ describe('the guides by service', () => {
             expect(within(list).getByText('67% on yours')).toBeInTheDocument();
         });
     });
+
+    describe('Telegram', () => {
+        it('opens on the one file, and shows a message of it', () => {
+            renderGuide('telegram');
+            expect(
+                screen.getByRole('heading', { level: 1, name: 'Inside a Telegram export' })
+            ).toBeInTheDocument();
+            const listing = screen.getByRole('group', { name: 'A message of result.json' });
+            expect(listing).toHaveTextContent('"from_id": "user1000002",');
+            expect(prose('messages-days')).toContain('Telegram keeps your chats on its servers');
+        });
+
+        it('offers no sample, since the invented chats are on other services', () => {
+            renderGuide('telegram');
+            expect(screen.queryByRole('button', { name: /demo|sample/i })).toBeNull();
+        });
+    });
+
+    describe('iMessage', () => {
+        it('shows a row of the database, and says there are no names', () => {
+            renderGuide('imessage');
+            const listing = screen.getByRole('group', { name: 'A row of the message table' });
+            expect(listing).toHaveTextContent(/is_from_me\s+= 0/);
+            expect(prose('messages-file')).toContain('there isn’t a single name in the file');
+            expect(prose('messages-days')).toContain('as far as Messages does on that Mac');
+        });
+    });
 });

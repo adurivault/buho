@@ -3,6 +3,7 @@
     import { moduleById } from '#lib/data/modules.ts';
     import Icon from '#lib/components/Icon.svelte';
     import NetworkIcon from '#lib/components/NetworkIcon.svelte';
+    import OwnerPicker from '#lib/components/OwnerPicker.svelte';
 
     /**
      * What is loaded, export by export, with a way to take any of it back out.
@@ -47,6 +48,9 @@
                     <span class="named">
                         <span class="label">{source.label}</span>
                         <span class="holdings">{holdingsLabel(source.holdings)}</span>
+                        {#if source.network && source.owners}
+                            <OwnerPicker network={source.network} owners={source.owners} />
+                        {/if}
                     </span>
 
                     {#if confirming === source.id}
@@ -79,6 +83,20 @@
                 </li>
             {/each}
         </ul>
+        <div class="session">
+            <p>
+                All of this goes when you close the tab. Save it to a file and drop that file back
+                here next time. The file is not encrypted, so keep it somewhere private.
+            </p>
+            <button
+                type="button"
+                class="save"
+                onclick={() => dataStore.saveSession()}
+                disabled={dataStore.isLoading}
+            >
+                Save this session
+            </button>
+        </div>
     </section>
 {/if}
 
@@ -143,6 +161,32 @@
         font-size: var(--text-small);
         color: hsl(var(--muted-foreground));
         font-variant-numeric: tabular-nums;
+    }
+
+    .session {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem 1rem;
+        margin-top: 0.5rem;
+        border-top: 1px solid hsl(var(--border));
+        padding: 0.6rem 0.25rem 0;
+        font-size: var(--text-small);
+        color: hsl(var(--muted-foreground));
+    }
+
+    .session p {
+        flex: 1 1 18rem;
+    }
+
+    .save {
+        border: 1px solid hsl(var(--border));
+        font-weight: 500;
+        color: hsl(var(--foreground));
+    }
+
+    .save:hover:not(:disabled) {
+        border-color: hsl(var(--foreground));
     }
 
     .confirm {

@@ -117,7 +117,7 @@ const MODULE_PAGES: Record<ModuleId, NavPage[]> = {
             href: 'positions/guide',
             icon: 'book-open',
             readsEmpty: true,
-            description: 'What a Timeline, Garmin, Strava or Arc export holds, then day by day',
+            description: 'What a location export holds, source by source, then day by day',
         },
         {
             label: 'Explore',
@@ -139,7 +139,7 @@ const MODULE_PAGES: Record<ModuleId, NavPage[]> = {
             href: 'messages/guide',
             icon: 'book-open',
             readsEmpty: true,
-            description: 'What a WhatsApp, Messenger or Instagram export holds, then day by day',
+            description: 'What a chat export holds, service by service, then day by day',
         },
         {
             label: 'Explore',
@@ -177,7 +177,7 @@ const MODULE_PAGES: Record<ModuleId, NavPage[]> = {
             href: 'steps/guide',
             icon: 'book-open',
             readsEmpty: true,
-            description: 'How a Garmin watch counts your steps, window by window',
+            description: 'How a watch or a phone counts your steps, window by window',
         },
         {
             label: 'Explore',

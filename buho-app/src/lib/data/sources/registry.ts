@@ -59,13 +59,11 @@ const READABLE = /\.(json|jsonl|txt|gpx|tcx)$/i;
  * sniffs it: a `.gpx` or a `.tcx` is claimed on its extension, since no other
  * export Buho reads ships either; so is a `.jsonl`, which only Dawarich writes.
  *
- * Skipping the peek is what makes that free. A zip member cannot be inflated by
- * prefix, so peeking one decompresses it whole — and a Strava export is several
- * hundred track files, every one of which the parser then reads again. Apple
- * Health's `export.xml` is the extreme case: one file of hundreds of megabytes.
- * Apple Photos' `Photos.sqlite` is another, and binary besides, as is the
- * database behind Apple's Messages: a `.db`, or in an iPhone backup a file named
- * after the hash of its path.
+ * Skipping the peek also saves opening every file twice, and a Garmin export
+ * holds ten thousand of them. Apple Health's `export.xml` is named by Apple and
+ * by nobody else. Apple Photos' `Photos.sqlite` is binary, as is the database
+ * behind Apple's Messages: a `.db`, or in an iPhone backup a file named after the
+ * hash of its path.
  */
 const NO_PEEK =
     /\.(fit|xlsx|gpx|tcx|jsonl)$|\.(fit|gpx|tcx|json)\.gz$|^export\.xml$|^Photos\.sqlite(-wal)?$|(\.db|^3d0d7e5fb2ce288813306e4d4636395e047a3d28)(-wal)?$/i;
@@ -171,6 +169,7 @@ export const emptyDrop = (): DropResult => ({
     steps: [],
     gait: [],
     health: [],
+    sleep: [],
     photos: [],
     photoFaces: [],
     unrecognisedFiles: 0,

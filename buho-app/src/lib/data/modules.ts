@@ -170,11 +170,12 @@ export const DATA_MODULES: DataModule[] = [
     {
         id: 'health',
         label: 'Health',
-        blurb: 'Heart rate, stress and breathing.',
+        blurb: 'Heart rate, sleep, stress and breathing.',
         heading: { subject: 'Heart rate', rest: 'and stress' },
         questions: [
             'How does your heart rate change through the day?',
             'When are you most stressed?',
+            'When do you fall asleep, and when do you wake up?',
         ],
         icon: 'heartbeat',
         href: 'health/guide',
@@ -196,6 +197,7 @@ export const DATA_MODULES: DataModule[] = [
         href: 'photos/guide',
         explorer: 'photos/explore',
         section: '/photos',
+        hasDemo: true,
     },
 ];
 

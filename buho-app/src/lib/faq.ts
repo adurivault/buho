@@ -91,7 +91,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
                 question: 'What about privacy?',
                 answer: [
                     "Your data stays on your computer. When you pick a file, the code running in your browser opens it and draws the charts on your screen. It never needs to send the file anywhere, so it doesn't.",
-                    "Nothing of yours is saved either. Close the tab and it's all gone. Buho only keeps a copy of its own code, so it can work offline.",
+                    "Nothing of yours is saved in the browser either. Close the tab and it's all gone, unless you saved it to a file of your own. Buho only keeps a copy of its own code, so it can work offline.",
                     `Buho is <a href="${SOURCE_HREF}">open source</a>, so anyone can read the code and check, or run it themselves.`,
                 ],
             },
@@ -136,7 +136,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
                 id: 'which-services',
                 question: 'Which services can Buho read?',
                 answer: [
-                    'Spotify, Deezer and Last.fm for music. Google Timeline, Arc, Dawarich, Garmin and Strava for places. Garmin and Apple Health for steps, Garmin for heart rate and stress too. Google Takeout for your activity on YouTube, Search, Maps and the rest. WhatsApp, iMessage, Telegram, Messenger and Instagram for messages. Apple Photos for pictures.',
+                    'Spotify, Deezer and Last.fm for music. Google Timeline, Arc, Dawarich, Garmin and Strava for places. Garmin and Apple Health for steps, sleep and heart rate, Garmin for stress too. Google Takeout for your activity on YouTube, Search, Maps and the rest. WhatsApp, iMessage, Telegram, Messenger and Instagram for messages. Apple Photos for pictures.',
                 ],
                 links: [{ href: 'sources', label: 'Every export, and how to get it' }],
             },
@@ -174,14 +174,23 @@ export const FAQ_GROUPS: FaqGroup[] = [
                 question: 'Can I load several exports?',
                 answer: [
                     'Yes, they add up. A single Garmin export fills Positions, Steps and Health.',
-                    'Watch out for overlaps: Spotify and Last.fm over the same years will count every song twice. You can remove any source and keep the rest.',
+                    'Where two of them recorded the same thing, it counts once: a song Last.fm scrobbled from Spotify, a walk both your phone and your watch followed. You can remove any source and keep the rest.',
+                ],
+            },
+            {
+                id: 'come-back',
+                question: 'Do I have to load everything again every time?',
+                answer: [
+                    'No. On any page with your data, press <strong>Add more</strong> at the top, then <strong>Save this session</strong>: you get one <code>.buho</code> file holding everything you loaded. Next time, drop that file instead of the exports.',
+                    'It stays on your computer like any file you download, and it is not encrypted: anyone who has it can read your messages in it.',
                 ],
             },
             {
                 id: 'how-big',
                 question: 'How big a file can it handle?',
                 answer: [
-                    "Your computer's memory is the limit. A Spotify export opens instantly. A big Google or Garmin archive can take a minute. If a huge Takeout zip fails, unzip it yourself and choose the folder instead.",
+                    'There is no size limit on a zip: Buho reads it file by file and never holds it whole. A Spotify export opens instantly, a Google or Garmin archive of several gigabytes takes a few minutes.',
+                    "What it reads out of it stays in your computer's memory, so a phone gives up before a laptop does.",
                 ],
             },
         ],

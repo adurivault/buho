@@ -157,6 +157,17 @@ const PAGES = [
         ],
     },
     {
+        path: 'photos/explore',
+        shots: [
+            wholePage('photos'),
+            { file: 'photos-constellation', region: '.constellation-layout' },
+        ],
+    },
+    {
+        path: 'photos/faces',
+        shots: [{ file: 'photos-faces', region: '.faces-page .map-body', before: facesSettled }],
+    },
+    {
         path: 'calendar',
         shots: [
             { file: 'calendar-year', region: '.lanes' },
@@ -308,6 +319,13 @@ async function signal(page, name) {
     await page.getByRole('button', { name }).click();
     await page.waitForTimeout(300);
     await page.waitForFunction(() => !document.querySelector('.chart .empty'));
+}
+
+/** The faces, once those that look alike have gathered. */
+async function facesSettled(page) {
+    await page.waitForFunction(() => !document.querySelector('.map-body .forming'), null, {
+        timeout: 120_000,
+    });
 }
 
 /**

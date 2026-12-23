@@ -170,6 +170,16 @@ describe('the guides of recorded tracks', () => {
             expect(item).toHaveTextContent('The time zone, sample by sample');
         });
 
+        it('tells Dawarich’s stays from its silences, and names no activity', () => {
+            renderGuide('dawarich');
+            expect(
+                screen.getByRole('group', { name: 'A point of a Dawarich export' })
+            ).toHaveTextContent('"ssid": "Cafe guest",');
+            expect(prose('positions-file')).toContain('stays are the silences');
+            expect(prose('positions-days')).toContain('the export never says how you moved');
+            expect(screen.queryByText('Trips by activity, in kilometres.')).toBeNull();
+        });
+
         it('quotes no figure, only places for them, and offers no sample', () => {
             renderGuide('strava');
             expect(figures()).toHaveLength(0);

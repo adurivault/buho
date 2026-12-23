@@ -9,6 +9,9 @@ import { tableWithin, type DateRange, type DayAmount } from './common';
  * The grid of every day reads `getHealthSlots`, shared with the Explorer.
  */
 
+/** The guide is about a Garmin's readings, whoever else's are in the table. */
+const GARMIN = `source = 'garmin'`;
+
 export interface SignalSummary {
     /** As stored: heart_rate, stress, respiration. */
     metric: string;
@@ -37,6 +40,7 @@ export async function getHealthSummary(dateRange?: DateRange): Promise<HealthSum
                 epoch(timestamp) - epoch(LAG(timestamp) OVER (PARTITION BY metric ORDER BY timestamp))
                     AS gap
             FROM ${tableWithin('health_readings', dateRange)}
+            WHERE ${GARMIN}
         )
         SELECT
             metric,
@@ -51,6 +55,7 @@ export async function getHealthSummary(dateRange?: DateRange): Promise<HealthSum
             CAST(MIN(date) AS VARCHAR) AS first_date,
             CAST(MAX(date) AS VARCHAR) AS last_date
         FROM ${tableWithin('health_readings', dateRange)}
+        WHERE ${GARMIN}
     `;
     const [signalRows, [row]] = await Promise.all([
         query<{
@@ -77,6 +82,7 @@ export async function getHealthDays(): Promise<DayAmount[]> {
     const sql = `
         SELECT CAST(date AS VARCHAR) AS date, COUNT(*) AS value
         FROM health_readings
+        WHERE ${GARMIN}
         GROUP BY date
         ORDER BY date
     `;
@@ -99,7 +105,7 @@ export async function getDayReadings(date: string): Promise<DayReading[]> {
                 AS minute,
             CAST(value AS DOUBLE) AS value
         FROM health_readings
-        WHERE date = CAST(? AS DATE)
+        WHERE ${GARMIN} AND date = CAST(? AS DATE)
         ORDER BY timestamp
     `;
     const rows = await query<{
@@ -131,7 +137,7 @@ export async function getHeartExtremes(dateRange?: DateRange): Promise<HeartExtr
             CAST(MIN(value) AS DOUBLE) AS low,
             CAST(ARG_MIN(timestamp, value) AS VARCHAR) AS low_at
         FROM ${tableWithin('health_readings', dateRange)}
-        WHERE metric = 'heart_rate' AND value > 0
+        WHERE ${GARMIN} AND metric = 'heart_rate' AND value > 0
     `;
     const [row] = await query<HeartExtremes>(sql);
     if (!row || row.high == null || row.low == null || !row.highAt || !row.lowAt) return null;

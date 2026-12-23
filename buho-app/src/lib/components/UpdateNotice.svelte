@@ -15,7 +15,8 @@
             Buho was updated since this tab opened, and part of this page can't load until it
             reloads.
             {#if appUpdate.losesData}
-                Reloading clears what you imported — you'll need to drop your files again.
+                Reloading clears what you imported — save your session first, or you'll need to drop
+                your files again.
             {/if}
         </p>
         <div class="actions">

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { fixtureEntries } from '../fixtures.testutil';
 import type { ImportEntry } from '../types';
 import { appleHealthParser } from './parser';
-import { createScanner, forEachLine, parseAppleDate, rowsFromScan } from './records';
+import { createScanner, parseAppleDate, rowsFromScan } from './records';
 
 const IPHONE =
     'device="&lt;&lt;HKDevice: 0x1&gt;, name:iPhone, manufacturer:Apple Inc., model:iPhone, hardware:iPhone14,5, software:17.2&gt;"';
@@ -27,7 +27,12 @@ function rowsOf(lines: string[], zone = 'UTC') {
 }
 
 describe('the fixture export', async () => {
-    const { steps = [], gait = [] } = await appleHealthParser.parse(fixtureEntries('appleHealth'), {
+    const {
+        steps = [],
+        gait = [],
+        health = [],
+        sleep = [],
+    } = await appleHealthParser.parse(fixtureEntries('appleHealth'), {
         paths: [],
         hasPathSegment: () => false,
     });
@@ -66,6 +71,37 @@ describe('the fixture export', async () => {
             cadenceSpm: null,
             runningSteps: null,
             calories: null,
+        });
+    });
+
+    it("reads what an Apple Watch measures, and not another app's copy", () => {
+        expect(health.map(({ timestamp, metric, value }) => [timestamp, metric, value])).toEqual([
+            ['2024-01-15 08:01:00', 'heart_rate', 71],
+            ['2024-01-15 08:06:00', 'heart_rate', 96.5],
+            ['2024-01-15 08:01:00', 'respiration', 14.5],
+            ['2024-01-15 08:02:00', 'hrv_sdnn', 48.2],
+        ]);
+    });
+
+    it('keeps one record of each night, the one with its stages', () => {
+        const night = sleep.filter((stretch) => stretch.night.startsWith('2024-01-15 23:10'));
+        expect(night.map(({ stage, sleptMinutes }) => [stage, sleptMinutes])).toEqual([
+            ['light', 30],
+            ['deep', 50],
+            ['awake', 0],
+            ['light', 324],
+            ['rem', 45],
+        ]);
+        // The phone was put down for the same night: its "in bed" is not a second one.
+        expect(sleep.filter(({ stage }) => stage === 'in_bed')).toHaveLength(3);
+    });
+
+    it('reads a night abroad on the clock it was slept by', () => {
+        expect(sleep.find(({ date }) => date === '2024-03-10')).toMatchObject({
+            timestamp: '2024-03-10 22:30:00',
+            endTimestamp: '2024-03-11 06:20:00',
+            stage: 'in_bed',
+            sleptMinutes: 0,
         });
     });
 
@@ -184,15 +220,6 @@ describe('parseAppleDate', () => {
     });
 });
 
-describe('forEachLine', () => {
-    it('splits lines across slices, multi-byte characters included', async () => {
-        const text = 'première ligne\nsecond — line\n\nlast';
-        const lines: string[] = [];
-        await forEachLine(new TextEncoder().encode(text), (line) => lines.push(line), 3);
-        expect(lines).toEqual(['première ligne', 'second — line', '', 'last']);
-    });
-});
-
 describe('appleHealthParser', () => {
     const entry = (name: string, content: string): ImportEntry => ({
         path: `apple_health_export/${name}`,
@@ -215,6 +242,6 @@ describe('appleHealthParser', () => {
                 hasPathSegment: () => false,
             }
         );
-        expect(payload).toEqual({ steps: [], gait: [] });
+        expect(payload).toEqual({ steps: [], gait: [], health: [], sleep: [] });
     });
 });

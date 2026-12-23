@@ -70,7 +70,9 @@ describe('ModuleEmptyState', () => {
     });
 
     it('offers no sample where there is none', () => {
-        render(ModuleEmptyState, { props: { module: moduleById('photos') } });
+        render(ModuleEmptyState, {
+            props: { module: { ...moduleById('photos'), hasDemo: undefined } },
+        });
 
         expect(screen.queryByRole('button', { name: 'Load demo data' })).toBeNull();
     });

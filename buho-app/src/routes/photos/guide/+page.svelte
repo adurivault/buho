@@ -152,6 +152,7 @@
     {guide}
     steps={STEPS}
     unit={{ one: 'picture', many: 'pictures' }}
+    sample="an invented library"
     invitation="Let's open that database and see what's in it."
 >
     {#snippet lede()}

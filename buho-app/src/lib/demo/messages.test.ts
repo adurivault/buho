@@ -29,7 +29,7 @@ const share = (predicate: (row: MessageRow) => boolean) =>
 
 describe('the sample goes through the real import path', () => {
     it('is recognised as the owner speaking, network by network', () => {
-        // The whole direction column depends on `detectSelf` picking the right
+        // The whole direction column depends on `ownersOf` picking the right
         // participant, and it runs per network precisely because the sample
         // spells the owner differently on WhatsApp than on Meta.
         const owners = by((row) =>

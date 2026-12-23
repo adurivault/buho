@@ -86,12 +86,13 @@ describe('source detail page', () => {
         const links = within(document.querySelector<HTMLElement>('.guides')!)
             .getAllByRole('link')
             .map((link) => link.getAttribute('href'));
-        expect(links).toEqual(['/positions/guide/garmin', '/steps/guide', '/health/guide']);
+        expect(links).toEqual(['/positions/guide/garmin', '/steps/guide/garmin', '/health/guide']);
     });
 
-    test('an export no guide describes offers none', () => {
+    test('an export with one guide for all it fills links to that one', () => {
         renderSource(CATALOG_SOURCES.find((source) => source.id === 'apple-health')!);
-        expect(document.querySelector('.guides')).toBeNull();
+        const guides = within(document.querySelector<HTMLElement>('.guides')!);
+        expect(guides.getByRole('link')).toHaveAttribute('href', '/steps/guide/apple-health');
     });
 
     test('the export link opens in a new tab, safely', () => {

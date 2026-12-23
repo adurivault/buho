@@ -219,6 +219,22 @@ export async function loadSpatial(): Promise<void> {
 
 let fileCounter = 0;
 
+/** Run one statement over a text handed to DuckDB as a file, named in `buildSql`. */
+export async function withTextFile(
+    text: string,
+    buildSql: (file: string) => string
+): Promise<void> {
+    const { registerFileText } = currentEngine();
+    const file = `rows_${fileCounter++}.json`;
+    await registerFileText(file, text);
+    try {
+        await query(buildSql(`'${file}'`));
+    } finally {
+        // Emptied rather than dropped: dropFile is not available in every build.
+        await registerFileText(file, '');
+    }
+}
+
 /**
  * Hand `rows` to DuckDB as a temporary JSON file and run one statement that
  * reads from it: `buildSql` receives the `read_json_auto('…')` expression.
@@ -228,15 +244,7 @@ export async function withJsonRows(
     buildSql: (source: string) => string
 ): Promise<void> {
     if (rows.length === 0) return;
-    const { registerFileText } = currentEngine();
-    const file = `rows_${fileCounter++}.json`;
-    await registerFileText(file, JSON.stringify(rows));
-    try {
-        await query(buildSql(`read_json_auto('${file}')`));
-    } finally {
-        // Emptied rather than dropped: dropFile is not available in every build.
-        await registerFileText(file, '');
-    }
+    await withTextFile(JSON.stringify(rows), (file) => buildSql(`read_json_auto(${file})`));
 }
 
 export async function dropTable(name: string): Promise<void> {

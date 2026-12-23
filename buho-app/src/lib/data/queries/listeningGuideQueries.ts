@@ -51,7 +51,7 @@ export async function getPlayLengthBins(
             CAST(LEAST(FLOOR(ms_played / ${PLAY_LENGTH_BIN_MS}), ${PLAY_LENGTH_LAST_BIN}) AS INTEGER) AS bin,
             COUNT(*) AS plays,
             SUM(ms_played) / 60000.0 AS minutes
-        FROM ${tableWithin('plays', dateRange)}
+        FROM ${tableWithin('play_records', dateRange)}
         WHERE source = ? AND ms_played IS NOT NULL AND ms_played >= 0
         GROUP BY 1
         ORDER BY 1
@@ -82,12 +82,12 @@ export async function getPlayReasons(
 ): Promise<PlayReasons> {
     const sql = `
         SELECT 'start' AS side, reason_start AS reason, COUNT(*) AS plays
-        FROM ${tableWithin('plays', dateRange)}
+        FROM ${tableWithin('play_records', dateRange)}
         WHERE source = ? AND reason_start IS NOT NULL AND reason_start <> ''
         GROUP BY reason_start
         UNION ALL
         SELECT 'end' AS side, reason_end AS reason, COUNT(*) AS plays
-        FROM ${tableWithin('plays', dateRange)}
+        FROM ${tableWithin('play_records', dateRange)}
         WHERE source = ? AND reason_end IS NOT NULL AND reason_end <> ''
         GROUP BY reason_end
         ORDER BY plays DESC, reason
@@ -128,14 +128,14 @@ export async function getPresenceByMonth(
     const sql = `
         SELECT 'device' AS kind, platform_clean AS lane, strftime(date, '%Y-%m') AS month,
                COUNT(*) AS plays
-        FROM ${tableWithin('plays', dateRange)}
+        FROM ${tableWithin('play_records', dateRange)}
         WHERE source = ? AND platform_clean IS NOT NULL
           AND platform_clean <> 'Unknown'
         GROUP BY platform_clean, month
         UNION ALL
         SELECT 'country' AS kind, upper(country) AS lane, strftime(date, '%Y-%m') AS month,
                COUNT(*) AS plays
-        FROM ${tableWithin('plays', dateRange)}
+        FROM ${tableWithin('play_records', dateRange)}
         WHERE source = ? AND country IS NOT NULL
           AND upper(country) NOT IN ('', 'ZZ')
         GROUP BY upper(country), month
@@ -160,7 +160,7 @@ export async function getPlayFlags(source: PlaySource, dateRange?: DateRange): P
             COUNT(*) FILTER (WHERE offline) AS offline_on,
             COUNT(incognito_mode) AS incognito_known,
             COUNT(*) FILTER (WHERE incognito_mode) AS incognito_on
-        FROM ${tableWithin('plays', dateRange)}
+        FROM ${tableWithin('play_records', dateRange)}
         WHERE source = ?
     `;
     const [row] = await query<Record<`${keyof PlayFlags}${'Known' | 'On'}`, number>>(sql, [source]);
@@ -218,7 +218,7 @@ export async function getStoredSpotifyRow(playedAt: string): Promise<StoredSpoti
             offline,
             incognito_mode,
             media_type
-        FROM plays
+        FROM play_records
         WHERE source = 'spotify' AND CAST(timestamp AS VARCHAR) = ?
         LIMIT 1
     `;
@@ -256,7 +256,7 @@ export async function getListeningSummary(
             COUNT(DISTINCT artist_name) AS artists,
             COUNT(*) FILTER (WHERE ms_played IS NULL) AS unknown_length,
             COUNT(DISTINCT isrc) AS isrcs
-        FROM ${tableWithin('plays', dateRange)}
+        FROM ${tableWithin('play_records', dateRange)}
         WHERE source = ?
     `;
     const [row] = await query<ListeningSummary>(sql, [source]);
@@ -287,7 +287,7 @@ export async function getDayPlays(source: PlaySource, date: string): Promise<Day
             artist_name AS artist,
             reason_end,
             source
-        FROM plays
+        FROM play_records
         WHERE source = ? AND date = CAST(? AS DATE)
         ORDER BY timestamp
     `;
@@ -326,7 +326,7 @@ export async function getStoredPlay(
             ip_addr,
             CAST(ms_played AS BIGINT) AS ms_played,
             platform
-        FROM plays
+        FROM play_records
         WHERE source = ? AND CAST(timestamp AS VARCHAR) = ?
         LIMIT 1
     `;
@@ -349,7 +349,7 @@ export async function getTopTracks(
 ): Promise<TrackCount[]> {
     const sql = `
         SELECT track_name AS track, artist_name AS artist, COUNT(*) AS plays
-        FROM ${tableWithin('plays', dateRange)}
+        FROM ${tableWithin('play_records', dateRange)}
         WHERE source = ? AND track_name IS NOT NULL
         GROUP BY track_name, artist_name
         ORDER BY plays DESC, track_name
@@ -370,7 +370,7 @@ export async function getPlayPoints(
 ): Promise<PlayPoint[]> {
     return query<PlayPoint>(
         `SELECT ${TIME_POINT_SQL}, track_name AS track, artist_name AS artist
-         FROM ${tableWithin('plays', dateRange)}
+         FROM ${tableWithin('play_records', dateRange)}
          WHERE source = ?
          ORDER BY timestamp`,
         [source]
@@ -396,7 +396,7 @@ export async function getArtistMonths(
             artist_name AS name,
             CAST(DATE_TRUNC('month', date)::DATE AS VARCHAR) AS month,
             ${measureSql(measure)} AS value
-         FROM ${tableWithin('plays', dateRange)}
+         FROM ${tableWithin('play_records', dateRange)}
          ${whereClause(['source = ?', 'artist_name IS NOT NULL', ...measureConditions(measure)])}
          GROUP BY ALL
          ORDER BY month, value DESC, name`,
@@ -414,11 +414,11 @@ export async function getListeningDays(
     dateRange?: DateRange
 ): Promise<DayAmount[]> {
     return query<DayAmount>(
-        `SELECT CAST(plays.date AS VARCHAR) AS date, ${measureSql(measure)} AS value
-         FROM ${tableWithin('plays', dateRange)}
+        `SELECT CAST(play_records.date AS VARCHAR) AS date, ${measureSql(measure)} AS value
+         FROM ${tableWithin('play_records', dateRange)}
          ${whereClause(['source = ?', ...measureConditions(measure)])}
-         GROUP BY plays.date
-         ORDER BY plays.date`,
+         GROUP BY play_records.date
+         ORDER BY play_records.date`,
         [source]
     );
 }
@@ -434,7 +434,7 @@ export async function getListeningWeek(
             DAYOFWEEK(timestamp) AS dow,
             HOUR(timestamp) AS hour,
             ${measureSql(measure)} AS value
-         FROM ${tableWithin('plays', dateRange)}
+         FROM ${tableWithin('play_records', dateRange)}
          ${whereClause(['source = ?', ...measureConditions(measure)])}
          GROUP BY ALL
          ORDER BY dow, hour`,
@@ -465,7 +465,7 @@ export async function getDiscoveryCohorts(
     return query<DiscoveryCohort>(
         `WITH named AS (
             SELECT *, ${trackKeySql()} AS track_key
-            FROM plays
+            FROM play_records
             WHERE source = $1 AND track_name IS NOT NULL
          ),
          dated AS (

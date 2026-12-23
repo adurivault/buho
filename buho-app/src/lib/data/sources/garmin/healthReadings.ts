@@ -4,6 +4,7 @@ import {
     localOffsetMinutes,
     makeTimestamp16Resolver,
 } from '#lib/data/formats/fit/units.ts';
+import type { OffsetAt } from './sleep';
 import type { HealthMetric, HealthReading } from '#lib/types/health.ts';
 import { wallClock, wallClockDate } from '#lib/utils/dates.ts';
 
@@ -55,6 +56,7 @@ export function collectHealthReadings(decoded: DecodedFit): HealthReading[] {
     const push = (metric: HealthMetric, ms: number | null, value: number | null) => {
         if (ms == null || value == null || isSentinel(metric, value)) return;
         out.push({
+            source: 'garmin',
             timestamp: wallClock(ms, offsetMinutes),
             date: wallClockDate(ms, offsetMinutes),
             metric,
@@ -103,4 +105,29 @@ export function healthReadingsFromFiles(files: DecodedFit[]): HealthReading[] {
     }
 
     return [...seen.values()];
+}
+
+/**
+ * Heart rate variability, which a watch writes in files of its own: the RMSSD of
+ * every five minutes of the night, in milliseconds. They carry no local clock, so
+ * the offset comes from the monitoring files around them.
+ */
+export function hrvReadingsFromFiles(files: DecodedFit[], offsetAt: OffsetAt): HealthReading[] {
+    return files.flatMap(({ hrvValueMesgs }) =>
+        hrvValueMesgs.flatMap((mesg) => {
+            const ms = dateMs(mesg.timestamp);
+            const value = num(mesg.value);
+            if (ms === null || value === null || value <= 0) return [];
+            const offset = offsetAt(ms);
+            return [
+                {
+                    source: 'garmin',
+                    timestamp: wallClock(ms, offset),
+                    date: wallClockDate(ms, offset),
+                    metric: 'hrv_rmssd' as const,
+                    value,
+                },
+            ];
+        })
+    );
 }

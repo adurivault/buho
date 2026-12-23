@@ -1,3 +1,5 @@
+import { pieces } from '#lib/data/formats/jsonItems.ts';
+import type { SleepStretch } from '#lib/types/sleep.ts';
 import type { HealthReading } from '#lib/types/health.ts';
 import type { GaitReading, StepPacket } from '#lib/types/steps.ts';
 import type { ActivityRow } from '#lib/types/googleActivity.ts';
@@ -17,6 +19,12 @@ export interface ImportEntry {
     /** Basename, e.g. "message_1.json". */
     name: string;
     /**
+     * The zip it came out of, by name and without the extension. For the exports
+     * that say something only there: an iPhone's WhatsApp chat is a `_chat.txt`,
+     * and who it is with is the zip's name.
+     */
+    archive?: string;
+    /**
      * The first `length` characters, for routing.
      *
      * Routing sniffs *every* entry in the drop, so this must neither memoize nor
@@ -30,6 +38,16 @@ export interface ImportEntry {
     text(): Promise<string>;
     /** The raw bytes. Read once, by the parser that claimed the entry. */
     bytes(): Promise<Uint8Array>;
+    /**
+     * The raw bytes a piece at a time, for a file that may be too large to hold:
+     * read it with {@link chunksOf}. Absent from an entry already in memory.
+     */
+    chunks?(): AsyncIterable<Uint8Array>;
+}
+
+/** An entry's bytes a piece at a time, whether or not it can hand them out that way. */
+export async function* chunksOf(entry: ImportEntry): AsyncGenerator<Uint8Array> {
+    yield* entry.chunks?.() ?? pieces(await entry.bytes());
 }
 
 /**
@@ -62,6 +80,7 @@ export interface ParsedRows {
     gait?: GaitReading[];
     /** Heart rate, stress and breathing. */
     health?: HealthReading[];
+    sleep?: SleepStretch[];
     photos?: PhotoRow[];
     /** The people's faces in those photos, with what Photos guessed about each. */
     photoFaces?: PhotoFace[];

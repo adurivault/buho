@@ -29,6 +29,7 @@
     import { formatKm, percent, plural } from '#lib/utils/format.ts';
     import {
         arcItemListing,
+        dawarichPointListing,
         dayKm,
         garminRecordListing,
         gpxListing,
@@ -41,7 +42,7 @@
 
     /**
      * What a recorder of tracks writes: a Garmin watch's activity files, a
-     * Strava archive, or Arc Timeline's log of a life. Three parts: the file
+     * Strava archive, or the log of a life, Arc Timeline's or Dawarich's. Three parts: the file
      * and one point of it, one day of points, then every outing or trip, by
      * what it was, how fast it went, and the days it filled.
      *
@@ -56,13 +57,17 @@
 
     let { source }: Props = $props();
 
-    /** Arc logs a life, visits and trips; Garmin and Strava record outings. */
+    /** Arc and Dawarich log a life, stays and trips; Garmin and Strava record outings. */
     const arc = $derived(source === 'arc');
+    const allDay = $derived(source === 'arc' || source === 'dawarich');
 
     const STEPS = $derived(
-        arc
+        allDay
             ? [
-                  { id: 'positions-file', title: 'Visits and trips' },
+                  {
+                      id: 'positions-file',
+                      title: arc ? 'Visits and trips' : 'One line per position',
+                  },
                   { id: 'positions-day', title: 'One day' },
                   { id: 'positions-days', title: 'Every trip' },
               ]
@@ -78,6 +83,7 @@
         garmin: { label: 'A record of an activity file, decoded', lines: garminRecordListing },
         strava: { label: 'A point of a GPX file', lines: gpxListing },
         arc: { label: 'A trip of an Arc export', lines: arcItemListing },
+        dawarich: { label: 'A point of a Dawarich export', lines: () => dawarichPointListing },
     };
     const listing = $derived(LISTINGS[source]);
 
@@ -113,7 +119,7 @@
 <GuideShell
     {guide}
     steps={STEPS}
-    unit={arc ? { one: 'of trips', many: 'of trips' } : { one: 'of tracks', many: 'of tracks' }}
+    unit={allDay ? { one: 'of trips', many: 'of trips' } : { one: 'of tracks', many: 'of tracks' }}
     format={formatKm}
 >
     {#snippet lede()}
@@ -123,6 +129,9 @@
         {:else if source === 'strava'}
             Strava keeps every activity you recorded or added, as the file it came in: a point every
             few seconds, each with its time.
+        {:else if source === 'dawarich'}
+            Dawarich keeps your location history on a server of your own. An app on your phone sends
+            it a position every few seconds while you move, and the export hands them all back.
         {:else}
             Arc Timeline, an iPhone app, records where you go all day: the places you stay and the
             trips between them, with a location every few seconds.
@@ -143,6 +152,12 @@
                     of them gzipped. A point of a GPX file looks like this{#if blank || ready}, and
                         there are <GuideValue value={() => summary!.points.toLocaleString()} />
                         here{/if}:
+                {:else if source === 'dawarich'}
+                    The export has one line per position, in a file per month, or a single GeoJSON
+                    file when you ask for a period{#if blank || ready}:
+                        <GuideValue value={() => summary!.points.toLocaleString()} /> positions here,
+                        once those a few steps apart are left out{/if}. One of them, short of twenty
+                    more fields:
                 {:else}
                     Arc exports one JSON file per month, or per day, with a list of timeline items,
                     each a visit or a trip{#if blank || ready}:
@@ -163,6 +178,22 @@
                     phone was moving. A walk of ten minutes has more of them than a map can show, so
                     this guide reads one every 30 seconds or 200 metres{#if blank || ready}:
                         <GuideValue value={() => summary!.points.toLocaleString()} /> in all{/if}.
+                </p>
+            {:else if source === 'dawarich'}
+                <p>
+                    A position comes with whatever the phone knew at that moment, down to the
+                    battery it had left and the Wi-Fi it was on. What it does not have is the time
+                    of day: the instant is there, the time zone is not, so the clock is worked out
+                    from where you were.
+                </p>
+                <p>
+                    Nothing says where you stayed either. A phone at rest sends nothing, so the
+                    stays are the silences: five minutes or more without a position, both ends of it
+                    within a kilometre{#if blank || ready}. There are
+                        <GuideValue value={() => summary!.visits.toLocaleString()} /> here{/if}.
+                    Dawarich also suggests visits and trips of its own, which are in the archive and
+                    not in this guide. Nor are the positions it copied from an old Google Timeline:
+                    their own export says more.
                 </p>
             {:else}
                 <p>
@@ -188,9 +219,10 @@
                     <GuideValue value={() => dayPoints.length.toLocaleString()} />
                     {plural(dayPoints.length, 'point')} and
                     <GuideValue value={() => formatKm(dayKm(dayPoints))} /> on the day shown{/if}.
-                {#if arc}
-                    On the line, the long marks are visits, from arrival to departure, and the ticks
-                    are the samples of the trips between them.
+                {#if allDay}
+                    On the line, the long marks are {arc ? 'visits' : 'stays'}, from arrival to
+                    departure, and the ticks are the {arc ? 'samples' : 'positions'} of the trips between
+                    them.
                 {:else}
                     On the line, each tick is a point; the gaps are the hours between outings.
                 {/if}
@@ -202,10 +234,10 @@
             placeholderHeight={460}
             bare
         >
-            <DayPath points={dayPoints} marks={trackMarks(dayPoints)} />
+            <DayPath points={dayPoints} marks={trackMarks(dayPoints, arc ? 'A visit' : 'A stay')} />
         </GuideFigure>
 
-        {#if !arc}
+        {#if !allDay}
             <div class="guide-prose">
                 <p>
                     Each point also has what the watch or the phone measured there: its speed, and
@@ -239,6 +271,21 @@
                         here, mostly <GuideValue value={() => kinds[0].label.toLowerCase()} />, <GuideValue
                             value={() => kinds[0].figure}
                         />{/if}.
+                {:else if source === 'dawarich'}
+                    A trip here is a series of positions with no gap longer than {OUTING_GAP_MINUTES}
+                    minutes, on foot or by train alike, since the export never says how you moved{#if blank || ready}:
+                        <GuideValue value={() => summary!.outings.toLocaleString()} />
+                        {plural(summary?.outings, 'trip')}, and
+                        <GuideValue value={() => formatKm(summary!.km)} /> in all{/if}.
+                    {#if blank || (ready && longest)}
+                        The longest is
+                        <GuideValue value={() => formatKm(longest!.km)} />, on
+                        <GuideValue value={() => formatDay(longest!.date)} />, in
+                        <GuideValue value={() => formatHoursMinutes(longest!.seconds)} />.
+                        {#if ready && longest}
+                            <ShowDay date={longest.date} />
+                        {/if}
+                    {/if}
                 {:else}
                     Each activity names its sport{#if blank || (ready && kinds.length > 0)}:
                         <GuideValue value={() => kinds.length.toLocaleString()} />
@@ -259,22 +306,25 @@
             </p>
         </div>
 
-        <GuideFigure
-            caption={arc ? 'Trips by activity, in kilometres.' : 'Outings by sport, in kilometres.'}
-            ready={kinds.length > 0}
-            empty={arc ? 'No trip here.' : 'No outing here.'}
-            placeholderHeight={260}
-        >
-            <RankedBars rows={kinds} label={arc ? 'Trips by activity' : 'Outings by sport'} />
-        </GuideFigure>
+        {#if source !== 'dawarich'}
+            <GuideFigure
+                caption={arc
+                    ? 'Trips by activity, in kilometres.'
+                    : 'Outings by sport, in kilometres.'}
+                ready={kinds.length > 0}
+                empty={arc ? 'No trip here.' : 'No outing here.'}
+                placeholderHeight={260}
+            >
+                <RankedBars rows={kinds} label={arc ? 'Trips by activity' : 'Outings by sport'} />
+            </GuideFigure>
+        {/if}
 
         <div class="guide-prose">
             <p>
-                Between two points, the distance and the time give a speed, and each {arc
-                    ? 'activity'
-                    : 'sport'} has its own range: {arc
-                    ? 'walking, cycling and driving make separate peaks'
-                    : 'running, cycling and walking make separate peaks'}{#if blank || (ready && speeds!.totalLegs > 0)}.
+                Between two points, the distance and the time give a speed, and {#if source === 'dawarich'}that
+                    gives the way of moving away: walking, cycling and driving make separate peaks{:else if arc}each
+                    activity has its own range: walking, cycling and driving make separate peaks{:else}each
+                    sport has its own range: running, cycling and walking make separate peaks{/if}{#if blank || (ready && speeds!.totalLegs > 0)}.
                     Half of the points here are under
                     <GuideValue
                         value={() => `${Math.round(speeds!.medianKmh).toLocaleString()} km/h`}
@@ -295,8 +345,8 @@
 
         <div class="guide-prose">
             <p>
-                Day by day, the {arc ? 'trips' : 'outings'} add up to the squares below, darker the farther
-                you went.
+                Day by day, the {allDay ? 'trips' : 'outings'} add up to the squares below, darker the
+                farther you went.
                 {#if blank || (ready && farthest && farthest!.value > 0)}
                     The most ground covered in a day is
                     <GuideValue value={() => formatKm(farthest!.value)} />, on

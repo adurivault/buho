@@ -5,7 +5,7 @@
     import Shot from '#lib/components/Shot.svelte';
     import type { DataModule } from '#lib/data/modules.ts';
     import { sourcesFilling } from '#lib/data/sources/catalog.ts';
-    import { moduleShots } from '#lib/shots.ts';
+    import { MODULE_SHOTS } from '#lib/shots.ts';
     import { exploreAnyway } from '#lib/stores/deviceStore.svelte.ts';
     import BigScreenNote from './BigScreenNote.svelte';
 
@@ -27,8 +27,6 @@
 
     let { module }: Props = $props();
 
-    const shots = $derived(moduleShots(module.id));
-
     function anyway() {
         trackEvent('explore-anyway', { surface: 'explorer-poster', module: module.id });
         exploreAnyway();
@@ -46,14 +44,12 @@
     </section>
 
     <!-- The page as captured, uncropped, as the home's tile shows it. -->
-    {#if shots}
-        <figure class="picture">
-            <Shot
-                shot={shots.page}
-                alt="The {module.label.toLowerCase()} explorer on a computer, drawn from demo data"
-            />
-        </figure>
-    {/if}
+    <figure class="picture">
+        <Shot
+            shot={MODULE_SHOTS[module.id].page}
+            alt="The {module.label.toLowerCase()} explorer on a computer, drawn from demo data"
+        />
+    </figure>
 
     <ModuleFeeds sources={sourcesFilling(module.id)} />
 

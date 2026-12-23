@@ -154,7 +154,7 @@ describe('AppSidebar', () => {
             'From WhatsApp, iMessage, Telegram, Messenger or Instagram',
             'From Google Takeout',
             'From Apple Health or Garmin Connect',
-            'From Garmin Connect',
+            'From Apple Health or Garmin Connect',
             'From Apple Photos',
         ]);
     });

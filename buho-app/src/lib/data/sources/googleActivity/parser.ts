@@ -1,6 +1,7 @@
 import { localDate, localTimestamp } from '#lib/utils/dates.ts';
 import type { ActivityRow, RawMyActivityEntry } from '#lib/types/googleActivity.ts';
-import type { ImportEntry, SourceParser, ParsedRows } from '../types';
+import { forEachJsonItem } from '#lib/data/formats/jsonItems.ts';
+import { chunksOf, type ImportEntry, type SourceParser, type ParsedRows } from '../types';
 
 /**
  * Local wall-clock rendering, "YYYY-MM-DD HH:MM:SS".
@@ -212,20 +213,17 @@ export const googleActivityParser: SourceParser = {
     async parse(entries: ImportEntry[]): Promise<ParsedRows> {
         const rows: ActivityRow[] = [];
 
-        // One file at a time, and nothing kept from it beyond the rows: a single
-        // service file runs to tens of megabytes, and a full export holds several.
+        // One entry at a time, and nothing kept beyond the rows: a service's file
+        // can run to hundreds of megabytes, more than a string can hold.
         for (const entry of entries) {
-            let parsed: unknown;
             try {
-                parsed = JSON.parse(await entry.text());
-            } catch {
-                continue; // a damaged service file shouldn't sink the whole export
-            }
-            if (!Array.isArray(parsed)) continue;
-
-            for (const raw of parsed as RawMyActivityEntry[]) {
-                const row = parseActivityEntry(raw);
-                if (row) rows.push(row);
+                await forEachJsonItem(chunksOf(entry), (raw) => {
+                    const row = parseActivityEntry(raw as RawMyActivityEntry);
+                    if (row) rows.push(row);
+                });
+            } catch (error) {
+                // A damaged service file shouldn't sink the whole export.
+                console.warn(`Could not read "${entry.path}":`, error);
             }
         }
 

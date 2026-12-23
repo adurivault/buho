@@ -10,7 +10,7 @@ import type { RawTimelineEntry } from '#lib/data/sources/googleTimeline/types.ts
 import type { DayMark } from '#lib/components/guide/DayLine.svelte';
 import type { DayCurve } from '#lib/components/guide/DayCurves.svelte';
 import type { RankedRow } from '#lib/components/guide/RankedBars.svelte';
-import { jsonLines, type RecordLine } from './jsonListing';
+import { annotate, jsonLines, type RecordLine } from './jsonListing';
 import {
     buildPathHierarchy,
     pathRows,
@@ -280,10 +280,41 @@ export function arcItemListing(): RecordLine[] {
         stepHz: 'Steps a second',
         horizontalAccuracy: 'How sure, in metres',
     };
-    return lines.map((line) =>
-        line.key && notes[line.key] ? { ...line, note: notes[line.key] } : line
-    );
+    return annotate(lines, notes);
 }
+
+/** One position of a Dawarich archive, a third of its fields. Invented. */
+export const dawarichPointListing: RecordLine[] = annotate(
+    jsonLines({
+        timestamp: 1710399731,
+        latitude: '48.8566',
+        longitude: '2.3522',
+        accuracy: 8,
+        altitude: '35.2',
+        velocity: '1.4',
+        battery: 64,
+        battery_status: 'unplugged',
+        ssid: 'Cafe guest',
+        city: 'Paris',
+        country_name: 'France',
+        tracker_id: 'phone',
+        topic: null,
+        anomaly: null,
+    }),
+    {
+        timestamp: 'When, in seconds since 1970, in UTC',
+        latitude: 'Where, as text…',
+        longitude: '…so that no decimal is lost',
+        accuracy: 'How sure, in metres',
+        velocity: 'Metres a second: 5 km/h',
+        battery: 'What the phone had left, in percent',
+        ssid: 'The Wi-Fi it was on',
+        city: 'Looked up by Dawarich afterwards',
+        tracker_id: 'Which phone sent it',
+        topic: '“Google Maps…” for one copied from a Timeline',
+        anomaly: 'true when Dawarich finds it impossible',
+    }
+);
 
 /* --- outings, days and curves ------------------------------------------------------- */
 
@@ -346,16 +377,16 @@ export function trackCurves(points: TrackPoint[]): DayCurve[] {
 
 /**
  * A day of fixes and visits as marks on its line: a visit spans its stay, a
- * fix is a tick, each with what it was.
+ * fix is a tick, each with what it was. `stay` is the export's word for one.
  */
-export function trackMarks(points: TrackPoint[]): DayMark[] {
+export function trackMarks(points: TrackPoint[], stay = 'A visit'): DayMark[] {
     return points.map((point, index) => ({
         id: String(index),
         start: point.minute,
         ...(point.stationary ? { end: Math.min(1440, point.minute + point.seconds / 60) } : {}),
         title: point.at.slice(11, 16),
         lines: point.stationary
-            ? [`A visit, ${formatHoursMinutes(point.seconds)}`, geoString(point)]
+            ? [`${stay}, ${formatHoursMinutes(point.seconds)}`, geoString(point)]
             : [
                   geoString(point),
                   ...(point.kmh === null ? [] : [`${Math.round(point.kmh).toLocaleString()} km/h`]),

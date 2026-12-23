@@ -126,7 +126,7 @@ describe('runImport', () => {
         const { h, calls } = hooks(['listening', 'messages']);
         await runImport([entry('a')], h);
 
-        expect(db.dropTable).toHaveBeenCalledWith('plays');
+        expect(db.dropTable).toHaveBeenCalledWith('play_records');
         expect(db.dropTable).not.toHaveBeenCalledWith('messages');
         expect(calls.replaced).toEqual(['listening']);
     });
@@ -140,7 +140,7 @@ describe('runImport', () => {
         drop.result.activity = [{}];
         drop.result.positions = [segment('garmin')];
         drop.result.steps = [{ source: 'garmin' }];
-        drop.result.health = [{}];
+        drop.result.health = [{ source: 'garmin' }];
 
         const { h, calls } = hooks([
             'listening',
@@ -160,7 +160,7 @@ describe('runImport', () => {
         ]) {
             expect(db.dropTable).toHaveBeenCalledWith(table);
         }
-        expect(db.dropTable).not.toHaveBeenCalledWith('plays');
+        expect(db.dropTable).not.toHaveBeenCalledWith('play_records');
         expect(db.dropTable).not.toHaveBeenCalledWith('messages');
         expect(calls.replaced).toEqual(['activity', 'positions', 'steps', 'health']);
     });
@@ -174,7 +174,7 @@ describe('runImport', () => {
         const { h } = hooks(['steps']);
         await runImport([entry('a')], h);
 
-        expect(order.slice(0, 2)).toEqual(['drop step_packets', 'insert']);
+        expect(order.slice(0, 3)).toEqual(['drop step_packets', 'drop gait_readings', 'insert']);
     });
 
     it('leaves a table of real rows alone', async () => {
@@ -200,7 +200,7 @@ describe('runImport', () => {
     });
 
     it('accepts a drop that holds nothing but heart rates', async () => {
-        drop.result.health = [{}, {}];
+        drop.result.health = [{ source: 'garmin' }, { source: 'garmin' }];
 
         const { h } = hooks();
         const { report } = await runImport([entry('a')], h);

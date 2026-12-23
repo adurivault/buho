@@ -1,9 +1,19 @@
+import { redirect } from '@sveltejs/kit';
+import { resolve } from '$app/paths';
+import { mainGuide } from '#lib/guide/guides.ts';
+import { dataStore } from '#lib/stores/dataStore.svelte.ts';
+
 /**
- * Rendered on the server, like `/` and `/sources`.
+ * The way into the steps guides, one per source: the one for the source with
+ * the most steps loaded, or Garmin's before any are.
  *
- * The guide's charts draw counters that only exist in the tab, but its prose
- * says how a Garmin watch counts steps, which is worth finding before you
- * have an export. Prerendered with nothing loaded, the page is that prose;
- * the charts join it once an export is dropped.
+ * Rendered on the server like the guides themselves, where nothing is loaded:
+ * prerendered, this address is a redirect to the Garmin guide. In the tab,
+ * after an import, the sidebar's Guide opens the guide that reads it.
  */
 export const ssr = true;
+
+export function load() {
+    const source = mainGuide('steps', dataStore.rowsBySource('steps'));
+    redirect(307, resolve('/steps/guide/[source]', { source }));
+}

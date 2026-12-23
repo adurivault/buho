@@ -4,13 +4,14 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { scalar, storeColumns, useHeadlessEngine } from './headless.testutil';
 import { PLAYS_TABLE, dropTable, insertRows, query } from './index';
+import { removeSource } from '../queries/inventory';
 import { trackKeySql } from '../sql/trackKey';
 import type { Play } from '#lib/types/play.ts';
 
 useHeadlessEngine();
 
 interface PlaySeed {
-    source: 'spotify' | 'deezer';
+    source: 'spotify' | 'deezer' | 'lastfm';
     /** "2024-05-01 10:00:00" — a naive wall clock, as the app stores it. */
     at: string;
     track: string;
@@ -58,7 +59,7 @@ const playCounts = async () =>
         (row) => row.playCount
     );
 
-beforeEach(() => dropTable('plays'));
+beforeEach(() => dropTable('play_records'));
 
 describe('the play counters', () => {
     it('numbers a track chronologically', async () => {
@@ -186,5 +187,82 @@ describe('a play whose duration Deezer never recorded', () => {
         expect(await count()).toBe(2);
         expect(await scalar('SELECT SUM(ms_played) FROM plays')).toBe(60_000);
         expect(await count('ms_played IS NULL')).toBe(1);
+    });
+});
+
+describe('a scrobble of a play another export has', () => {
+    const scrobble = (at: string, track = 'A', artist = 'X'): PlaySeed => ({
+        source: 'lastfm',
+        at,
+        track,
+        artist,
+        msPlayed: null,
+    });
+    /** Spotify dates a play from its end: this one started at 10:00. */
+    const PLAY: PlaySeed = {
+        source: 'spotify',
+        at: '2024-05-01 10:03:00',
+        track: 'A',
+        artist: 'X',
+    };
+
+    it('counts once, whichever export came first', async () => {
+        await importDrop([scrobble('2024-05-01 10:00:02')]);
+        expect(await count()).toBe(1);
+        await importDrop([PLAY]);
+        expect(await count()).toBe(1);
+        expect(await count("source = 'spotify'")).toBe(1);
+        expect(await playCounts()).toEqual([1]);
+        expect(await scalar('SELECT COUNT(*) FROM play_records')).toBe(2);
+    });
+
+    it('is recognised from its start alone, however the song is named', async () => {
+        await importDrop([PLAY, scrobble('2024-05-01 10:00:04', 'Another name', 'X feat. Y')]);
+        expect(await count()).toBe(1);
+    });
+
+    it('is recognised by its title when the song was paused on the way', async () => {
+        // Twenty minutes went by between the start and the end of three minutes listened.
+        await importDrop([
+            { ...PLAY, at: '2024-05-01 10:23:00', track: 'A - Remastered 2011' },
+            scrobble('2024-05-01 10:00:00', 'A (Remastered)'),
+        ]);
+        expect(await count()).toBe(1);
+    });
+
+    it('is recognised whichever end of the play Deezer dated', async () => {
+        await importDrop([
+            { ...PLAY, source: 'deezer', at: '2024-05-01 10:00:00' },
+            scrobble('2024-05-01 10:00:01'),
+            { ...PLAY, source: 'deezer', at: '2024-05-02 10:03:00' },
+            scrobble('2024-05-02 10:00:01'),
+        ]);
+        expect(await count()).toBe(2);
+    });
+
+    it('stays when no other export has the play', async () => {
+        await importDrop([
+            PLAY,
+            // Another song in the middle of it, the same song later that day.
+            scrobble('2024-05-01 10:01:30', 'B'),
+            scrobble('2024-05-01 15:00:00'),
+        ]);
+        expect(await count()).toBe(3);
+        expect(await playCounts()).toEqual([1, 1, 2]);
+    });
+
+    it('is not taken for a play skipped before it began', async () => {
+        await importDrop([
+            { ...PLAY, at: '2024-05-01 10:00:00', msPlayed: 0 },
+            scrobble('2024-05-01 10:00:02'),
+        ]);
+        expect(await count("source = 'lastfm'")).toBe(1);
+    });
+
+    it('comes back when that export is removed', async () => {
+        await importDrop([PLAY, scrobble('2024-05-01 10:00:02')]);
+        await removeSource('spotify');
+        expect(await count()).toBe(1);
+        expect(await playCounts()).toEqual([1]);
     });
 });

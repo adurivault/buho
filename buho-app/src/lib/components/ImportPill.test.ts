@@ -55,7 +55,9 @@ describe('ImportPill', () => {
 
     it('offers no sample for a module that has none', () => {
         device.showcase = true;
-        render(ImportPill, { props: { module: moduleById('photos') } });
+        render(ImportPill, {
+            props: { module: { ...moduleById('photos'), hasDemo: undefined } },
+        });
 
         expect(screen.queryByRole('button', { name: /Load demo data/i })).not.toBeInTheDocument();
     });

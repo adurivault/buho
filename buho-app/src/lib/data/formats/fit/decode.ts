@@ -1,10 +1,10 @@
 /**
  * Reading Garmin's binary `.fit` files with the official SDK.
  *
- * A Garmin export is ~10k of these, and only two kinds matter: `activity` files
- * hold GPS tracks, `monitoringB` files hold the all-day step counters. Sleep,
- * HRV and respiration files are the majority by count; the parsers drop them by
- * `fileType`.
+ * A Garmin export is ~10k of these, and few kinds matter: `activity` files hold
+ * GPS tracks, `monitoringB` files the all-day step counters, and a kind the
+ * profile has no name for, heart rate variability. The rest is the majority by
+ * count; the parsers drop it.
  */
 
 /** A decoded message, keyed by the SDK's camelCase field names. */
@@ -27,6 +27,8 @@ export interface DecodedFit {
     stressLevelMesgs: FitMesg[];
     respirationRateMesgs: FitMesg[];
     monitoringHrDataMesgs: FitMesg[];
+    /** Heart rate variability, five minutes at a time, in the files watches that track it write. */
+    hrvValueMesgs: FitMesg[];
 }
 
 type SdkModule = typeof import('@garmin/fitsdk');
@@ -76,9 +78,10 @@ export async function decodeFit(bytes: Uint8Array): Promise<DecodedFit | null> {
         stressLevelMesgs: (messages.stressLevelMesgs ?? []) as FitMesg[],
         respirationRateMesgs: (messages.respirationRateMesgs ?? []) as FitMesg[],
         monitoringHrDataMesgs: (messages.monitoringHrDataMesgs ?? []) as FitMesg[],
+        hrvValueMesgs: (messages.hrvValueMesgs ?? []) as FitMesg[],
     };
 }
 
-/** The two file kinds Buho reads; everything else in the export is skipped. */
+/** The file kinds read by name. */
 export const FIT_ACTIVITY = 'activity';
 export const FIT_MONITORING = 'monitoringB';

@@ -84,7 +84,7 @@ describe('failureReason', () => {
     });
 
     it('reads the code structurally, so a worker boundary does not lose it', () => {
-        expect(failureReason({ code: 'zip-too-large', message: 'nope' })).toBe('zip-too-large');
+        expect(failureReason({ code: 'zip-unsupported', message: 'nope' })).toBe('zip-unsupported');
         // Anything else carrying a `code` is not one of ours.
         expect(failureReason({ code: 'ENOENT' })).toBe('unknown');
     });

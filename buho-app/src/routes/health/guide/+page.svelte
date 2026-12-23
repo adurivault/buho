@@ -12,11 +12,11 @@
         getHealthSlots,
         SLOT_MINUTES,
     } from '#lib/data/queries/healthQueries.ts';
-    import { HEALTH_METRICS } from '#lib/types/health.ts';
     import { clock, formatDay } from '#lib/utils/dates.ts';
     import {
         EXAMPLE_EVERY,
         EXAMPLE_RHYTHM,
+        GUIDE_METRICS,
         RHYTHM_MINUTES,
         dayCurves,
         formatEvery,
@@ -66,7 +66,7 @@
         read: (range) => ({
             summary: getHealthSummary(range),
             history: getHealthDays(),
-            metrics: getHealthMetrics(range),
+            metrics: getHealthMetrics(range, 'garmin'),
             extremes: getHeartExtremes(range),
         }),
         holds: ({ summary }) => summary.signals.length > 0,
@@ -78,7 +78,7 @@
 
     /** The signals in reading order, as the summary found them. */
     const signals = $derived(
-        HEALTH_METRICS.map((metric) =>
+        GUIDE_METRICS.map((metric) =>
             summary?.signals.find((signal) => signal.metric === metric.id)
         ).filter((signal) => signal !== undefined)
     );
@@ -86,7 +86,7 @@
     /** How often each signal is written, in words; a placeholder for each before any export. */
     const rhythm = $derived(
         blank
-            ? HEALTH_METRICS.map((metric) => ({
+            ? GUIDE_METRICS.map((metric) => ({
                   metric: metric.id,
                   label: metricLabel(metric.id).toLowerCase(),
                   every: null as string | null,
@@ -127,12 +127,13 @@
     const grids = guide.alongside<SignalGrid | null>(
         null,
         () => metric,
-        async (range) => buildSignalGrid(await getHealthSlots(metric, range), SLOT_MINUTES)
+        async (range) =>
+            buildSignalGrid(await getHealthSlots(metric, range, 'garmin'), SLOT_MINUTES)
     );
     const grid = $derived(grids.value);
 
     const metricOptions = $derived<MeasureOption[]>(
-        HEALTH_METRICS.filter((option) => metrics.some((m) => m.metric === option.id)).map(
+        GUIDE_METRICS.filter((option) => metrics.some((m) => m.metric === option.id)).map(
             (option) => ({ key: option.id, label: option.label })
         )
     );

@@ -45,6 +45,8 @@ export interface TableSpec<Row> {
     schema: string;
     /** The columns an import provides, comma-separated. */
     columns: string;
+    /** The type of each of them, by name. */
+    types: Record<string, SqlType>;
     /** Row → the JSON object DuckDB reads, keyed by column name. */
     toRecord: (row: Row) => Record<string, unknown>;
     /** Move the staged rows with no twin already stored into the table. */
@@ -79,6 +81,7 @@ export function defineTable<Row>() {
             table,
             schema: definitions.map((definition) => definition.join(' ')).join(', '),
             columns,
+            types: Object.fromEntries(fields.map(({ name, type }) => [name, type])),
             toRecord: (row) =>
                 Object.fromEntries(fields.map(({ name, read }) => [name, read(row)])),
             mergeSql: (target, staging) => `
@@ -129,17 +132,38 @@ async function insertBatches<Row>(spec: TableSpec<Row>, into: string, rows: Row[
  */
 export async function insertRows<Row>(spec: TableSpec<Row>, rows: Row[]): Promise<void> {
     if (rows.length === 0) return;
-    await createTable(spec.table, spec.schema);
-    const staging = `${spec.table}_incoming`;
+    await mergeInto([spec], ([staging]) => insertBatches(spec, staging, rows));
+}
 
-    await query(`CREATE OR REPLACE TEMP TABLE ${staging} (${spec.schema})`);
+/** What of a table it takes to add rows to it, whatever its rows are. */
+type Mergeable = Pick<
+    TableSpec<never>,
+    'table' | 'schema' | 'mergeSql' | 'rowId' | 'afterChange' | 'types'
+>;
+
+/**
+ * Add to several tables at once: `fill` is given a staging table for each, in
+ * order, and nothing reaches the real ones unless it filled them all.
+ */
+export async function mergeInto(
+    specs: Mergeable[],
+    fill: (stagings: string[]) => Promise<void>
+): Promise<void> {
+    const stagings = specs.map(({ table }) => `${table}_incoming`);
     try {
-        await insertBatches(spec, staging, rows);
-        await query(spec.mergeSql(spec.table, staging));
+        for (const [i, { schema }] of specs.entries()) {
+            await query(`CREATE OR REPLACE TEMP TABLE ${stagings[i]} (${schema})`);
+        }
+        await fill(stagings);
+        for (const [i, spec] of specs.entries()) {
+            await createTable(spec.table, spec.schema);
+            await query(spec.mergeSql(spec.table, stagings[i]));
+            await query(`DROP TABLE ${stagings[i]}`);
+        }
     } finally {
-        await query(`DROP TABLE IF EXISTS ${staging}`);
+        for (const staging of stagings) await query(`DROP TABLE IF EXISTS ${staging}`);
     }
-    await refreshDerived(spec);
+    for (const spec of specs) await refreshDerived(spec);
 }
 
 /** Write a table whole, in place of whatever it held. */

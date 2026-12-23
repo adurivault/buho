@@ -1,5 +1,7 @@
-import { forgetLibraries } from '#lib/data/sources/applePhotos/previews.ts';
+import { forgetLibraries, forgetSampleLibrary } from '#lib/data/sources/applePhotos/previews.ts';
 import { entriesFromFileList } from '#lib/data/import/entries.ts';
+import { writeSession } from '#lib/data/import/session.ts';
+import { downloadBlob, exportFilename } from '#lib/export/share.ts';
 import {
     runImport,
     importEventProps,
@@ -15,6 +17,8 @@ import {
     type LoadedSource,
     type SourceCount,
 } from '#lib/data/queries/inventory.ts';
+import { setOwner } from '#lib/data/queries/owner.ts';
+import type { Network } from '#lib/types/messages.ts';
 import { getListeningDateBounds } from '#lib/data/queries/common.ts';
 import * as db from '#lib/data/db/index.ts';
 import { explorerFilters } from '#lib/stores/explorerFilters.svelte.ts';
@@ -117,10 +121,38 @@ class DataStore {
      * count — it comes back with one click.
      */
     get holdsOwnData(): boolean {
-        if (this.loading) return true;
-        return Object.entries(this.loaded).some(
-            ([module, loaded]) => loaded && !this.demoModules[module as ModuleId]
-        );
+        return this.isLoading || this.ownModules.length > 0;
+    }
+
+    /** The modules holding the visitor's own rows rather than the sample. */
+    readonly ownModules = $derived(
+        DATA_MODULES.map((module) => module.id).filter(
+            (id) => this.loaded[id] && !this.demoModules[id]
+        )
+    );
+
+    /** Whether something changed since the visitor last had it all in a file. */
+    private changed = $state(false);
+
+    /** Whether closing the tab would lose what is in no file of the visitor's. */
+    readonly unsaved = $derived(this.changed && this.ownModules.length > 0);
+
+    /** Keep everything loaded in one file, to be dropped back later (see `import/session.ts`). */
+    async saveSession() {
+        this.setLoading({ status: 'saving', message: 'Saving your session...', progress: 0 });
+        try {
+            const file = await writeSession(this.ownModules, (progress) => {
+                this.setLoading({ status: 'saving', message: 'Saving your session...', progress });
+            });
+            downloadBlob(file, exportFilename('session', 'buho'));
+            this.changed = false;
+            this.error = null;
+            this.loading = null;
+            trackEvent('session-save', { modules: this.ownModules.length });
+        } catch (e) {
+            console.error(e);
+            this.setError('Failed to save your session');
+        }
     }
 
     /** The sample was written into this module's table: say so, and open its views. */
@@ -144,6 +176,7 @@ class DataStore {
     private forgetSample(module: ModuleId) {
         this.demoModules[module] = false;
         explorerFilters[module].reset();
+        if (module === 'photos') forgetSampleLibrary();
     }
 
     /** These modules are about to be written to or emptied: stop what reads them. */
@@ -186,6 +219,7 @@ class DataStore {
         this.loading = null;
         this.error = null;
         this.lastImport = null;
+        this.changed = false;
         this.sources = [];
         geoEnrichment.reset();
         listeningMeasure.reset();
@@ -252,6 +286,7 @@ class DataStore {
 
             this.error = null;
             await this.rowsChanged(report.modules.map((m) => m.module));
+            if (!outcome.alreadySaved) this.changed = true;
             this.lastImport = report;
 
             this.setLoading({ status: 'done', message: 'Done', progress: 1 });
@@ -306,7 +341,7 @@ class DataStore {
         if (!this.demoModules[id]) return;
         await this.takeOut('Clearing the sample...', 'Failed to clear the sample', async () => {
             await this.rowsChanging([id]);
-            await db.dropTable(db.tableOf(id));
+            for (const { spec } of db.tablesOf(id)) await db.dropTable(spec.table);
             this.forgetSample(id);
             return [id];
         });
@@ -330,14 +365,35 @@ class DataStore {
         });
     }
 
+    /** Say which names are the reader's own on a messaging service (see `queries/owner.ts`). */
+    async setOwner(network: Network, names: string[]) {
+        await this.alter(
+            'Sorting out who wrote what...',
+            'Failed to change who you are',
+            async () => {
+                await setOwner(network, names);
+                return ['messages'];
+            }
+        );
+    }
+
     /** Run a removal behind the progress bar; `remove` returns the modules that lost rows. */
-    private async takeOut(message: string, failure: string, remove: () => Promise<ModuleId[]>) {
-        this.setLoading({ status: 'removing', message, progress: 0.3 });
-        try {
-            await db.initDuckDB();
-            await this.rowsChanged(await remove());
+    private takeOut(message: string, failure: string, remove: () => Promise<ModuleId[]>) {
+        return this.alter(message, failure, async () => {
+            const touched = await remove();
             // It described an import that no longer fully stands.
             this.lastImport = null;
+            return touched;
+        });
+    }
+
+    /** Change rows behind the progress bar; `change` returns the modules it touched. */
+    private async alter(message: string, failure: string, change: () => Promise<ModuleId[]>) {
+        this.setLoading({ status: 'changing', message, progress: 0.3 });
+        try {
+            await db.initDuckDB();
+            await this.rowsChanged(await change());
+            this.changed = true;
             this.error = null;
             this.loading = null;
         } catch (e) {
@@ -357,7 +413,10 @@ class DataStore {
         try {
             const next = noModules();
             for (const module of DATA_MODULES) {
-                if ((await db.countRows(db.tableOf(module.id))) > 0) next[module.id] = true;
+                for (const table of db.countedTables(module.id)) {
+                    if ((await db.countRows(table)) > 0) next[module.id] = true;
+                }
+                if (next[module.id]) await db.completeTables(module.id);
             }
             // Which measures the listening views can offer is a property of the
             // same rows and changes with them: a scrobbles export brings plays

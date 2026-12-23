@@ -1,15 +1,20 @@
 import type { DayAmount } from '#lib/data/queries/common.ts';
 import type { DayMark } from '#lib/components/guide/DayLine.svelte';
 import type { RankedRow } from '#lib/components/guide/RankedBars.svelte';
-import type { CadenceCount, DayPacket } from '#lib/data/queries/stepsGuideQueries.ts';
+import {
+    SPEED_BIN_KMH,
+    type CadenceCount,
+    type DayPacket,
+    type SpeedBin,
+} from '#lib/data/queries/stepsGuideQueries.ts';
 import { CADENCE_BANDS } from '#lib/data/queries/stepsQueries.ts';
 import type { RecordLine } from './jsonListing';
 import { percent } from '#lib/utils/format.ts';
 import { clock } from '#lib/utils/dates.ts';
 
 /**
- * What the steps guide works out before drawing, as plain functions over
- * plain rows, so each figure its prose quotes can be tested.
+ * What the steps guides work out before drawing, as plain functions over
+ * plain rows, so each figure their prose quotes can be tested.
  */
 
 /**
@@ -43,6 +48,56 @@ export function counterListing(): RecordLine[] {
     }));
 }
 
+/**
+ * One line of `export.xml`, its attributes laid out one to a line. Invented,
+ * and read by the parser in the tests.
+ */
+const HEALTH_RECORD = [
+    { text: '<Record', note: 'One record, on a single line of the file' },
+    {
+        text: ' type="HKQuantityTypeIdentifierStepCount"',
+        note: 'What was measured, by Apple’s name for it',
+    },
+    { text: ' sourceName="Sam’s iPhone"', note: 'The device, or the app, that wrote it' },
+    {
+        text: ' device="&lt;&lt;HKDevice: 0x3021&gt;, name:iPhone, model:iPhone&gt;"',
+        note: 'Missing for a copy made by another app',
+    },
+    { text: ' unit="count"' },
+    { text: ' startDate="2024-01-15 07:52:10 +0200"', note: 'When the window opened…' },
+    {
+        text: ' endDate="2024-01-15 08:01:44 +0200"',
+        note: '…and closed: nine and a half minutes later',
+    },
+    { text: ' value="812"/>', note: 'The steps counted in between' },
+];
+
+export const healthRecord = HEALTH_RECORD.map(({ text }) => text).join('');
+
+export const healthListing: RecordLine[] = HEALTH_RECORD.map(({ text, note }, index) => ({
+    indent: index === 0 ? 0 : 1,
+    value: text.trim(),
+    tone: 'plain',
+    note,
+}));
+
+/** The walking speeds as rows, each half kilometre an hour against the most common one. */
+export function speedRows(bins: SpeedBin[]): RankedRow[] {
+    const total = bins.reduce((sum, bin) => sum + bin.readings, 0);
+    const most = Math.max(0, ...bins.map((bin) => bin.readings));
+    const speed = (kmh: number) =>
+        kmh.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    return bins
+        .filter((bin) => bin.readings / total >= 0.005)
+        .map((bin) => ({
+            id: String(bin.from),
+            label: `${speed(bin.from)} to ${speed(bin.from + SPEED_BIN_KMH)} km/h`,
+            detail: null,
+            figure: percent(bin.readings / total),
+            share: bin.readings / most,
+        }));
+}
+
 /** Steps a minute across a window, spread evenly: the watch says no more than that. */
 export function stepsPerMinute(packet: DayPacket): number {
     return packet.steps / Math.max(1, packet.end - packet.start);
@@ -51,9 +106,10 @@ export function stepsPerMinute(packet: DayPacket): number {
 /**
  * A day's windows as bars, each spanning its window and standing as tall as
  * its steps a minute, against the day's busiest: the ones holding running
- * steps in ink, the rest pale.
+ * steps in ink, the rest pale. All in ink from a recorder that never tells
+ * running apart.
  */
-export function packetMarks(packets: DayPacket[]): DayMark[] {
+export function packetMarks(packets: DayPacket[], countsRunning = true): DayMark[] {
     const busiest = Math.max(0, ...packets.map(stepsPerMinute));
     return packets.map((packet, index) => ({
         id: String(index),
@@ -65,7 +121,7 @@ export function packetMarks(packets: DayPacket[]): DayMark[] {
             `${Math.round(stepsPerMinute(packet)).toLocaleString()} a minute`,
             ...(packet.runningSteps > 0 ? [`${packet.runningSteps.toLocaleString()} running`] : []),
         ],
-        faint: packet.runningSteps === 0,
+        faint: countsRunning && packet.runningSteps === 0,
         level: busiest > 0 ? stepsPerMinute(packet) / busiest : 0,
     }));
 }

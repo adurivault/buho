@@ -1,6 +1,6 @@
-import { forEachJsonItem, pieces } from '#lib/data/formats/jsonItems.ts';
+import { forEachJsonItem } from '#lib/data/formats/jsonItems.ts';
 import type { TrackFix } from '#lib/data/geo/trackSegments.ts';
-import type { ImportEntry, ParsedRows, SourceParser } from '../types';
+import { chunksOf, type ImportEntry, type ParsedRows, type SourceParser } from '../types';
 import { fixSegments, readPoint } from './points';
 import type { RawDawarichFeature } from './types';
 
@@ -67,7 +67,7 @@ export const dawarichParser: SourceParser = {
             try {
                 if (!LINES.test(entry.name)) {
                     // A period can be ten years long, in a single file.
-                    await forEachJsonItem(pieces(await entry.bytes()), (item) =>
+                    await forEachJsonItem(chunksOf(entry), (item) =>
                         keep((item as RawDawarichFeature).properties)
                     );
                 } else if (POINT_LINES.test(entry.path)) {

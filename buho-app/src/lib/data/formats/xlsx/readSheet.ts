@@ -1,11 +1,12 @@
-import JSZip from 'jszip';
+import { collect } from '../inflate';
+import { openZip } from '../zip';
 
 /**
  * Just enough of the XLSX format to read one named sheet as rows of strings.
  *
  * Deezer is the only source that ships a spreadsheet, and a full spreadsheet
  * library is a large dependency for one sheet of nine text columns. An .xlsx is
- * a zip of XML, and JSZip is already here for every other archive — so the
+ * a zip of XML, and Buho already reads those (`formats/zip.ts`) — so the
  * reader is the parts that file actually uses:
  *
  *   workbook.xml          sheet names → relationship ids
@@ -102,9 +103,13 @@ export async function readXlsxSheet(
     bytes: Uint8Array,
     sheetName: string
 ): Promise<SheetRow[] | null> {
-    const zip = await JSZip.loadAsync(bytes);
+    const members = await openZip(new Blob([bytes as unknown as BlobPart]));
+    const textOf = async (path: string): Promise<string | null> => {
+        const member = members.find((candidate) => candidate.path === path);
+        return member ? new TextDecoder().decode(await collect(member.chunks())) : null;
+    };
 
-    const workbook = await zip.file('xl/workbook.xml')?.async('string');
+    const workbook = await textOf('xl/workbook.xml');
     if (!workbook) return null;
 
     const sheet = [...workbook.matchAll(/<sheet\s[^>]*>/g)].find(
@@ -115,7 +120,7 @@ export async function readXlsxSheet(
     const relationId = /\sr:id="([^"]+)"/.exec(sheet)?.[1];
     if (!relationId) return null;
 
-    const rels = await zip.file('xl/_rels/workbook.xml.rels')?.async('string');
+    const rels = await textOf('xl/_rels/workbook.xml.rels');
     if (!rels) return null;
 
     // Attribute order is not fixed — Deezer writes Target before Id — so the
@@ -132,10 +137,10 @@ export async function readXlsxSheet(
     // the workbook's own folder ("worksheets/sheet8.xml").
     const path = target.startsWith('/') ? target.slice(1) : `xl/${target.replace(/^\.\//, '')}`;
 
-    const sheetXml = await zip.file(path)?.async('string');
+    const sheetXml = await textOf(path);
     if (!sheetXml) return null;
 
-    const sharedXml = await zip.file('xl/sharedStrings.xml')?.async('string');
+    const sharedXml = await textOf('xl/sharedStrings.xml');
     const shared = sharedXml ? parseSharedStrings(sharedXml) : [];
 
     const rows: SheetRow[] = [];

@@ -14,7 +14,6 @@ import {
     PLAYS_TABLE,
     STEP_PACKETS_TABLE,
     query,
-    tableExists,
 } from '#lib/data/db/index.ts';
 import { scalar, storeColumns, useHeadlessEngine } from '../db/headless.testutil';
 import { getInventory, removeSource } from './inventory';
@@ -114,7 +113,9 @@ it('clears everything a source filled, and nothing else', async () => {
         { source: 'garmin', timestamp: at, steps: 412 },
         { source: 'apple-health', timestamp: at, steps: 380 },
     ]);
-    await storeColumns(HEALTH_READINGS_TABLE, [{ timestamp: at, metric: 'stress', value: 20 }]);
+    await storeColumns(HEALTH_READINGS_TABLE, [
+        { source: 'garmin', timestamp: at, metric: 'stress', value: 20 },
+    ]);
 
     expect(await removeSource('garmin')).toEqual(['positions', 'steps', 'health']);
 
@@ -122,5 +123,5 @@ it('clears everything a source filled, and nothing else', async () => {
         'google-timeline': { positions: 1 },
         'apple-health': { steps: 1 },
     });
-    expect(await tableExists('health_readings')).toBe(false);
+    expect(await scalar('SELECT COUNT(*) FROM health_readings')).toBe(0);
 });

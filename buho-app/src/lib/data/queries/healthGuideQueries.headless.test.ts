@@ -16,6 +16,7 @@ import { getHealthMetrics } from './healthQueries';
 useHeadlessEngine();
 
 const reading = (metric: HealthMetric, at: string, value: number): HealthReading => ({
+    source: 'garmin',
     timestamp: at,
     date: at.slice(0, 10),
     metric,

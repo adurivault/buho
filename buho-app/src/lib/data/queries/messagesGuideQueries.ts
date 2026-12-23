@@ -15,7 +15,7 @@ import { tableWithin, type DateRange, type DayAmount, type WeekHourCell } from '
  */
 
 /** The services a guide is written for. */
-export type GuideNetwork = 'whatsapp' | 'messenger' | 'instagram';
+export type GuideNetwork = 'whatsapp' | 'messenger' | 'instagram' | 'telegram' | 'imessage';
 
 /** The rows of one service; its name goes in as the query's first value. */
 const OF_NETWORK = 'network = ?';
