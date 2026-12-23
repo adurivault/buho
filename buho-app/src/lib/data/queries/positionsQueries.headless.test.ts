@@ -32,6 +32,9 @@ beforeAll(async () => {
             lat: 11,
             duration_seconds: 1800,
             distance_meters: 2000,
+            speed_kmh: 4,
+            azimuth_degrees: 90,
+            altitude_m: 212.4,
         }),
     ]);
 });
@@ -58,10 +61,18 @@ describe('getPositionBasePoints', () => {
             mins: 60,
             distanceMeters: 0,
             country: 'Unknown',
+            speedKmh: null,
+            altitudeMeters: null,
             lat: 10,
             lon: 20,
         });
-        expect(points[1]).toMatchObject({ fActivityType: 'walking', distanceMeters: 2000 });
+        expect(points[1]).toMatchObject({
+            fActivityType: 'walking',
+            distanceMeters: 2000,
+            speedKmh: 4,
+            azimuthDegrees: 90,
+            altitudeMeters: 212.4,
+        });
         // The same ~110 m cell as the first point.
         expect(points[2].fNovelty).toBe('Seen');
         expect(points.map((point) => point.presenceMins)).toEqual([60, 1440, 0]);

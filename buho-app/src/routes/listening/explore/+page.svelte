@@ -30,7 +30,7 @@
     const explorer = new Explorer<PlayBasePoint>({
         module: 'listening',
         load: getPlayBasePoints,
-        pies: [
+        breakdowns: [
             // First: coloring by service is what tells a Deezer play from a
             // Spotify one, merged as they are in the same artists.
             { key: 'source', field: 'source', label: 'Service' },

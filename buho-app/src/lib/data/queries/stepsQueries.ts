@@ -10,9 +10,9 @@ import { query, tableExists } from '#lib/data/db/index.ts';
  * arithmetic: below 60 is shuffling around a room, 100–140 is walking with
  * somewhere to be, and 160+ is running.
  *
- * The bands are the one description of pace shared by the pie (which filters on
- * the label) and the distribution panel (which filters on the numbers), so both
- * read them from here rather than restating the boundaries.
+ * The bands are the one description of pace shared by the constellation (which
+ * colours by the label) and the distribution panel (which filters on the
+ * numbers), so both read them from here rather than restating the boundaries.
  */
 export interface CadenceBand {
     label: string;
@@ -55,10 +55,10 @@ const INTENSITY_BUCKET_SQL = `
 `;
 
 /**
- * Gait bands, for the pies. Walking speed in km/h: under 4 is a stroll, 5 and
+ * Gait bands, ruled on the panels. Walking speed in km/h: under 4 is a stroll, 5 and
  * up is walking somewhere late. Step length in cm, around a typical 70.
  */
-const SPEED_BANDS: CadenceBand[] = [
+export const SPEED_BANDS: CadenceBand[] = [
     { label: '< 4', min: 0, max: 4 },
     { label: '4–4.5', min: 4, max: 4.5 },
     { label: '4.5–5', min: 4.5, max: 5 },
@@ -66,28 +66,12 @@ const SPEED_BANDS: CadenceBand[] = [
     { label: '5.5+', min: 5.5, max: Infinity },
 ];
 
-const STRIDE_BANDS: CadenceBand[] = [
+export const STRIDE_BANDS: CadenceBand[] = [
     { label: '< 60', min: 0, max: 60 },
     { label: '60–70', min: 60, max: 70 },
     { label: '70–80', min: 70, max: 80 },
     { label: '80+', min: 80, max: Infinity },
 ];
-
-/** The pies' label for a packet no gait reading fell in. */
-export const NOT_MEASURED = 'Not measured';
-
-function bandSql(column: string, bands: CadenceBand[]): string {
-    return `
-        CASE
-            WHEN ${column} IS NULL THEN '${NOT_MEASURED}'
-            ${bands
-                .filter((b) => Number.isFinite(b.max))
-                .map((b) => `WHEN ${column} < ${b.max} THEN '${b.label}'`)
-                .join('\n            ')}
-            ELSE '${bands[bands.length - 1].label}'
-        END
-    `;
-}
 
 /**
  * The gait readings taken inside each packet's window, one median per metric.
@@ -117,28 +101,14 @@ async function gaitPerPacketSql(): Promise<string> {
     `;
 }
 
-/** How long a packet's window ran, which is not how long it was moving. */
-const SPAN_BUCKET_SQL = `
-    CASE
-        WHEN span_seconds < 120 THEN '< 2 min'
-        WHEN span_seconds < 600 THEN '2–10 min'
-        WHEN span_seconds < 1800 THEN '10–30 min'
-        WHEN span_seconds < 3600 THEN '30–60 min'
-        ELSE '1 h+'
-    END
-`;
-
 /**
  * A step packet as the explorer holds it: constellation coordinates plus the
- * dimension fields the pies count and the filters read. x = day epoch (ms), y = fractional hour.
+ * dimension fields the breakdowns count and the filters read. x = day epoch (ms), y = fractional hour.
  */
 export interface StepBasePoint extends ExplorerPoint {
     stepId: number;
     fCadence: string; // cadence band, or Unknown
     fIntensity: string; // Sedentary | Moderate | Vigorous
-    fSpan: string; // how long the packet's window ran
-    fSpeed: string; // walking speed band, or Not measured
-    fStride: string; // step length band, or Not measured
     /** Wall-clock time the window opened; `at` is when it closed. */
     startedAt: string;
     steps: number;
@@ -178,9 +148,6 @@ export async function getStepBasePoints(): Promise<StepBasePoint[]> {
             CAST(start_timestamp AS VARCHAR) AS started_at,
             ${CADENCE_BUCKET_SQL} AS f_cadence,
             ${INTENSITY_BUCKET_SQL} AS f_intensity,
-            ${SPAN_BUCKET_SQL} AS f_span,
-            ${bandSql('gait.walking_speed', SPEED_BANDS)} AS f_speed,
-            ${bandSql('gait.step_length', STRIDE_BANDS)} AS f_stride,
             gait.walking_speed,
             gait.step_length,
             steps,

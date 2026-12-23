@@ -5,8 +5,15 @@ import { dataStore } from '#lib/stores/dataStore.svelte.ts';
 import { explorerFilters, type ExplorerFiltersStore } from '#lib/stores/explorerFilters.svelte.ts';
 import { themeStore } from '#lib/stores/themeStore.svelte.ts';
 import type { FilterOrigin, FilterValue, NumericRange } from '#lib/types/filters.ts';
-import { stickyColor, termColor } from '#lib/utils/dimensionColors.ts';
 import { filterRange, filterValue } from '#lib/utils/filters.ts';
+import {
+    cyclicColors,
+    orderedColors,
+    otherColor,
+    stickyColor,
+    termColor,
+} from '#lib/utils/dimensionColors.ts';
+import type { ColorCategory } from '#lib/visualizations/constellation.ts';
 import { peakColor } from '#lib/visualizations/themeColors.ts';
 import {
     breakdowns,
@@ -15,11 +22,21 @@ import {
     passesAll,
     topNSlices,
     valueTests,
+    type BarredDimension,
     type CrossfilterTest,
     type DimensionSlice,
     type ValueDimension,
     type ViewWindow,
 } from './crossfilter';
+import {
+    barCount,
+    barOf,
+    buildBars,
+    rangeTest,
+    type Bars,
+    type NumericFormat,
+    type NumericScale,
+} from './numeric';
 import {
     PointSearch,
     SEARCH_KEY,
@@ -53,11 +70,47 @@ export interface PieDimension<P> extends ValueDimension<P> {
     format?: (value: string) => string;
 }
 
+/** A dimension read as numbers: shown as a small bar chart, and filtered by range. */
+export interface BarDimension<P> extends NumericScale, NumericFormat {
+    key: string;
+    label: string;
+    /** A point's reading; null or NaN where it has none. */
+    of: (point: P) => number | null;
+    /** What to say of the points without a reading, after how much they weigh. */
+    missing?: string;
+    /** Whether its last bar comes round to its first, as a compass does. */
+    cyclic?: boolean;
+}
+
+/** One figure of the bar along the bottom of an Explorer. */
+export type Breakdown<P> = PieDimension<P> | BarDimension<P>;
+
+/** The years the points span, a bar each. */
+export const YEAR: BarDimension<ExplorerPoint> = {
+    key: 'year',
+    label: 'Year',
+    of: ({ year }) => Number(year),
+    format: String,
+};
+
+const isBarred = <P>(dimension: Breakdown<P>): dimension is BarDimension<P> => 'of' in dimension;
+const isPie = <P>(dimension: Breakdown<P>): dimension is PieDimension<P> => !isBarred(dimension);
+
+/** What a small bar chart draws. */
+export interface Histogram {
+    bars: Bars;
+    /** What each bar weighs. */
+    amounts: number[];
+    /** What the points without a reading weigh. */
+    missing: number;
+}
+
 export interface ExplorerConfig<P> {
     module: ModuleId;
     /** Every point, read once: the filters never read them again. */
     load: () => Promise<P[]>;
-    pies: PieDimension<P>[];
+    /** What the bar along the bottom breaks the points down by, in order. */
+    breakdowns: Breakdown<P>[];
     /** Dimensions another panel filters by value: a treemap's levels, a ranking. */
     dimensions?: ValueDimension<P>[];
     /** Dimensions another panel draws, broken down here to colour the constellation. */
@@ -76,7 +129,7 @@ export interface ExplorerConfig<P> {
 
 /**
  * One Explorer: its points, the filters over them, and everything the page's
- * shared half shows — the constellation, the pies, the search, the measure.
+ * shared half shows — the constellation, the breakdowns, the search, the measure.
  *
  * A page builds one during its initialisation, hands it to `ExplorerShell`, and
  * derives its own panels from `selection` and `except`. The points stay out of
@@ -86,7 +139,6 @@ export interface ExplorerConfig<P> {
 export class Explorer<P extends ExplorerPoint> {
     readonly module: DataModule;
     readonly filters: ExplorerFiltersStore;
-    readonly pies: PieDimension<P>[];
     readonly measures: ExplorerMeasure<P>[];
     /** The points in view that pass every filter. */
     readonly selection: Subset<P>;
@@ -94,6 +146,7 @@ export class Explorer<P extends ExplorerPoint> {
     readonly #config: ExplorerConfig<P>;
     readonly #dimensions: ValueDimension<P>[];
     readonly #colorDimensions: ValueDimension<P>[];
+    readonly #barDimensions: BarDimension<P>[];
     readonly #search: PointSearch<P & SearchablePoint> | null;
 
     points = $state.raw<P[]>([]);
@@ -113,10 +166,11 @@ export class Explorer<P extends ExplorerPoint> {
         this.#config = config;
         this.module = moduleById(config.module);
         this.filters = explorerFilters[config.module];
-        this.pies = config.pies;
         this.measures = config.measures;
-        this.#colorDimensions = [...config.pies, ...(config.colorDimensions ?? [])];
-        this.#dimensions = [...config.pies, ...(config.dimensions ?? [])].filter(
+        this.#barDimensions = config.breakdowns.filter(isBarred);
+        const pies = config.breakdowns.filter(isPie);
+        this.#colorDimensions = [...pies, ...(config.colorDimensions ?? [])];
+        this.#dimensions = [...pies, ...(config.dimensions ?? [])].filter(
             (dimension, i, all) => all.findIndex(({ key }) => key === dimension.key) === i
         );
         this.#search = config.textOf ? new PointSearch<P & SearchablePoint>(config.textOf) : null;
@@ -185,10 +239,20 @@ export class Explorer<P extends ExplorerPoint> {
         this.#search?.apply(filters);
         return [
             ...valueTests(filters, this.#dimensions),
+            ...this.#rangeTests(),
             ...(this.#config.tests?.() ?? []),
             ...((this.#search?.tests() ?? []) as CrossfilterTest<P>[]),
         ];
     });
+
+    #rangeTests(): CrossfilterTest<P>[] {
+        return this.#barDimensions.flatMap(({ key, of, perUnit }) => {
+            const range = this.range(key);
+            if (!range) return [];
+            const holds = rangeTest(range, perUnit);
+            return [{ key, value: range, pass: (point: P) => holds(of(point)) }];
+        });
+    }
 
     #marks = 0;
     /** Goes up each time `matched` was set on the points: the charts redraw on it. */
@@ -236,19 +300,57 @@ export class Explorer<P extends ExplorerPoint> {
         else this.#pickedMeasure = key;
     }
 
-    /** Each dimension's values and what they weigh, by key. */
-    readonly slices = $derived.by((): Record<string, DimensionSlice[]> => {
+    /** How each numeric dimension is cut, over every point: filtering never moves its axis. */
+    readonly #barred = $derived.by((): (BarredDimension & { bars: Bars })[] =>
+        this.#barDimensions.map((dimension) => {
+            const readings = Float64Array.from(this.points, (p) => dimension.of(p) ?? NaN);
+            const bars = buildBars(readings, dimension);
+            const count = barCount(bars);
+            const barAt = Uint16Array.from(readings, (reading) => {
+                const bar = barOf(reading, bars);
+                return bar < 0 ? count : bar;
+            });
+            return { key: dimension.key, bars, count, barAt };
+        })
+    );
+
+    /** What the bar along the bottom shows; a numeric dimension without a reading has no bars. */
+    readonly breakdowns = $derived.by((): Breakdown<P>[] => {
+        const empty = this.#barred.filter(({ count }) => count === 0).map(({ key }) => key);
+        return this.#config.breakdowns.filter(({ key }) => !empty.includes(key));
+    });
+
+    readonly #totals = $derived.by(() => {
         void this.#revision;
-        const totals = breakdowns(this.points, {
+        return breakdowns(this.points, {
             tests: this.tests,
             dimensions: this.#colorDimensions,
+            barred: this.#barred,
             window: this.window,
             weight: this.measure.of,
         });
-        return Object.fromEntries(
-            Object.entries(totals).map(([key, values]) => [key, topNSlices(values, PIE_SLICES)])
-        );
     });
+
+    /** Each dimension's values and what they weigh, by key. */
+    readonly slices = $derived.by((): Record<string, DimensionSlice[]> =>
+        Object.fromEntries(
+            Object.entries(this.#totals.values).map(([key, values]) => [
+                key,
+                topNSlices(values, PIE_SLICES),
+            ])
+        )
+    );
+
+    /** Each numeric dimension's bars and what they weigh, by key. */
+    readonly histograms = $derived.by((): Record<string, Histogram> =>
+        Object.fromEntries(
+            this.#barred.map(({ key, bars, count }) => {
+                const totals = this.#totals.bars[key];
+                const amounts = Array.from(totals.subarray(0, count));
+                return [key, { bars, amounts, missing: totals[count] }];
+            })
+        )
+    );
 
     // --- Search --------------------------------------------------------------
     // The query sits in the filters with the other selections, so it narrows
@@ -290,15 +392,24 @@ export class Explorer<P extends ExplorerPoint> {
     readonly colorBy = $derived.by(() => this.#coloring.colorBy);
     readonly colorByTerm = $derived.by(() => this.colorBy === TERM_COLOR_KEY && this.searching);
 
-    /** The field the constellation paints by. */
-    readonly colorField = $derived.by((): string | null =>
-        this.colorByTerm
-            ? 'searchTerm'
-            : (this.#colorDimensions.find(({ key }) => key === this.colorBy)?.field ?? null)
-    );
+    /** The value the constellation paints a point by; a new function each time that changes. */
+    readonly colorOf = $derived.by((): ((point: P) => string) | null => {
+        if (this.colorByTerm) return (point) => (point as P & SearchablePoint).searchTerm;
+        const key = this.colorBy;
+        const barred = this.#barDimensions.find((dimension) => dimension.key === key);
+        if (barred) {
+            const { bars } = this.#barred.find((dimension) => dimension.key === key)!;
+            return (point) => {
+                const bar = barOf(barred.of(point) ?? NaN, bars);
+                return bar < 0 ? 'Other' : String(bar);
+            };
+        }
+        const field = this.#colorDimensions.find((dimension) => dimension.key === key)?.field;
+        return field ? (point) => point[field] as string : null;
+    });
 
-    /** Its values, in the order and the colours the pie (or the legend) shows them in. */
-    readonly colorCategories = $derived.by(() => {
+    /** Its values, in the order and the colours the breakdown (or the legend) shows them in. */
+    readonly colorCategories = $derived.by((): ColorCategory[] => {
         const key = this.colorBy;
         if (this.colorByTerm) {
             return this.searchTerms.map(({ label }, i) => ({
@@ -306,7 +417,18 @@ export class Explorer<P extends ExplorerPoint> {
                 color: this.termColors[i],
             }));
         }
-        if (key === null || this.colorField === null) return [];
+        if (key === null || this.colorOf === null) return [];
+        const barred = this.#barred.find((dimension) => dimension.key === key);
+        if (barred) {
+            const { cyclic } = this.#barDimensions.find((dimension) => dimension.key === key)!;
+            const colors = cyclic
+                ? cyclicColors(barred.count)
+                : orderedColors(this.module.id, barred.count);
+            return [
+                ...colors.map((color, bar) => ({ value: String(bar), color })),
+                { value: 'Other', color: otherColor() },
+            ];
+        }
         return this.slices[key].map(({ value }) => ({ value, color: stickyColor(key, value) }));
     });
 

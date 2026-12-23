@@ -1,36 +1,48 @@
 <script lang="ts">
     import * as d3 from 'd3';
     import {
-        buildCadenceDistribution,
+        barOf,
+        buildGaitDistribution,
         shiftSpan,
         spanFromBars,
-        type CadenceSeries,
-        type CadenceSpan as Span,
-    } from '#lib/visualizations/cadenceDistribution.ts';
+        type GaitAxis,
+        type GaitSeries,
+        type GaitSpan as Span,
+    } from '#lib/visualizations/gaitDistribution.ts';
     import type { NumericRange } from '#lib/types/filters.ts';
     import { trackControl } from '#lib/analytics.ts';
 
     interface Props {
+        /** What is drawn: a cadence, a walking speed, a step length. */
+        axis: GaitAxis;
         /**
-         * One series per step counter. Their cadences are NaN wherever that
-         * counter recorded no active time, and their weights are the explorer's
-         * current measure.
+         * One series per step counter, or a single one for what a phone
+         * measures. Their values are NaN wherever there is no reading, and their
+         * weights are the explorer's current measure.
          */
-        series: CadenceSeries[];
+        series: GaitSeries[];
         /** Series key → colour. */
         colors: Record<string, string>;
-        /** The cadence selection in force, or null. */
+        /** The selection in force, in the axis's unit, or null. */
         range: NumericRange | null;
         onSelect: (range: NumericRange | null) => void;
         /** Renders a weight in the current measure's own words. */
         formatValue: (value: number) => string;
-        /** Is the constellation currently coloured by cadence band? */
+        /** Is the constellation currently coloured by this axis's bands? */
         colorByActive: boolean;
         onToggleColorBy: () => void;
     }
 
-    let { series, colors, range, onSelect, formatValue, colorByActive, onToggleColorBy }: Props =
-        $props();
+    let {
+        axis,
+        series,
+        colors,
+        range,
+        onSelect,
+        formatValue,
+        colorByActive,
+        onToggleColorBy,
+    }: Props = $props();
 
     const MARGIN = { top: 8, right: 10, bottom: 26, left: 10 };
     /** Grab zone on each edge of the selection, in px. */
@@ -47,17 +59,23 @@
         detail: string;
     } | null>(null);
 
-    const clipId = `cadence-clip-${Math.random().toString(36).slice(2)}`;
+    const clipId = `gait-clip-${Math.random().toString(36).slice(2)}`;
+    const vizId = $derived(`${axis.key}-distribution`);
+    const colorTitle = $derived(`Color the constellation by ${axis.label.toLowerCase()} band`);
 
     const innerWidth = $derived(Math.max(0, plotWidth - MARGIN.left - MARGIN.right));
     const innerHeight = $derived(Math.max(0, plotHeight - MARGIN.top - MARGIN.bottom));
 
-    const dist = $derived(buildCadenceDistribution(series));
+    const dist = $derived(buildGaitDistribution(series, axis));
 
     const colorOf = (key: string) => colors[key] ?? 'var(--module-fill)';
 
-    // Bars sit on whole spm and are drawn a unit wide, so the axis runs half a
-    // step past each end and the columns tile it exactly.
+    /** A bar's reading, back in the axis's unit. */
+    const valueOf = (bar: number) => bar / axis.barsPerUnit;
+    const formatBar = (bar: number) => valueOf(bar).toLocaleString();
+
+    // Bars sit on whole numbers and are drawn a unit wide, so the axis runs half
+    // a step past each end and the columns tile it exactly.
     const x = $derived(
         d3
             .scaleLinear()
@@ -71,7 +89,11 @@
             .range([Math.max(0, innerHeight), 0])
     );
 
-    const xTicks = $derived(d3.ticks(dist.domain[0], dist.domain[1], 4));
+    const xTicks = $derived(
+        d3
+            .ticks(valueOf(dist.domain[0]), valueOf(dist.domain[1]), 4)
+            .map((value) => barOf(value, axis))
+    );
 
     /** Running totals per series, so the counters stack into the silhouette. */
     const stacks = $derived.by(() => {
@@ -94,14 +116,15 @@
         return dist.series.map((s, index) => {
             const upper = stacks[index];
             const lower = index > 0 ? stacks[index - 1] : null;
-            const parts: string[] = [`M${x(-0.5)},${y(lower ? lower[0] : 0)}`];
-            for (let spm = 0; spm < upper.length; spm++) {
-                const top = y(upper[spm]);
-                parts.push(`L${x(spm - 0.5)},${top}`, `L${x(spm + 0.5)},${top}`);
+            const [first, last] = dist.domain;
+            const parts: string[] = [`M${x(first - 0.5)},${y(lower ? lower[first] : 0)}`];
+            for (let bar = first; bar <= last; bar++) {
+                const top = y(upper[bar]);
+                parts.push(`L${x(bar - 0.5)},${top}`, `L${x(bar + 0.5)},${top}`);
             }
-            for (let spm = upper.length - 1; spm >= 0; spm--) {
-                const bottom = y(lower ? lower[spm] : 0);
-                parts.push(`L${x(spm + 0.5)},${bottom}`, `L${x(spm - 0.5)},${bottom}`);
+            for (let bar = last; bar >= first; bar--) {
+                const bottom = y(lower ? lower[bar] : 0);
+                parts.push(`L${x(bar + 0.5)},${bottom}`, `L${x(bar - 0.5)},${bottom}`);
             }
             parts.push('Z');
             return { key: s.key, d: parts.join('') };
@@ -109,7 +132,7 @@
     });
 
     // --- Brush -----------------------------------------------------------
-    // A selection is a half-open span of whole spm: `from` is the first bar it
+    // A selection is a half-open span of whole bars: `from` is the first bar it
     // holds, `to` the first bar past it. Drawn on the bar edges, which is why
     // both map through x() at a half-step offset.
     type DragKind = 'new' | 'move' | 'resize-from' | 'resize-to';
@@ -132,8 +155,8 @@
 
     const committed = $derived.by((): Span | null => {
         if (!range) return null;
-        const from = typeof range.min === 'number' ? range.min : dist.domain[0];
-        const to = typeof range.max === 'number' ? range.max : dist.domain[1] + 1;
+        const from = range.min !== null ? barOf(range.min, axis) : dist.domain[0];
+        const to = range.max !== null ? barOf(range.max, axis) : dist.domain[1] + 1;
         return { from, to };
     });
 
@@ -143,10 +166,12 @@
     const selectionLabel = $derived.by(() => {
         const s = selection;
         if (!s) return null;
-        const openEnded = s.to > dist.domain[1];
-        const first = Math.max(dist.domain[0], Math.round(s.from));
-        if (openEnded) return `${first}+ spm`;
-        return `${first}–${Math.round(s.to)} spm`;
+        // The committed range says it itself: the axis may since have shrunk under
+        // another filter, and stop short of a bound that was picked.
+        const openEnded = drag ? s.to > dist.domain[1] : range?.max === null;
+        const first = Math.round(s.from);
+        if (openEnded) return `${formatBar(first)}+ ${axis.unit}`;
+        return `${formatBar(first)}–${formatBar(Math.round(s.to))} ${axis.unit}`;
     });
 
     /** Weight inside the selection — what the headline number reports. */
@@ -156,7 +181,7 @@
         let sum = 0;
         const from = Math.max(0, Math.floor(s.from));
         const to = Math.min(dist.columns.length, Math.ceil(s.to));
-        for (let spm = from; spm < to; spm++) sum += dist.columns[spm];
+        for (let bar = from; bar < to; bar++) sum += dist.columns[bar];
         return sum;
     });
 
@@ -167,7 +192,7 @@
             const from = span ? Math.max(0, Math.floor(span.from)) : 0;
             const to = span ? Math.min(s.columns.length, Math.ceil(span.to)) : s.columns.length;
             let value = 0;
-            for (let spm = from; spm < to; spm++) value += s.columns[spm];
+            for (let bar = from; bar < to; bar++) value += s.columns[bar];
             return { key: s.key, label: s.label, value };
         })
     );
@@ -179,29 +204,33 @@
         return `${(Math.round(pct * 10) / 10).toLocaleString()}%`;
     }
 
-    /** Pixel bounds of a span, on the bar edges it encloses. */
+    /**
+     * Pixel bounds of a span, on the bar edges it encloses. Held inside the plot:
+     * the axis follows the other filters, and may no longer reach the span's ends.
+     */
     function spanPixels(s: Span): [number, number] {
-        return [x(s.from - 0.5), x(s.to - 0.5)];
+        const at = (bar: number) => Math.max(0, Math.min(innerWidth, x(bar - 0.5)));
+        return [at(s.from), at(s.to)];
     }
 
     function commit(span: Span | null, origin: string) {
         if (!span) {
-            trackControl('cadence-distribution', origin, 'clear');
+            trackControl(vizId, origin, 'clear');
             onSelect(null);
             return;
         }
-        trackControl('cadence-distribution', origin, 'set');
+        trackControl(vizId, origin, 'set');
         onSelect({
-            min: Math.max(dist.domain[0], Math.round(span.from)),
-            // Reaching the last bar means "and everything faster": the fast tail
+            min: valueOf(Math.max(dist.domain[0], Math.round(span.from))),
+            // Reaching the last bar means "and everything above": the tail
             // lives beyond the axis, and stopping at the edge would silently
             // drop the packets the user just asked for.
-            max: span.to > dist.domain[1] ? null : Math.round(span.to),
+            max: span.to > dist.domain[1] ? null : valueOf(Math.round(span.to)),
         });
     }
 
-    /** Pointer x in spm, clamped to the axis. */
-    function cadenceAt(event: PointerEvent, target: SVGGElement): number {
+    /** Pointer x in bars, clamped to the axis. */
+    function barAt(event: PointerEvent, target: SVGGElement): number {
         const rect = target.getBoundingClientRect();
         const px = Math.max(0, Math.min(innerWidth, event.clientX - rect.left));
         return x.invert(px);
@@ -237,7 +266,7 @@
         g.setPointerCapture(event.pointerId);
         const rect = g.getBoundingClientRect();
         const px = event.clientX - rect.left;
-        const at = cadenceAt(event, g);
+        const at = barAt(event, g);
         const kind = hitTest(px) ?? 'new';
         const base = committed;
         const bar = Math.round(at);
@@ -260,7 +289,7 @@
 
     function onPointerMove(event: PointerEvent) {
         const g = event.currentTarget as SVGGElement;
-        const at = cadenceAt(event, g);
+        const at = barAt(event, g);
 
         if (!drag) {
             const rect = g.getBoundingClientRect();
@@ -299,21 +328,21 @@
 
     function showTooltip(event: PointerEvent, at: number) {
         if (!hostEl) return;
-        const spm = Math.round(at);
-        if (spm < 0 || spm >= dist.columns.length) {
+        const bar = Math.round(at);
+        if (bar < dist.domain[0] || bar > dist.domain[1]) {
             hover = null;
             return;
         }
         const rect = hostEl.getBoundingClientRect();
         const split = dist.series
-            .filter((s) => s.columns[spm] > 0)
-            .map((s) => `${s.label} ${formatValue(s.columns[spm])}`)
+            .filter((s) => s.columns[bar] > 0)
+            .map((s) => `${s.label} ${formatValue(s.columns[bar])}`)
             .join(' · ');
         hover = {
             x: event.clientX - rect.left,
             y: event.clientY - rect.top,
-            label: `${spm.toLocaleString()} spm`,
-            value: `${formatValue(dist.columns[spm])} · ${share(dist.columns[spm])}`,
+            label: `${formatBar(bar)} ${axis.unit}`,
+            value: `${formatValue(dist.columns[bar])} · ${share(dist.columns[bar])}`,
             // Only worth a line when the counters actually disagree here.
             detail: dist.series.length > 1 ? split : '',
         };
@@ -337,14 +366,14 @@
                     type="button"
                     role="radio"
                     aria-checked={colorByActive}
-                    aria-label="Color the constellation by cadence band"
-                    title="Color the constellation by cadence band"
+                    aria-label={colorTitle}
+                    title={colorTitle}
                     onclick={() => {
-                        trackControl('cadence-distribution', 'color-by', 'cadence');
+                        trackControl(vizId, 'color-by', axis.key);
                         onToggleColorBy();
                     }}
                 ></button>
-                Cadence
+                {axis.label}
             </h3>
         </div>
         {#if range}
@@ -359,7 +388,9 @@
             {formatValue(selectedWeight)}
         </span>
         {#if selection && selectionLabel}
-            <span class="label">{selectionLabel}</span>
+            <span class="label">
+                {selectionLabel}{dist.series.length === 1 ? ` · ${share(selectedWeight)}` : ''}
+            </span>
         {/if}
     </div>
 
@@ -382,7 +413,7 @@
 
                 <g transform="translate({MARGIN.left},{MARGIN.top})">
                     {#each dist.bands as band (band.label)}
-                        {#if band.min > 0 && band.min <= dist.domain[1]}
+                        {#if band.min > dist.domain[0] && band.min <= dist.domain[1]}
                             <line
                                 class="band-rule"
                                 x1={x(band.min - 0.5)}
@@ -434,7 +465,7 @@
 
                     <line class="axis" x1={0} x2={innerWidth} y1={innerHeight} y2={innerHeight} />
                     {#each xTicks as tick (tick)}
-                        <text class="tick" x={x(tick)} y={innerHeight + 15}>{tick}</text>
+                        <text class="tick" x={x(tick)} y={innerHeight + 15}>{formatBar(tick)}</text>
                     {/each}
 
                     <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -471,19 +502,22 @@
         {/if}
     </div>
 
-    <ul class="legend">
-        {#each seriesReadout as row (row.key)}
-            <li>
-                <span class="swatch" style:background={colorOf(row.key)}></span>
-                <span class="legend-label">{row.label}</span>
-                <span class="legend-share">{share(row.value)}</span>
-            </li>
-        {/each}
-    </ul>
+    {#if dist.series.length > 1}
+        <ul class="legend">
+            {#each seriesReadout as row (row.key)}
+                <li>
+                    <span class="swatch" style:background={colorOf(row.key)}></span>
+                    <span class="legend-label">{row.label}</span>
+                    <span class="legend-share">{share(row.value)}</span>
+                </li>
+            {/each}
+        </ul>
+    {/if}
 
     {#if dist.unknown > 0}
         <p class="notes">
-            {formatValue(dist.unknown)} with no active time recorded, so no cadence.
+            {formatValue(dist.unknown)}
+            {axis.missing}
         </p>
     {/if}
 </div>
@@ -518,7 +552,7 @@
         color: hsl(var(--foreground));
     }
 
-    /* Same control the pies carry, kept here because cadence has no pie. */
+    /* Same control the pies carry, kept here because what has a panel has no pie. */
     .color-by {
         flex: none;
         width: 14px;

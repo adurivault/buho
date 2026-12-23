@@ -97,13 +97,30 @@ export function markMatched<P extends CrossfilterPoint>(
     for (const point of points) point.matched = passesAll(point, tests);
 }
 
+/** A dimension read as numbers, once its bars are cut (see `numeric.ts`). */
+export interface BarredDimension {
+    key: string;
+    /** How many bars it has. */
+    count: number;
+    /** The bar of each point, in the points' order; `count` for one without a reading. */
+    barAt: Uint16Array;
+}
+
 export interface BreakdownOptions<P> {
     tests: CrossfilterTest<P>[];
     /** The dimensions to break down. Their `key` is matched against the tests'. */
     dimensions: ValueDimension<P>[];
+    barred?: BarredDimension[];
     window: ViewWindow;
     /** What a point weighs: 1 to count it, or its minutes, km… */
     weight: (point: P) => number;
+}
+
+export interface Breakdowns {
+    /** What each value weighs, by dimension key. */
+    values: Record<string, Map<string, number>>;
+    /** What each bar weighs, by dimension key, then the points without a reading. */
+    bars: Record<string, Float64Array>;
 }
 
 /**
@@ -116,12 +133,16 @@ export interface BreakdownOptions<P> {
  */
 export function breakdowns<P extends CrossfilterPoint>(
     points: P[],
-    { tests, dimensions, window, weight }: BreakdownOptions<P>
-): Record<string, Map<string, number>> {
-    const totals = Object.fromEntries(
+    { tests, dimensions, barred = [], window, weight }: BreakdownOptions<P>
+): Breakdowns {
+    const values = Object.fromEntries(
         dimensions.map(({ key }) => [key, new Map<string, number>()])
     );
-    for (const point of points) {
+    const bars = Object.fromEntries(
+        barred.map(({ key, count }) => [key, new Float64Array(count + 1)])
+    );
+    for (let i = 0; i < points.length; i++) {
+        const point = points[i];
         if (!inWindow(point, window)) continue;
         const failed = soleFailure(point, tests);
         if (failed === false) continue;
@@ -129,10 +150,14 @@ export function breakdowns<P extends CrossfilterPoint>(
         for (const { key, field } of dimensions) {
             if (failed !== null && failed !== key) continue;
             const value = point[field] as string;
-            totals[key].set(value, (totals[key].get(value) ?? 0) + amount);
+            values[key].set(value, (values[key].get(value) ?? 0) + amount);
+        }
+        for (const { key, barAt } of barred) {
+            if (failed !== null && failed !== key) continue;
+            bars[key][barAt[i]] += amount;
         }
     }
-    return totals;
+    return { values, bars };
 }
 
 /** The `limit` largest values as pie slices, the rest folded into "Other". */

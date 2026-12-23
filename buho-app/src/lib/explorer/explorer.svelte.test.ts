@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ExplorerPoint } from '#lib/data/queries/points.ts';
 import { dataStore } from '#lib/stores/dataStore.svelte.ts';
 import { explorerFilters } from '#lib/stores/explorerFilters.svelte.ts';
-import { Explorer, type ExplorerConfig } from './explorer.svelte';
+import { Explorer, type BarDimension, type ExplorerConfig } from './explorer.svelte';
 import { TERM_COLOR_KEY, type SearchablePoint } from './search';
 
 interface Pt extends ExplorerPoint, SearchablePoint {
@@ -54,7 +54,7 @@ async function start(
         explorer = new Explorer<Pt>({
             module: 'activity',
             load: async () => points,
-            pies: [
+            breakdowns: [
                 { key: 'service', field: 'service', label: 'Service' },
                 { key: 'dayofweek', field: 'dow', label: 'Day' },
             ],
@@ -164,6 +164,62 @@ describe('filters', () => {
     });
 });
 
+describe('a numeric dimension', () => {
+    const LENGTH: BarDimension<Pt> = {
+        key: 'length',
+        label: 'Length',
+        // The searches have no length to speak of.
+        of: (p) => (p.service === 'search' ? null : p.minutes),
+        perUnit: 0.1,
+    };
+    const barred = () =>
+        start({ breakdowns: [{ key: 'service', field: 'service', label: 'Service' }, LENGTH] });
+
+    it('is cut into bars, the points without a reading apart', async () => {
+        const explorer = await barred();
+        const { bars, amounts, missing } = explorer.histograms.length;
+        // 2, 10 and 60 minutes, rounded to tens.
+        expect(bars.edges).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+        expect(amounts).toEqual([1, 1, 0, 0, 0, 0, 1]);
+        expect(missing).toBe(1);
+        expect(explorer.slices).not.toHaveProperty('length');
+    });
+
+    it('filters by range, keeping its own bars and its axis', async () => {
+        const explorer = await barred();
+        const { bars } = explorer.histograms.length;
+        explorer.filter('length', { min: 10, max: 70 }, 'bar');
+        expect(titles(explorer.selection.points)).toEqual(['morning brief', 'live set']);
+        expect(explorer.histograms.length.amounts).toEqual([1, 1, 0, 0, 0, 0, 1]);
+        expect(slice(explorer, 'service')).toEqual({ video: 2 });
+
+        explorer.filter('length', null, 'bar');
+        explorer.filter('service', 'maps', 'pie');
+        expect(explorer.histograms.length).toMatchObject({
+            amounts: [1, 0, 0, 0, 0, 0, 0],
+            missing: 0,
+        });
+        expect(explorer.histograms.length.bars).toBe(bars);
+    });
+
+    it('is left out when no point has a reading', async () => {
+        const service = { key: 'service', field: 'service', label: 'Service' } as const;
+        const never: BarDimension<Pt> = { key: 'altitude', label: 'Altitude', of: () => null };
+        const explorer = await start({ breakdowns: [service, never, LENGTH] });
+        expect(explorer.breakdowns.map(({ key }) => key)).toEqual(['service', 'length']);
+    });
+
+    it('paints a point in the colour of its bar', async () => {
+        const explorer = await barred();
+        explorer.toggleColor('length');
+        const values = explorer.points.map((p) => explorer.colorOf!(p));
+        expect(values).toEqual(['1', '6', 'Other', '0']);
+        const categories = explorer.colorCategories.map(({ value }) => value);
+        expect(categories).toEqual(['0', '1', '2', '3', '4', '5', '6', 'Other']);
+        expect(new Set(explorer.colorCategories.map(({ color }) => color)).size).toBe(8);
+    });
+});
+
 describe('the brush', () => {
     it('narrows the figures once per frame, and is not a filter', async () => {
         const explorer = await start();
@@ -215,7 +271,7 @@ describe('the search', () => {
             ['brief', 1],
         ]);
         expect(explorer.colorBy).toBe(TERM_COLOR_KEY);
-        expect(explorer.colorField).toBe('searchTerm');
+        expect(explorer.colorOf?.(explorer.points[0])).toBe('brief');
         expect(explorer.colorCategories.map((c) => c.value)).toEqual(['live', 'brief']);
 
         explorer.removeTerm('live');
@@ -233,14 +289,14 @@ describe('coloring', () => {
             colorBy: 'channel',
             colorDimensions: [{ key: 'channel', field: 'channel' }],
         });
-        expect(explorer.colorField).toBe('channel');
-        expect(explorer.pies.map(({ key }) => key)).not.toContain('channel');
+        expect(explorer.colorOf?.(explorer.points[0])).toBe('News');
+        expect(explorer.breakdowns.map(({ key }) => key)).not.toContain('channel');
 
         explorer.toggleColor('service');
-        expect(explorer.colorField).toBe('service');
+        expect(explorer.colorOf?.(explorer.points[0])).toBe('video');
         expect(explorer.colorCategories.map((c) => c.value)).toEqual(['video', 'search', 'maps']);
         explorer.toggleColor('service');
-        expect(explorer.colorField).toBeNull();
+        expect(explorer.colorOf).toBeNull();
     });
 });
 

@@ -3,9 +3,10 @@
 // The registry is shared across components and scoped by dimension (filterKey), so
 // the "platform" pie, the constellation points, and the stacked barcharts match to
 // the pixel.
-import { color, interpolateLab } from 'd3';
+import { color, interpolateLab, piecewise, rgb } from 'd3';
+import type { ModuleId } from '#lib/data/modules.ts';
 import { themeStore } from '#lib/stores/themeStore.svelte.ts';
-import { peakColor, themeHex } from '#lib/visualizations/themeColors.ts';
+import { accentSoftColor, peakColor, themeHex } from '#lib/visualizations/themeColors.ts';
 
 /**
  * The eight categorical hues, one set per theme: the treemap's branch palette,
@@ -88,6 +89,41 @@ export function wideCategoricalColor(slot: number): string {
     const base = categoricalColor(SECOND_STEP_OF[s - count]);
     const ink = themeHex('--foreground', isDark() ? '#ebe6dc' : '#242424');
     return color(interpolateLab(base, ink)(isDark() ? 0.42 : 0.38))!.formatHex();
+}
+
+/** `count` colours spread over a run of stops, both ends included. */
+function spread(stops: string[], count: number): string[] {
+    const mix = piecewise(interpolateLab, stops);
+    return Array.from({ length: count }, (_, i) =>
+        rgb(mix(count > 1 ? i / (count - 1) : 0.5)).formatHex()
+    );
+}
+
+/**
+ * The bars of a numeric dimension, lowest first: the module's own hue, from a
+ * step the dots can still be seen in, through its peak, towards the ink. More
+ * of a lightness range than the tint-to-peak ramp, which a few dozen steps need.
+ */
+export function orderedColors(module: ModuleId, count: number): string[] {
+    const peak = peakColor(module);
+    const ink = themeHex('--foreground', isDark() ? '#ebe6dc' : '#242424');
+    return spread(
+        [
+            interpolateLab(accentSoftColor(module), peak)(0.45),
+            peak,
+            interpolateLab(peak, ink)(isDark() ? 0.7 : 0.6),
+        ],
+        count
+    );
+}
+
+/** The slots a colour wheel goes through: blue, aqua, yellow, red, magenta, violet. */
+const WHEEL = [0, 2, 3, 7, 4, 6];
+
+/** The bars of a dimension that comes round, the last one next to the first. */
+export function cyclicColors(count: number): string[] {
+    const stops = [...WHEEL, WHEEL[0]].map(categoricalColor);
+    return spread(stops, count + 1).slice(0, count);
 }
 
 /**

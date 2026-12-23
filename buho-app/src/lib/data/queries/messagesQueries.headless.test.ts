@@ -231,10 +231,10 @@ describe('getMessageBasePoints', () => {
         expect(points.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y))).toBe(true);
     });
 
-    it('buckets message length and flags reacted messages', async () => {
+    it('measures messages and flags reacted messages', async () => {
         const points = await getMessageBasePoints();
         const longest = points.find((p) => p.text.startsWith('a much longer'))!;
-        expect(longest.fLength).toBe('41–120');
+        expect(longest.chars).toBe(longest.text.length);
         expect(points.filter((p) => p.fReacted === 'Reacted')).toHaveLength(3);
     });
 

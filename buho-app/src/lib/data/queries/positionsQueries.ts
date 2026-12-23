@@ -9,39 +9,6 @@ import {
     positionRankSql,
 } from '../sources/recorders';
 
-// Coarse km/h buckets for the explore Speed dimension pie. Values above the
-// glitch threshold and NULLs (stationary / unresolved) collapse to 'Unknown'.
-// The pie sorts them by magnitude.
-const SPEED_BUCKET_SQL = `
-    CASE
-        WHEN speed_kmh IS NULL OR speed_kmh > 400 THEN 'Unknown'
-        WHEN speed_kmh < 1 THEN '0'
-        WHEN speed_kmh < 5 THEN '1–5'
-        WHEN speed_kmh < 15 THEN '5–15'
-        WHEN speed_kmh < 30 THEN '15–30'
-        WHEN speed_kmh < 50 THEN '30–50'
-        WHEN speed_kmh < 90 THEN '50–90'
-        WHEN speed_kmh < 130 THEN '90–130'
-        ELSE '130+'
-    END
-`;
-
-// 8-point compass heading for the explore Direction dimension pie. NULL azimuth
-// (stationary / single-point legs) collapses to 'Unknown'.
-const AZIMUTH_BUCKET_SQL = `
-    CASE
-        WHEN azimuth_degrees IS NULL THEN 'Unknown'
-        WHEN azimuth_degrees < 22.5 OR azimuth_degrees >= 337.5 THEN 'N'
-        WHEN azimuth_degrees < 67.5 THEN 'NE'
-        WHEN azimuth_degrees < 112.5 THEN 'E'
-        WHEN azimuth_degrees < 157.5 THEN 'SE'
-        WHEN azimuth_degrees < 202.5 THEN 'S'
-        WHEN azimuth_degrees < 247.5 THEN 'SW'
-        WHEN azimuth_degrees < 292.5 THEN 'W'
-        ELSE 'NW'
-    END
-`;
-
 /**
  * What you were doing while moving, in the few buckets worth colouring by.
  *
@@ -110,8 +77,10 @@ export interface PositionBasePoint extends ExplorerPoint {
     arrondissement: string; // Paris/Lyon/Marseille only; 'Unknown' otherwise
     presenceMins: number; // gap until the next point in time (capped at 24h)
     fNovelty: string; // 'New' the first time its ~110m cell is ever seen, else 'Seen'
-    fSpeed: string; // derived-speed bucket (moving only), else 'Unknown'
-    fAzimuth: string; // 8-point compass heading (moving only), else 'Unknown'
+    /** Derived, moving only; null past what a GPS glitch explains better. */
+    speedKmh: number | null;
+    azimuthDegrees: number | null; // heading, 0 due north (moving only)
+    altitudeMeters: number | null; // from the recorders that keep it; never Google Timeline
 }
 
 /** The columns zone attribution fills, some time after the import. */
@@ -137,8 +106,9 @@ export async function getPositionBasePoints(): Promise<PositionBasePoint[]> {
             ${ZONE_COLUMNS_SQL},
             CASE WHEN timestamp = MIN(timestamp) OVER (PARTITION BY ROUND(lat, 3), ROUND(lon, 3))
                  THEN 'New' ELSE 'Seen' END AS f_novelty,
-            ${SPEED_BUCKET_SQL} AS f_speed,
-            ${AZIMUTH_BUCKET_SQL} AS f_azimuth,
+            CASE WHEN speed_kmh <= ${SPEED_GLITCH_KMH} THEN speed_kmh END AS speed_kmh,
+            azimuth_degrees,
+            altitude_m AS altitude_meters,
             0 AS presence_mins,
             COALESCE(lat, 'NaN'::DOUBLE) AS lat,
             COALESCE(lon, 'NaN'::DOUBLE) AS lon

@@ -7,7 +7,6 @@ import {
     type PhotoScoreId,
 } from '#lib/types/photos.ts';
 import { attributeColumn, byId, hasFaces, listSql, scoreColumn } from './photoColumns';
-import { openedBucket } from '#lib/photos/scores.ts';
 
 /** Reads of `photos` and `photo_faces`, for the explorer, the scores page and the faces page. */
 
@@ -87,8 +86,6 @@ export interface PhotoBasePoint extends ExplorerPoint {
     personKeys: string[];
     /** How often Photos counted it opened; NaN where it keeps no count. */
     views: number;
-    /** That count, in the pie's slices. */
-    fOpened: string;
     /** Every score, in `PHOTO_SCORES` order; NaN where Photos gave none. */
     scores: Float64Array;
 }
@@ -103,7 +100,7 @@ export async function getPhotoBasePoints(): Promise<PhotoBasePoint[]> {
            ) f ON f.source = p.source AND f.asset = p.uuid`
         : '';
     const rows = await query<
-        Omit<PhotoBasePoint, 'views' | 'fOpened' | 'scores'> & {
+        Omit<PhotoBasePoint, 'views' | 'scores'> & {
             views: number | null;
             scores: (number | null)[];
         }
@@ -123,15 +120,11 @@ export async function getPhotoBasePoints(): Promise<PhotoBasePoint[]> {
         FROM photos p ${faces}
         ORDER BY timestamp, p.uuid
     `);
-    return rows.map((row) => {
-        const views = row.views ?? NaN;
-        return {
-            ...row,
-            views,
-            fOpened: openedBucket(views),
-            scores: Float64Array.from(row.scores, (score) => score ?? NaN),
-        };
-    });
+    return rows.map((row) => ({
+        ...row,
+        views: row.views ?? NaN,
+        scores: Float64Array.from(row.scores, (score) => score ?? NaN),
+    }));
 }
 
 /** Where a person's face is, to crop it out of a preview. */

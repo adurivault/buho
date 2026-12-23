@@ -15,7 +15,7 @@
         type MessageBasePoint,
     } from '#lib/data/queries/messagesQueries.ts';
     import { dowLabel } from '#lib/explorer/crossfilter.ts';
-    import { Explorer } from '#lib/explorer/explorer.svelte.ts';
+    import { Explorer, YEAR } from '#lib/explorer/explorer.svelte.ts';
     import { SEARCH_KEY, isWordless, termFor, toggleTerm } from '#lib/explorer/search.ts';
     import { formatAt } from '#lib/utils/dates.ts';
     import { tallyEmojis } from '#lib/utils/emoji.ts';
@@ -30,15 +30,22 @@
     const explorer = new Explorer<MessageBasePoint>({
         module: 'messages',
         load: getMessageBasePoints,
-        pies: [
+        breakdowns: [
             { key: 'network', field: 'fNetwork', label: 'Network', format: networkLabel },
             { key: 'direction', field: 'fDirection', label: 'Direction' },
             { key: 'msg_type', field: 'fType', label: 'Type' },
             { key: 'media_kind', field: 'fMediaKind', label: 'Attachment' },
             { key: 'reacted', field: 'fReacted', label: 'Reactions' },
-            { key: 'length_bucket', field: 'fLength', label: 'Length' },
+            {
+                key: 'length',
+                label: 'Length',
+                of: (message) => message.chars,
+                widening: true,
+                tails: 0.002,
+                unit: 'characters',
+            },
             { key: 'dayofweek', field: 'dow', label: 'Day of week', format: dowLabel },
-            { key: 'year', field: 'year', label: 'Year' },
+            YEAR,
         ],
         dimensions: [{ key: CONTACT, field: 'fContact' }],
         // Words and characters weigh the same messages by how much was written.

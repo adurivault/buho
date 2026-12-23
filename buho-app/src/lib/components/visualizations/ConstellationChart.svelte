@@ -42,10 +42,11 @@
         /** Bumped when `matched` changed in place on the same `data`: redraws, without rebuilding the quadtree. */
         matchVersion?: number;
         /**
-         * What the matched points and the bars are painted by: a field of the
-         * points, and its values in stacking order ("Other" last, if at all).
+         * What the matched points and the bars are painted by: how a point reads
+         * on a dimension, and its values in stacking order ("Other" last, if at
+         * all). Another function means another dimension.
          */
-        colorField?: string | null;
+        colorOf?: ((point: Point) => string) | null;
         colorCategories?: ColorCategory[];
         /** The matched points' colour when nothing else paints them. */
         matchedColor: string;
@@ -75,7 +76,7 @@
         viewTimeDomain = $bindable(null),
         viewHourDomain = $bindable(null),
         matchVersion = 0,
-        colorField = null,
+        colorOf = null,
         colorCategories = [],
         matchedColor,
         barValue = () => 1,
@@ -87,7 +88,7 @@
         legend,
     }: Props = $props();
 
-    const colorActive = $derived(!!colorField && colorCategories.length > 0);
+    const colorActive = $derived(!!colorOf && colorCategories.length > 0);
 
     // value → color and value → segment index (for stacking). An unknown value
     // falls back to "Other" if present, otherwise to the last category.
@@ -104,9 +105,7 @@
     const otherIndex = $derived(colorCategories.findIndex((c) => c.value === 'Other'));
 
     function pointColorValue(point: Point): string {
-        return colorField
-            ? ((point as unknown as Record<string, unknown>)[colorField] as string)
-            : '';
+        return colorOf ? colorOf(point) : '';
     }
     function colorFor(point: Point): string {
         return colorMap.get(pointColorValue(point)) ?? otherColor();
@@ -459,6 +458,7 @@
     let glDataRef: Point[] | null = null;
     let glMatchVersion = -1;
     let glColorKey = '';
+    let glColorOf: typeof colorOf = null;
     let glSizeKey = '';
     let glXDomain: [number, number] = [0, 1];
     /** `y` is an hour of day by the Point contract. */
@@ -503,10 +503,11 @@
         }
 
         const colorKey = colorActive
-            ? `on|${colorField}|${colorCategories.map((c) => `${c.value}:${c.color}`).join(',')}`
+            ? `on|${colorCategories.map((c) => `${c.value}:${c.color}`).join(',')}`
             : `off|${matchedColor}`;
-        if (colorKey !== glColorKey) {
+        if (colorKey !== glColorKey || colorOf !== glColorOf) {
             glColorKey = colorKey;
+            glColorOf = colorOf;
             cloud.setColors(
                 packColors(
                     data.length,
@@ -601,6 +602,9 @@
         for (const { x, y } of points) mainCtx.fillRect(x - size / 2, y - size / 2, size, size);
     }
 
+    /** On a device pixel: the seams of a bar stacked from dozens of values would show. */
+    const snap = (px: number) => Math.round(px * dpr) / dpr;
+
     function drawBottomPanel() {
         if (!xCtx) return;
         const ctx = xCtx;
@@ -657,8 +661,8 @@
                 for (let i = 0; i < bar.segments.length; i++) {
                     const seg = bar.segments[i];
                     if (seg <= 0) continue;
-                    const yTop = bottom - (bottom - barScale(acc + seg)) * sV;
-                    const yBot = bottom - (bottom - barScale(acc)) * sV;
+                    const yTop = snap(bottom - (bottom - barScale(acc + seg)) * sV);
+                    const yBot = snap(bottom - (bottom - barScale(acc)) * sV);
                     ctx.fillStyle = colorCategories[i].color;
                     ctx.fillRect(drawX, yTop, drawW, yBot - yTop);
                     acc += seg;
@@ -723,8 +727,8 @@
                 for (let i = 0; i < bar.segments.length; i++) {
                     const seg = bar.segments[i];
                     if (seg <= 0) continue;
-                    const xRight = right - (right - xForCount(acc)) * sL;
-                    const xLeft = right - (right - xForCount(acc + seg)) * sL;
+                    const xRight = snap(right - (right - xForCount(acc)) * sL);
+                    const xLeft = snap(right - (right - xForCount(acc + seg)) * sL);
                     ctx.fillStyle = colorCategories[i].color;
                     ctx.fillRect(xLeft, drawY, Math.max(1, xRight - xLeft), drawH);
                     acc += seg;
@@ -988,7 +992,7 @@
         void matchVersion;
         void colorActive;
         void colorCategories;
-        void colorField;
+        void colorOf;
         void barValue;
         if (domainsInitialized) scheduleRender();
     });
@@ -1001,14 +1005,14 @@
 
     // Triggers the sweep on entering coloring mode or on colored-dimension change
     // (not on brush or on category reordering).
-    let prevColorField: string | null = null;
+    let prevColorOf: typeof colorOf = null;
     $effect(() => {
-        const f = colorField;
+        const of = colorOf;
         const active = colorActive;
-        if (active && f !== prevColorField) {
+        if (active && of !== prevColorOf) {
             startColorAnim();
         }
-        prevColorField = active ? f : null;
+        prevColorOf = active ? of : null;
     });
 
     onMount(() => {

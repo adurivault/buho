@@ -12,16 +12,6 @@ import type { SearchablePoint } from '#lib/explorer/search.ts';
  */
 const REPLY_CONDITION = 'reply_delay_seconds IS NOT NULL AND NOT is_session_start';
 
-/** Coarse message-length buckets for the explorer pie, short→long. */
-const LENGTH_BUCKET_SQL = `
-    CASE
-        WHEN char_count <= 10 THEN '≤10'
-        WHEN char_count <= 40 THEN '11–40'
-        WHEN char_count <= 120 THEN '41–120'
-        ELSE '120+'
-    END
-`;
-
 // ---------------------------------------------------------------------------
 // Networks
 // ---------------------------------------------------------------------------
@@ -387,7 +377,6 @@ export interface MessageBasePoint extends ExplorerPoint, SearchablePoint {
     fType: string; // text | media | link | placeholder
     fMediaKind: string; // photo | video | voice | gif | other | none
     fReacted: string; // Reacted | No reaction
-    fLength: string; // length bucket
     /** The whole message, '' for one without text. */
     text: string;
     /** The reactions it got, comma-separated. */
@@ -421,7 +410,6 @@ export async function getMessageBasePoints(): Promise<MessageBasePoint[]> {
             msg_type AS f_type,
             media_kind AS f_media_kind,
             CASE WHEN reaction_count > 0 THEN 'Reacted' ELSE 'No reaction' END AS f_reacted,
-            ${LENGTH_BUCKET_SQL} AS f_length,
             word_count AS words,
             char_count AS chars,
             is_group,

@@ -29,7 +29,6 @@ function messages(
         fType: 'text',
         fMediaKind: 'none',
         fReacted: 'No reaction',
-        fLength: '≤10',
         text: '',
         reactions: '',
         words: 2,

@@ -5,7 +5,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { storeColumns, useHeadlessEngine } from '../db/headless.testutil';
 import { GAIT_READINGS_TABLE, STEP_PACKETS_TABLE, dropTable, insertRows } from '../db';
 import type { GaitMetric, GaitReading } from '#lib/types/steps.ts';
-import { getStepBasePoints, NOT_MEASURED } from './stepsQueries';
+import { getStepBasePoints } from './stepsQueries';
 
 useHeadlessEngine();
 
@@ -48,26 +48,14 @@ describe('getStepBasePoints', () => {
 
         const [walk, sit] = await getStepBasePoints();
 
-        expect(walk).toMatchObject({
-            walkingSpeed: 4.8,
-            stepLength: 72,
-            fSpeed: '4.5–5',
-            fStride: '70–80',
-        });
-        expect(sit).toMatchObject({
-            walkingSpeed: null,
-            stepLength: null,
-            fSpeed: NOT_MEASURED,
-            fStride: NOT_MEASURED,
-        });
+        expect(walk).toMatchObject({ walkingSpeed: 4.8, stepLength: 72 });
+        expect(sit).toMatchObject({ walkingSpeed: null, stepLength: null });
     });
 
     it('reads every packet as not measured when no export carried gait', async () => {
         const points = await getStepBasePoints();
 
         expect(points).toHaveLength(2);
-        expect(points.every((p) => p.fSpeed === NOT_MEASURED && p.walkingSpeed === null)).toBe(
-            true
-        );
+        expect(points.every((p) => p.walkingSpeed === null && p.stepLength === null)).toBe(true);
     });
 });

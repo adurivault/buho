@@ -9,7 +9,7 @@
         type ActivityBasePoint,
     } from '#lib/data/queries/activityQueries.ts';
     import { dowLabel } from '#lib/explorer/crossfilter.ts';
-    import { Explorer } from '#lib/explorer/explorer.svelte.ts';
+    import { Explorer, YEAR } from '#lib/explorer/explorer.svelte.ts';
     import { formatAt } from '#lib/utils/dates.ts';
     import { MODIFIER_LABEL, openLink } from '#lib/utils/links.ts';
     import { truncate } from '#lib/utils/text.ts';
@@ -43,13 +43,13 @@
     const explorer = new Explorer<ActivityBasePoint>({
         module: 'activity',
         load: getActivityBasePoints,
-        pies: [
+        breakdowns: [
             { key: 'service', field: 'fService', label: 'Service', format: serviceLabel },
             { key: 'action', field: 'fAction', label: 'Action' },
             { key: 'is_ad', field: 'fAd', label: 'Ads' },
             { key: 'located', field: 'fLocated', label: 'Location' },
             { key: 'dayofweek', field: 'dow', label: 'Day of week', format: dowLabel },
-            { key: 'year', field: 'year', label: 'Year' },
+            YEAR,
         ],
         dimensions: LEVELS,
         measures: [

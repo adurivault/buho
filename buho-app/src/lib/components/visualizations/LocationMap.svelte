@@ -31,7 +31,7 @@
         onViewportChange?: (bounds: MapBounds, moved: boolean) => void;
         formatTooltip?: (point: PositionBasePoint) => TooltipInfo;
         /** What the active points are painted by, as in the constellation. */
-        colorField?: string | null;
+        colorOf?: ((point: PositionBasePoint) => string) | null;
         colorCategories?: ColorCategory[];
     }
 
@@ -42,7 +42,7 @@
         height,
         onViewportChange,
         formatTooltip,
-        colorField = null,
+        colorOf = null,
         colorCategories = [],
     }: Props = $props();
 
@@ -62,7 +62,7 @@
     // ends off-screen) are dropped.
 
     // --- Coloring by dimension -------------------------------------------
-    const colorActive = $derived(!!colorField && colorCategories.length > 0);
+    const colorActive = $derived(!!colorOf && colorCategories.length > 0);
     // value → rgba tuple (matched-point alpha), built once per category change.
     const colorRgbaMap = $derived.by(() => {
         const m = new Map<string, [number, number, number, number]>();
@@ -83,9 +83,8 @@
 
     /** Fill for an active point: its dimension color when coloring, else the module's. */
     function activeColor(p: PositionBasePoint): [number, number, number, number] {
-        if (!colorActive || !colorField) return accentRgba(200);
-        const v = (p as unknown as Record<string, unknown>)[colorField] as string | undefined;
-        return colorRgbaMap.get(v ?? '') ?? hexToRgba(otherColor());
+        if (!colorActive || !colorOf) return accentRgba(200);
+        return colorRgbaMap.get(colorOf(p)) ?? hexToRgba(otherColor());
     }
 
     let container: HTMLDivElement | null = null;
@@ -372,7 +371,7 @@
         void themeStore.theme;
         void active;
         void showPaths;
-        void colorField;
+        void colorOf;
         void colorCategories;
         if (deck.ready) scheduleRefresh();
     });

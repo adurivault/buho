@@ -112,21 +112,3 @@ export function storedPhotos(
         .filter((holding) => holding.module === 'photos')
         .reduce((total, holding) => total + holding.rows, 0);
 }
-
-/**
- * How often a photo was opened, as a slice of the explorer's pie: a slice per
- * small count, wider ones as it climbs, so the few opened dozens of times
- * still have one of their own to pick.
- */
-export function openedBucket(views: number): string {
-    if (Number.isNaN(views)) return 'Not counted';
-    if (views <= 0) return 'Never';
-    if (views === 1) return 'Once';
-    if (views <= 3) return `${views} times`;
-    if (views <= 5) return '4 to 5 times';
-    if (views <= 9) return '6 to 9 times';
-    if (views <= 19) return '10 to 19 times';
-    if (views <= 29) return '20 to 29 times';
-    if (views <= 49) return '30 to 49 times';
-    return '50 times or more';
-}

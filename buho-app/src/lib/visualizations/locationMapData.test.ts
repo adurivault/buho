@@ -35,8 +35,9 @@ function mk(lat: number, lon: number): PositionBasePoint {
         arrondissement: 'Unknown',
         presenceMins: 0,
         fNovelty: 'Seen',
-        fSpeed: 'Unknown',
-        fAzimuth: 'Unknown',
+        speedKmh: null,
+        azimuthDegrees: null,
+        altitudeMeters: null,
     };
 }
 

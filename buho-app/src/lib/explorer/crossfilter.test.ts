@@ -77,51 +77,68 @@ describe('inWindow', () => {
 
 describe('breakdowns', () => {
     it('keeps a filtered dimension whole while narrowing the others', () => {
-        const totals = breakdowns(POINTS, {
+        const { values } = breakdowns(POINTS, {
             tests: valueTests({ day: 'Mon' }, DIMS),
             dimensions: DIMS,
             window: ALL,
             weight: one,
         });
         // The day pie ignores its own filter…
-        expect(Object.fromEntries(totals.day)).toEqual({ Mon: 2, Tue: 1, Wed: 1 });
+        expect(Object.fromEntries(values.day)).toEqual({ Mon: 2, Tue: 1, Wed: 1 });
         // …the kind pie only sees Mondays.
-        expect(Object.fromEntries(totals.kind)).toEqual({ walk: 1, run: 1 });
+        expect(Object.fromEntries(values.kind)).toEqual({ walk: 1, run: 1 });
     });
 
     it('drops a point failing two filters from every breakdown', () => {
-        const totals = breakdowns(POINTS, {
+        const { values } = breakdowns(POINTS, {
             tests: valueTests({ day: 'Mon', kind: 'walk' }, DIMS),
             dimensions: DIMS,
             window: ALL,
             weight: one,
         });
         // Wed/run fails both: it shows up nowhere.
-        expect(totals.day.has('Wed')).toBe(false);
-        expect(totals.kind.get('run')).toBe(1); // Mon/run fails only on kind
+        expect(values.day.has('Wed')).toBe(false);
+        expect(values.kind.get('run')).toBe(1); // Mon/run fails only on kind
     });
 
     it('treats a custom test like a dimension of the same key', () => {
         const range: CrossfilterTest<Pt> = { key: 'kind', value: 12, pass: (p) => p.y < 12 };
-        const totals = breakdowns(POINTS, {
+        const { values } = breakdowns(POINTS, {
             tests: [range],
             dimensions: DIMS,
             window: ALL,
             weight: one,
         });
         // The evening run fails only the "kind" test, so the kind pie still counts it.
-        expect(totals.kind.get('run')).toBe(2);
-        expect(totals.day.has('Wed')).toBe(false);
+        expect(values.kind.get('run')).toBe(2);
+        expect(values.day.has('Wed')).toBe(false);
     });
 
     it('weighs the points inside the window', () => {
-        const totals = breakdowns(POINTS, {
+        const { values } = breakdowns(POINTS, {
             tests: valueTests({ kind: 'walk' }, DIMS),
             dimensions: DIMS,
             window: { time: [1, 2], hour: null },
             weight: (p) => p.km * 10,
         });
-        expect(Object.fromEntries(totals.day)).toEqual({ Mon: 10, Tue: 10 });
+        expect(Object.fromEntries(values.day)).toEqual({ Mon: 10, Tue: 10 });
+    });
+
+    it('sums the bars of a numeric dimension, the points without a reading last', () => {
+        const barAt = Uint16Array.of(0, 1, 1, 2);
+        const { bars } = breakdowns(POINTS, {
+            tests: valueTests({ kind: 'walk' }, DIMS),
+            dimensions: [],
+            barred: [
+                { key: 'speed', count: 2, barAt },
+                { key: 'kind', count: 2, barAt },
+            ],
+            window: ALL,
+            weight: one,
+        });
+        expect([...bars.speed]).toEqual([1, 1, 0]);
+        // Bars ignore their own filter, as the pies do.
+        expect([...bars.kind]).toEqual([1, 2, 1]);
     });
 });
 

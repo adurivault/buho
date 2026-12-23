@@ -1,13 +1,14 @@
 <script lang="ts" generics="Point extends ExplorerPoint">
     import type { Snippet } from 'svelte';
     import type { ExplorerPoint } from '#lib/data/queries/points.ts';
-    import type { Explorer, PieDimension } from '#lib/explorer/explorer.svelte.ts';
+    import type { Breakdown, Explorer } from '#lib/explorer/explorer.svelte.ts';
     import type { TooltipInfo } from '#lib/visualizations/constellation.ts';
     import { trackControl } from '#lib/analytics.ts';
     import LoadingOverlay from '#lib/components/LoadingOverlay.svelte';
     import ModuleEmptyState from '#lib/components/ModuleEmptyState.svelte';
     import ClearFiltersButton from './ClearFiltersButton.svelte';
     import ConstellationChart from './ConstellationChart.svelte';
+    import DimensionBars from './DimensionBars.svelte';
     import DimensionPie from './DimensionPie.svelte';
     import ExplorerIndicators, { type Indicator } from './ExplorerIndicators.svelte';
     import ExplorerPanel from './ExplorerPanel.svelte';
@@ -19,7 +20,8 @@
     /**
      * What every Explorer page looks like: the totals and the search across the
      * top, the constellation on the left, the module's own panels on the right,
-     * the pies along the bottom. The page brings the `Explorer`, the totals, how
+     * the breakdowns along the bottom, a pie for the names and a small bar chart
+     * for the numbers. The page brings the `Explorer`, the totals, how
      * a point reads, and the right half.
      */
     interface Props {
@@ -33,8 +35,8 @@
         onPointClick?: (point: Point) => boolean;
         /** What the search looks through; without it there is no search. */
         searchPlaceholder?: string;
-        /** The pies to show, when some have nothing to say. */
-        pies?: PieDimension<Point>[];
+        /** The breakdowns to show, when some have nothing to say. */
+        breakdowns?: Breakdown<Point>[];
         /** Whether the measure can be picked at all. */
         measurable?: boolean;
         /** What the right half shows, as the handle that folds it names it. */
@@ -52,7 +54,7 @@
         onHover,
         onPointClick,
         searchPlaceholder,
-        pies = explorer.pies,
+        breakdowns = explorer.breakdowns,
         measurable = true,
         rightName,
         rightWidth = 'calc((100% - 1rem) * 0.3125)',
@@ -64,8 +66,10 @@
     const vizId = $derived(`${module.id}-explorer`);
 
     let viewportHeight = $state(0);
-    /** The pies take a tenth of the screen, within what stays legible. */
-    const pieSize = $derived(Math.max(56, Math.min(120, Math.round(viewportHeight * 0.1) - 20)));
+    /** The breakdowns take a tenth of the screen, within what stays legible. */
+    const breakdownSize = $derived(
+        Math.max(56, Math.min(120, Math.round(viewportHeight * 0.1) - 20))
+    );
 </script>
 
 <svelte:window bind:innerHeight={viewportHeight} />
@@ -101,7 +105,7 @@
                                 matchVersion={explorer.matchVersion}
                                 {width}
                                 {height}
-                                colorField={explorer.colorField}
+                                colorOf={explorer.colorOf}
                                 colorCategories={explorer.colorCategories}
                                 matchedColor={explorer.matchedColor}
                                 barValue={explorer.measure.of}
@@ -152,19 +156,38 @@
                     />
                     <div class="divider" aria-hidden="true"></div>
                 {/if}
-                {#each pies as { key, label, format } (key)}
-                    <DimensionPie
-                        title={label}
-                        filterKey={key}
-                        slices={explorer.slices[key]}
-                        size={pieSize}
-                        {format}
-                        formatValue={explorer.measure.format}
-                        selectedValue={explorer.selected(key)}
-                        onSelect={(value) => explorer.filter(key, value, 'pie')}
-                        colorByActive={explorer.colorBy === key}
-                        onToggleColorBy={() => explorer.toggleColor(key)}
-                    />
+                {#each breakdowns as dimension (dimension.key)}
+                    {@const { key, label } = dimension}
+                    {#if 'of' in dimension}
+                        <DimensionBars
+                            title={label}
+                            filterKey={key}
+                            histogram={explorer.histograms[key]}
+                            format={dimension}
+                            missingLabel={dimension.missing}
+                            size={breakdownSize}
+                            formatValue={explorer.measure.format}
+                            range={explorer.range(key)}
+                            onSelect={(range) => explorer.filter(key, range, 'bar')}
+                            colors={explorer.colorBy === key
+                                ? explorer.colorCategories.map(({ color }) => color)
+                                : null}
+                            onToggleColorBy={() => explorer.toggleColor(key)}
+                        />
+                    {:else}
+                        <DimensionPie
+                            title={label}
+                            filterKey={key}
+                            slices={explorer.slices[key]}
+                            size={breakdownSize}
+                            format={dimension.format}
+                            formatValue={explorer.measure.format}
+                            selectedValue={explorer.selected(key)}
+                            onSelect={(value) => explorer.filter(key, value, 'pie')}
+                            colorByActive={explorer.colorBy === key}
+                            onToggleColorBy={() => explorer.toggleColor(key)}
+                        />
+                    {/if}
                 {/each}
             </section>
         {/if}

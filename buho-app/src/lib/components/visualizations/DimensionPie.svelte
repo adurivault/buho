@@ -2,8 +2,8 @@
     import * as d3 from 'd3';
     import type { DimensionSlice } from '#lib/explorer/crossfilter.ts';
     import { stickyColor } from '#lib/utils/dimensionColors.ts';
-    import { trackControl } from '#lib/analytics.ts';
     import { placeTooltip } from '#lib/visualizations/tooltip.ts';
+    import DimensionLabel from './DimensionLabel.svelte';
 
     interface Props {
         title: string;
@@ -103,22 +103,7 @@
 
 <div class="pie" bind:this={hostEl}>
     <svg bind:this={svgEl}></svg>
-    <button
-        class="pie-label"
-        class:active={colorByActive}
-        type="button"
-        role="radio"
-        aria-checked={colorByActive}
-        aria-label="Color the constellation by {title}"
-        title="Color the constellation by this dimension"
-        onclick={() => {
-            trackControl('dimension-pie', 'color-by', filterKey);
-            onToggleColorBy();
-        }}
-    >
-        <span class="color-by-btn"></span>
-        <span class="pie-title">{title}</span>
-    </button>
+    <DimensionLabel {title} {filterKey} active={colorByActive} onToggle={onToggleColorBy} />
     {#if tooltip.visible}
         <div class="chart-tooltip" style={`left:${tooltip.x}px; top:${tooltip.y}px;`}>
             <strong>{tooltip.label}</strong>
@@ -134,79 +119,5 @@
         flex-direction: column;
         align-items: center;
         gap: 0.35rem;
-    }
-
-    .pie-title {
-        font-size: var(--text-label);
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-        color: hsl(var(--muted-foreground));
-        white-space: nowrap;
-    }
-
-    .pie-label {
-        display: flex;
-        align-items: center;
-        gap: 0.4rem;
-        border: none;
-        background: transparent;
-        padding: 0;
-        margin: 0;
-        font: inherit;
-        cursor: pointer;
-    }
-
-    .pie-label .pie-title {
-        transition: color 0.16s ease;
-    }
-
-    .pie-label:hover .pie-title,
-    .pie-label.active .pie-title {
-        color: var(--module-accent);
-    }
-
-    .color-by-btn {
-        flex: none;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 16px;
-        height: 16px;
-        padding: 0;
-        border: 1.5px solid hsl(var(--muted-foreground));
-        border-radius: 50%;
-        background: color-mix(in srgb, hsl(var(--card)) 86%, black 14%);
-        cursor: pointer;
-        transition:
-            border-color 0.16s ease,
-            background-color 0.16s ease;
-    }
-
-    .color-by-btn::after {
-        content: '';
-        width: 8px;
-        height: 8px;
-        border-radius: 50%;
-        background: color-mix(in srgb, hsl(var(--muted-foreground)) 55%, transparent);
-        transition:
-            background-color 0.16s ease,
-            transform 0.16s ease;
-    }
-
-    .pie-label:hover .color-by-btn {
-        border-color: var(--module-accent);
-    }
-
-    .pie-label:hover .color-by-btn::after {
-        background: color-mix(in srgb, var(--module-accent) 70%, transparent);
-    }
-
-    .pie-label.active .color-by-btn {
-        border-color: var(--module-accent);
-    }
-
-    .pie-label.active .color-by-btn::after {
-        background: var(--module-accent);
-        transform: scale(1.05);
     }
 </style>

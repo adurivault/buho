@@ -8,7 +8,7 @@
     import ExplorerShell from '#lib/components/visualizations/ExplorerShell.svelte';
     import { getPhotoBasePoints, type PhotoBasePoint } from '#lib/data/queries/photosQueries.ts';
     import { dowLabel, inWindow, soleFailure } from '#lib/explorer/crossfilter.ts';
-    import { Explorer } from '#lib/explorer/explorer.svelte.ts';
+    import { Explorer, YEAR } from '#lib/explorer/explorer.svelte.ts';
     import {
         binIndex,
         binsToRange,
@@ -31,13 +31,21 @@
     const explorer: Explorer<PhotoBasePoint> = new Explorer<PhotoBasePoint>({
         module: 'photos',
         load: getPhotoBasePoints,
-        pies: [
+        breakdowns: [
             { key: 'kind', field: 'fKind', label: 'Kind' },
-            { key: 'opened', field: 'fOpened', label: 'Opened' },
+            {
+                key: 'opened',
+                label: 'Opened',
+                of: (photo) => photo.views,
+                widening: true,
+                tails: 0.002,
+                unit: 'times',
+                missing: 'not counted',
+            },
             { key: 'origin', field: 'fOrigin', label: 'Added by' },
             { key: 'camera', field: 'fCamera', label: 'Camera' },
             { key: 'dayofweek', field: 'dow', label: 'Day of week', format: dowLabel },
-            { key: 'year', field: 'year', label: 'Year' },
+            YEAR,
         ],
         tests: () =>
             scores.flatMap(({ key, read }) => {

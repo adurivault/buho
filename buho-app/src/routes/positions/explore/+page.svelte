@@ -13,7 +13,7 @@
     } from '#lib/data/queries/positionsQueries.ts';
     import { sourceLabel } from '#lib/data/sources/catalog.ts';
     import { dowLabel } from '#lib/explorer/crossfilter.ts';
-    import { Explorer } from '#lib/explorer/explorer.svelte.ts';
+    import { Explorer, YEAR } from '#lib/explorer/explorer.svelte.ts';
     import { geoEnrichment } from '#lib/stores/geoEnrichment.svelte.ts';
     import { formatAt } from '#lib/utils/dates.ts';
     import { formatDuration, formatDurationLong } from '#lib/utils/duration.ts';
@@ -40,17 +40,51 @@
     const explorer = new Explorer<PositionBasePoint>({
         module: 'positions',
         load: getPositionBasePoints,
-        pies: [
+        breakdowns: [
             // First: it says which of two very different recordings a point came
             // from. A phone logs one a minute, a watch one a second.
             { key: 'source', field: 'fSource', label: 'Source', format: sourceLabel },
             { key: 'segment_type', field: 'fSegmentType', label: 'Segment type' },
             { key: 'activity_type', field: 'fActivityType', label: 'Activity' },
             { key: 'semantic_type', field: 'fSemanticType', label: 'Place type' },
-            { key: 'speed', field: 'fSpeed', label: 'Speed (km/h)' },
-            { key: 'azimuth', field: 'fAzimuth', label: 'Direction' },
+            {
+                key: 'speed',
+                label: 'Speed',
+                of: (point) => point.speedKmh,
+                widening: true,
+                tails: 0.001,
+                unit: 'km/h',
+                missing: 'without a speed',
+            },
+            {
+                key: 'azimuth',
+                label: 'Direction',
+                // Every ten degrees, the first bar due north: 355° to 5°.
+                of: ({ azimuthDegrees: degrees }) =>
+                    degrees !== null && degrees >= 355 ? degrees - 360 : degrees,
+                perUnit: 0.1,
+                format: (degrees: number) => `${degrees}°`,
+                ticks: [
+                    [0, 'N'],
+                    [180, 'S'],
+                    [90, 'E'],
+                    [270, 'W'],
+                ],
+                missing: 'without a direction',
+                cyclic: true,
+            },
+            {
+                key: 'altitude',
+                label: 'Altitude',
+                // Google Timeline keeps none: without another recorder, no chart.
+                of: (point) => point.altitudeMeters,
+                widening: true,
+                tails: 0.002,
+                unit: 'm',
+                missing: 'without an altitude',
+            },
             { key: 'novelty', field: 'fNovelty', label: 'Novelty' },
-            { key: 'year', field: 'year', label: 'Year' },
+            YEAR,
             { key: 'dayofweek', field: 'dow', label: 'Day of week', format: dowLabel },
         ],
         dimensions: [...ZONE_LEVELS],
@@ -178,7 +212,7 @@
                         {height}
                         {onViewportChange}
                         formatTooltip={tooltip}
-                        colorField={explorer.colorField}
+                        colorOf={explorer.colorOf}
                         colorCategories={explorer.colorCategories}
                     />
                 {:else if geoEnrichment.ready}

@@ -8,7 +8,7 @@
         type ViewingBasePoint,
     } from '#lib/data/queries/watchingQueries.ts';
     import { dowLabel } from '#lib/explorer/crossfilter.ts';
-    import { Explorer } from '#lib/explorer/explorer.svelte.ts';
+    import { Explorer, YEAR } from '#lib/explorer/explorer.svelte.ts';
     import { formatAt } from '#lib/utils/dates.ts';
     import { formatDuration, formatDurationLong } from '#lib/utils/duration.ts';
     import { plural } from '#lib/utils/format.ts';
@@ -29,7 +29,7 @@
     const explorer = new Explorer<ViewingBasePoint>({
         module: 'watching',
         load: getViewingBasePoints,
-        pies: [
+        breakdowns: [
             // First: an account is often shared, and the profiles share nothing else.
             { key: 'profile', field: 'fProfile', label: 'Profile' },
             { key: 'kind', field: 'fKind', label: 'Kind' },
@@ -38,17 +38,17 @@
                 key: 'autoplay',
                 field: 'fAutoplay',
                 label: 'Autoplay',
-                format: (value) =>
+                format: (value: string) =>
                     value === 'True' ? 'Started by itself' : value === 'False' ? 'Started' : value,
             },
             {
                 key: 'country',
                 field: 'fCountry',
                 label: 'Country',
-                format: (value) => (value === 'Unknown' ? value : countryName(value)),
+                format: (value: string) => (value === 'Unknown' ? value : countryName(value)),
             },
             { key: 'dayofweek', field: 'dow', label: 'Day of week', format: dowLabel },
-            { key: 'year', field: 'year', label: 'Year' },
+            YEAR,
         ],
         dimensions: LEVELS,
         measures: [
