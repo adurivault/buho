@@ -116,7 +116,7 @@ const PAGES = [
         shots: [
             wholePage('positions'),
             { file: 'positions-constellation', region: '.constellation-layout' },
-            { file: 'positions-map', region: 'section[aria-label="Map"]', before: frameDemoCity },
+            { file: 'positions-map', region: '.location-map', before: frameDemoCity },
         ],
     },
     {
@@ -344,8 +344,9 @@ async function facesSettled(page) {
  *
  * MapLibre keeps no reference to its maps, and the app has no reason to, so
  * the served bundle is rewritten on its way to the browser, for this run only:
- * `new X.Map({container…})` becomes the same call on a subclass that records
- * its instances. Nothing in the app changes.
+ * `new X.Map({…container:…})` becomes the same call on a subclass that records
+ * its instances. `container` may come after other options or a spread, as in
+ * `DeckMap`. Nothing in the app changes.
  */
 async function exposeMaps(context) {
     await context.addInitScript(() => {
@@ -361,12 +362,11 @@ async function exposeMaps(context) {
     await context.route('**/_app/immutable/**/*.js', async (route) => {
         const response = await route.fetch();
         const body = await response.text();
-        if (!body.includes('.Map({container:')) return route.fulfill({ response, body });
         await route.fulfill({
             response,
             body: body.replace(
-                /new ([\w$]+)\.Map\(\{container:/g,
-                'new (window.__shotMap($1.Map))({container:'
+                /new ([\w$]+)\.Map\(\{(?=[^{}]*\bcontainer:)/g,
+                'new (window.__shotMap($1.Map))({'
             ),
         });
     });
@@ -391,6 +391,14 @@ async function hideMapControls(page) {
 /** Frame the page's map on `view`, its controls hidden. */
 async function frameMap(page, view) {
     await hideMapControls(page);
+    await page
+        .waitForFunction(() => window.__shotMaps.length > 0, null, { timeout: 30_000 })
+        .catch((cause) => {
+            throw new Error(
+                'The page recorded no map: exposeMaps() may not match how the bundle creates it',
+                { cause }
+            );
+        });
     // Once loaded: a map fits its data when its style loads, which would undo the frame.
     await page.waitForFunction(() => window.__shotMaps.at(-1)?.loaded(), null, {
         timeout: 30_000,
