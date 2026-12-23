@@ -5,13 +5,14 @@ import { forEachLine } from '#lib/data/formats/lines.ts';
 import { chunksOf, type ImportEntry, type ParsedRows, type SourceParser } from '../types';
 import { createScanner, rowsFromScan } from './records';
 
-/** The head of the file, enough to hold the DTD's version comment. */
-const SNIFF_LENGTH = 4096;
+/** What Apple's file opens on, whatever it is called. */
+const DOCTYPE = '<!DOCTYPE HealthData';
 
 /**
  * Apple Health's "Export All Health Data": a zip holding `export.xml`, and next
  * to it `export_cda.xml` — the same vital signs restated as a medical record,
- * left alone.
+ * left alone. Both names are in the phone's language: `Exportieren.xml` from a
+ * German iPhone, `导出.xml` from a Chinese one.
  *
  * Read for the steps module: the phone's step counts, years of them before any
  * watch, and the gait readings it takes while you walk. For the health module:
@@ -22,9 +23,8 @@ const SNIFF_LENGTH = 4096;
 export const appleHealthParser: SourceParser = {
     id: 'apple-health',
 
-    match(entry: ImportEntry): number {
-        // Routed on the name, which is Apple's own.
-        return entry.name === 'export.xml' ? 1 : 0;
+    match(entry: ImportEntry, peek: string): number {
+        return /\.xml$/i.test(entry.name) && peek.includes(DOCTYPE) ? 1 : 0;
     },
 
     async parse(entries: ImportEntry[]): Promise<ParsedRows> {
@@ -35,10 +35,6 @@ export const appleHealthParser: SourceParser = {
         const readerZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
         for (const entry of entries) {
-            // Another export's file of the same name: nothing to read.
-            const head = await entry.peek(SNIFF_LENGTH);
-            if (!head.includes('<!DOCTYPE HealthData')) continue;
-
             const scanner = createScanner();
             await forEachLine(chunksOf(entry), scanner.line);
             const rows = rowsFromScan(scanner.result(), readerZone);

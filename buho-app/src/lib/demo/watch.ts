@@ -58,23 +58,46 @@ const STAY_STATE: Record<Activity, number> = {
     sight: STROLL,
 };
 
+/**
+ * How fast a walk goes, in steps a minute: brisk to the office, slower on
+ * holiday and through a forest, slower still with nowhere to be.
+ */
+function walkingPace(day: LifeDay, minutes: number, random: Random): number {
+    if (day.laidUp) return random.normal(84, 5);
+    if (day.kind === 'holiday') return random.normal(97, 6);
+    if (day.outings.includes('hike') && minutes > 45) return random.normal(103, 4);
+    if (day.kind === 'work') return random.normal(115, 5);
+    return random.normal(107, 6);
+}
+
+/** How fast the steps come when they are not a walk: from one room, picture or table to the next. */
+const STROLL_PACE = 86;
+const BAR_PACE = 74;
+const POTTER_PACE = 66;
+
 /** What each minute of the agenda was, from `first` on. */
-function minuteStates(agenda: Agenda, first: number, last: number) {
+function minuteStates(agenda: Agenda, first: number, last: number, random: Random) {
     const length = last - first;
     const state = new Uint8Array(length).fill(REST);
     const effort = new Float32Array(length);
+    const pace = new Float32Array(length);
     const context = new Array<Activity | undefined>(length);
 
     for (const episode of agenda.episodes) {
         const from = Math.max(first, Math.round(episode.from));
         const to = Math.min(last, Math.round(episode.to));
         if (to <= from) continue;
+        const day = agenda.days[Math.min(agenda.days.length - 1, Math.floor(from / 1440))];
+        const walked = episode.type === 'move' ? walkingPace(day, to - from, random) : 0;
         for (let m = from; m < to; m += 1) {
             const i = m - first;
             if (episode.type === 'stay') {
                 state[i] = STAY_STATE[episode.activity];
                 context[i] = episode.activity;
-            } else if (episode.mode === 'metro') {
+                continue;
+            }
+            pace[i] = walked;
+            if (episode.mode === 'metro') {
                 // On foot to the platform and from it, standing in between.
                 const t = (m - episode.from) / (episode.to - episode.from);
                 state[i] = t < 0.18 || t > 0.85 ? WALK : SEATED;
@@ -91,7 +114,7 @@ function minuteStates(agenda: Agenda, first: number, last: number) {
             }
         }
     }
-    return { state, effort, context };
+    return { state, effort, pace, context };
 }
 
 /** Counters cumulative since local midnight, as the watch keeps them. */
@@ -104,9 +127,10 @@ interface Counters {
 
 const zero = (): Counters => ({ cycles: 0, activeTime: 0, distance: 0, calories: 0 });
 
-function add(counters: Counters, steps: number, stride: number, perStep: number) {
+/** A minute's steps, taken at `pace` steps a minute: the rest of the minute was still. */
+function add(counters: Counters, steps: number, pace: number, stride: number, perStep: number) {
     counters.cycles += steps / 2;
-    counters.activeTime += Math.min(60, steps * 0.55);
+    counters.activeTime += 60 * Math.min(1, steps / pace);
     counters.distance += steps * stride;
     counters.calories += steps * perStep;
 }
@@ -120,7 +144,9 @@ export function generateWatchFiles(options: WatchOptions = {}): DecodedFit[] {
     const bought = Math.max(0, days.length - Math.round((months * 365.25) / 12));
     const first = bought * 1440;
     const last = days.length * 1440;
-    const { state, effort, context } = minuteStates(agenda, first, last);
+    // Drawn apart, so how a walk goes moves nothing the heart is drawn from.
+    const gait = new Random((options.seed ?? 20261122) + 11);
+    const { state, effort, pace, context } = minuteStates(agenda, first, last, gait);
 
     // Off the wrist: the shower after waking and after a run, the charger
     // every few evenings, a night on the bedside table now and then.
@@ -180,6 +206,10 @@ export function generateWatchFiles(options: WatchOptions = {}): DecodedFit[] {
         const written = { walking: 0, running: 0 };
         let moved = 0;
         let ran = 0;
+        // Some days one keeps getting up, some one barely leaves the chair.
+        const restless = gait.logNormal(1, 0.55) * (day.laidUp || day.kind === 'sick' ? 0.7 : 1);
+        /** Minutes left of the current potter. */
+        let up = 0;
 
         for (let minute = 0; minute < 1440; minute += 1) {
             const i = offset + minute;
@@ -188,23 +218,34 @@ export function generateWatchFiles(options: WatchOptions = {}): DecodedFit[] {
             const doing = context[i];
 
             let steps = 0;
-            if (s === WALK) steps = random.normal(day.kind === 'holiday' ? 100 : 108, 9);
-            else if (s === STROLL)
-                steps = random.bool(0.5) ? random.range(35, 95) : random.range(0, 15);
-            else if (s === BAR) steps = random.bool(0.25) ? random.range(10, 45) : 0;
-            else if (s === BIKE) steps = random.range(0, 4);
-            else if (s === REST) {
-                // Pottering: up from the desk, round the kitchen.
-                const chance = doing === 'work' ? 0.07 : doing === 'home' ? 0.04 : 0.02;
-                if (random.bool(chance)) steps = random.range(15, 70);
-            }
+            let rhythm = POTTER_PACE;
+            if (s === WALK) {
+                steps = Math.max(40, gait.normal(pace[i], 4));
+                rhythm = steps;
+            } else if (s === STROLL) {
+                steps = gait.bool(0.5) ? gait.range(35, 95) : gait.range(0, 15);
+                rhythm = Math.max(steps, gait.normal(STROLL_PACE, 7));
+            } else if (s === BAR) {
+                steps = gait.bool(0.25) ? gait.range(10, 45) : 0;
+                rhythm = gait.normal(BAR_PACE, 6);
+            } else if (s === REST) {
+                // Pottering: up from the desk or round the kitchen for a few
+                // minutes, then sat down again for a good while.
+                const chance = doing === 'work' ? 0.018 : doing === 'home' ? 0.013 : 0.008;
+                if (up === 0 && gait.bool(Math.min(0.08, chance * restless))) up = gait.int(1, 6);
+                if (up > 0) {
+                    up -= 1;
+                    steps = gait.range(15, 60);
+                    rhythm = Math.max(steps, gait.normal(POTTER_PACE, 9));
+                }
+            } else up = 0;
 
             if (s === RUN) {
-                const cadence = random.normal(158 + 12 * hard, 3);
-                add(running, cadence, 0.95 + 0.25 * hard + 0.1 * day.fitness, 0.07);
+                const cadence = gait.normal(152 + 16 * hard + 6 * day.fitness, 3);
+                add(running, cadence, cadence, 0.95 + 0.25 * hard + 0.1 * day.fitness, 0.07);
                 ran += 1;
             } else if (steps > 0) {
-                add(walking, steps, s === WALK ? 0.76 : 0.65, 0.04);
+                add(walking, steps, rhythm, s === WALK ? 0.76 : 0.65, 0.04);
                 moved += 1;
             }
 

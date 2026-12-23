@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest';
+import { readDrop } from '../registry';
+import type { ImportEntry } from '../types';
 import { parseTimelineData } from './parse';
 import type { RawTimelineEntry } from './types';
 
@@ -169,6 +171,94 @@ describe('parseTimelineData', () => {
             const pathSeg = segs.find((s) => s.segmentType === 'moving')!;
             // 06:00Z + 17min = 06:17Z, +02:00 carried = 08:17 local
             expect(pathSeg.timestamp).toBe('2019-06-12 08:17:00');
+        });
+    });
+
+    describe('an Android phone’s file', () => {
+        // The same morning as an iPhone would write it, in Android's spelling:
+        // the phone is in Paris, and its times are written from another zone.
+        const visit = {
+            startTime: '2024-06-15T07:00:00.000+00:00',
+            endTime: '2024-06-15T08:00:00.000+00:00',
+            startTimeTimezoneUtcOffsetMinutes: 120,
+            endTimeTimezoneUtcOffsetMinutes: 120,
+            visit: {
+                hierarchyLevel: 0,
+                topCandidate: {
+                    placeId: 'place-home',
+                    semanticType: 'INFERRED_HOME',
+                    placeLocation: { latLng: '48.8566°, 2.3522°' },
+                },
+            },
+        };
+        const activity = {
+            startTime: '2024-06-15T08:00:00.000+00:00',
+            endTime: '2024-06-15T08:30:00.000+00:00',
+            startTimeTimezoneUtcOffsetMinutes: 120,
+            endTimeTimezoneUtcOffsetMinutes: 120,
+            activity: {
+                start: { latLng: '48.8566°, 2.3522°' },
+                end: { latLng: '48.8738°, 2.295°' },
+                distanceMeters: 6000.5,
+                topCandidate: { type: 'IN_PASSENGER_VEHICLE' },
+            },
+        };
+        const path = {
+            startTime: '2024-06-15T08:00:00.000+00:00',
+            endTime: '2024-06-15T10:00:00.000+00:00',
+            timelinePath: [
+                { point: '48.8566°, 2.3522°', time: '2024-06-15T08:05:00.000+00:00' },
+                { point: '48.8738°, 2.295°', time: '2024-06-15T08:20:00.000+00:00' },
+            ],
+        };
+
+        it('reads a visit, its place and its label in the iPhone’s words', () => {
+            const [seg] = parseTimelineData([visit]);
+            expect(seg).toMatchObject({
+                segmentType: 'stationary',
+                lat: 48.8566,
+                lon: 2.3522,
+                placeId: 'place-home',
+                semanticType: 'Inferred Home',
+            });
+        });
+
+        it('reads an activity, its heading and its speed', () => {
+            const [seg] = parseTimelineData([activity]);
+            expect(seg.activityType).toBe('in passenger vehicle');
+            expect(seg.speedKmh).toBeCloseTo(12, 0);
+            expect(seg.azimuthDegrees).toBeGreaterThan(270);
+        });
+
+        it('takes each point of a path at its own time', () => {
+            const segs = parseTimelineData([path]);
+            expect(segs.map((seg) => seg.timestamp)).toEqual([
+                '2024-06-15 08:05:00',
+                '2024-06-15 08:20:00',
+            ]);
+            expect(segs[0].durationSeconds).toBe(15 * 60);
+            expect(segs[0].distanceMeters).toBeGreaterThan(4000);
+        });
+
+        it('reads every time in the offset stated beside it, a path in its neighbour’s', () => {
+            const segs = parseTimelineData([visit, path]);
+            expect(segs.map((seg) => seg.timestamp)).toEqual([
+                '2024-06-15 09:00:00',
+                '2024-06-15 10:05:00',
+                '2024-06-15 10:20:00',
+            ]);
+        });
+
+        it('is claimed and read from the file itself', async () => {
+            const content = JSON.stringify({ semanticSegments: [visit, path], rawSignals: [] });
+            const entry: ImportEntry = {
+                path: 'Timeline.json',
+                name: 'Timeline.json',
+                peek: async (length) => content.slice(0, length),
+                text: async () => content,
+                bytes: async () => new TextEncoder().encode(content),
+            };
+            expect((await readDrop([entry])).positions).toHaveLength(3);
         });
     });
 

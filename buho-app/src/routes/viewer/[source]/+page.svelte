@@ -30,8 +30,14 @@
     const viewer = $derived(data.viewer);
     const source = $derived(viewerSource(viewer));
 
-    /** The modules of this export that hold something, the visitor's or the sample's. */
-    const open = $derived(viewer.parts.filter((part) => dataStore.loaded[part.module]));
+    /** The modules of this export, each once: two parts can show the same one. */
+    const modules = $derived([...new Set(viewer.parts.map((part) => part.module))]);
+    /** Those that hold something, the visitor's or the sample's. */
+    const open = $derived(modules.filter((module) => dataStore.loaded[module]));
+
+    /** The way into a module is under the last part that shows it. */
+    const leadsOut = (index: number) =>
+        !viewer.parts.slice(index + 1).some(({ module }) => module === viewer.parts[index].module);
 
     /** Where a module that holds data opens: its Explorer, or its guide on a phone. */
     const entry = (module: ModuleId) =>
@@ -97,10 +103,10 @@
         {#if open.length > 0}
             <p class="open">
                 Ready to open:
-                {#each open as part, index (part.module)}{index === 0 ? '' : ', '}<a
-                        href={entry(part.module)}
+                {#each open as module, index (module)}{index === 0 ? '' : ', '}<a
+                        href={entry(module)}
                     >
-                        {moduleById(part.module).label}
+                        {moduleById(module).label}
                     </a>{/each}
             </p>
         {:else if viewer.demo}
@@ -112,18 +118,20 @@
     </header>
 
     <div class="parts">
-        {#each viewer.parts as part (part.module)}
+        {#each viewer.parts as part, index (part.title)}
             {@const guide = guideHref(part.module, viewer.id)}
-            <section class="part" data-module={part.module} aria-labelledby="part-{part.module}">
+            <section class="part" data-module={part.module} aria-labelledby="part-{index}">
                 <div class="words">
-                    <h2 id="part-{part.module}">
+                    <h2 id="part-{index}">
                         <span class="module-glyph">
                             <Icon name={moduleById(part.module).icon} size={18} />
                         </span>
                         {part.title}
                     </h2>
                     <p>{part.body}</p>
-                    {#if dataStore.loaded[part.module]}
+                    {#if !leadsOut(index)}
+                        <!-- The next part has it. -->
+                    {:else if dataStore.loaded[part.module]}
                         <a href={entry(part.module)}>Open {moduleById(part.module).label} →</a>
                     {:else if guide}
                         <a href={guide}>{guideAbout(part.module, viewer.id).title} →</a>

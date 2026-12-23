@@ -134,6 +134,13 @@ describe('parseActivityEntry', () => {
         expect(row.service).toBe('image-search');
     });
 
+    it('keeps a service named in another alphabet, or with accents, apart from the others', () => {
+        const service = (name: string) =>
+            parseActivityEntry({ ...YOUTUBE, header: name, products: [name] })!.service;
+        expect(service('Поиск')).toBe('поиск');
+        expect(service('Búsqueda de vídeos')).toBe('búsqueda-de-vídeos');
+    });
+
     it('keeps an unrecognised verb rather than guessing', () => {
         // Maps entries are often a bare place name with no verb at all.
         const row = parseActivityEntry({
@@ -159,6 +166,147 @@ describe('parseActivityEntry', () => {
     it('drops an entry with no usable time', () => {
         expect(parseActivityEntry({ header: 'Maps', title: 'Yonne' })).toBeNull();
         expect(parseActivityEntry({ ...YOUTUBE, time: 'not a date' })).toBeNull();
+    });
+});
+
+/**
+ * Takeout writes its sentences and its service names in the account's language,
+ * and German and Japanese put the verb last. Every entry here is invented; only
+ * the words around the subject are Google's.
+ */
+describe('an account that is not in English', () => {
+    const TIME = '2024-03-01T12:00:00.000Z';
+    const NBSP = '\u00a0';
+    const video = (title: string, more: Partial<RawMyActivityEntry> = {}) =>
+        parseActivityEntry({
+            header: 'YouTube',
+            title,
+            titleUrl: 'https://www.youtube.com/watch?v=example01',
+            time: TIME,
+            products: ['YouTube'],
+            ...more,
+        })!;
+    const on = (product: string, title: string, titleUrl?: string, description?: string) =>
+        parseActivityEntry({
+            header: product,
+            title,
+            titleUrl,
+            description,
+            time: TIME,
+            products: [product],
+        })!;
+
+    it.each([
+        ['English', 'Watched How Tides Work'],
+        ['French', 'Vous avez regardé How Tides Work'],
+        ['German', 'How Tides Work angesehen'],
+        ['Italian', 'Hai guardato How Tides Work'],
+        ['Spanish', 'Has visto How Tides Work'],
+        ['Portuguese', 'Assistiu a How Tides Work'],
+        ['Japanese', 'How Tides Work を視聴しました'],
+    ])('reads a video watched in %s', (_language, title) => {
+        expect(video(title)).toMatchObject({
+            service: 'youtube',
+            action: 'watched',
+            label: 'How Tides Work',
+            targetId: 'example01',
+        });
+    });
+
+    it.each([
+        ['English', 'Search', 'Searched for bike repair'],
+        ['French', 'Recherche', `Vous avez recherché${NBSP}bike repair`],
+        ['German', 'Google Suche', 'Gesucht nach: bike repair'],
+        ['Japanese', '検索', 'bike repair を検索しました'],
+    ])('reads a search made in %s', (_language, product, title) => {
+        expect(on(product, title, 'https://www.google.com/search?q=bike+repair')).toMatchObject({
+            service: 'search',
+            action: 'searched',
+            label: 'bike repair',
+        });
+    });
+
+    it.each([
+        ['French', 'Itinéraire pour Mill Bridge'],
+        ['German', 'Route nach Mill Bridge'],
+    ])('reads a route and a search on Maps in %s', (_language, title) => {
+        expect(on('Maps', title, undefined, 'Old Harbour\nMill Bridge')).toMatchObject({
+            service: 'maps',
+            action: 'directions',
+            label: 'Mill Bridge',
+            origin: 'Old Harbour',
+        });
+    });
+
+    it.each([
+        ['Vous avez recherché cafés', 'cafés'],
+        ['Gesucht nach: cafés', 'cafés'],
+        ['Hai cercato cafés', 'cafés'],
+        ['Has buscado cafés', 'cafés'],
+    ])('reads "%s" on Maps without a link', (title, label) => {
+        expect(on('Maps', title)).toMatchObject({ service: 'maps', action: 'searched', label });
+    });
+
+    it('tells a page viewed from a video watched, which German says the same way', () => {
+        expect(on('Google Suche', 'Mill Bridge angesehen').action).toBe('viewed');
+        expect(video('Mill Bridge angesehen').action).toBe('watched');
+    });
+
+    it('names the other services seen under a French name', () => {
+        expect(on('Recherche d’images', 'Vous avez recherché owls').service).toBe('image-search');
+        expect(on('Recherche de vidéos', 'Vous avez recherché owls').service).toBe('video-search');
+        expect(on(`Applications${NBSP}Gemini`, `Prompt${NBSP}: owls`)).toMatchObject({
+            service: 'gemini-apps',
+            action: 'prompted',
+            label: 'owls',
+        });
+    });
+
+    it.each(['From Google Ads', 'Des annonces Google', 'Google 広告から'])(
+        'knows an ad by "%s"',
+        (name) => {
+            expect(video('Vous avez regardé Big Sale', { details: [{ name }] }).isAd).toBe(true);
+        }
+    );
+
+    describe('in a language whose sentences are not listed', () => {
+        it('takes a search from the words its link carries', () => {
+            const label = 'bike & boat repair';
+            const q = 'bike+%26+boat+repair';
+            for (const [product, url] of [
+                ['Zoeken', `https://www.google.nl/search?q=${q}`],
+                ['YouTube', `https://www.youtube.com/results?search_query=${q}`],
+                ['Maps', `https://www.google.nl/maps/search/${q}/@45.0,5.0,12z`],
+            ]) {
+                expect(on(product, `Xyz ${label} xyz`, url)).toMatchObject({
+                    action: 'searched',
+                    label,
+                });
+            }
+        });
+
+        it('takes a route from where its description ends', () => {
+            expect(
+                on('Maps', 'Xyz Mill Bridge', undefined, 'Old Harbour\nFerry Road\nMill Bridge')
+            ).toMatchObject({ action: 'directions', label: 'Mill Bridge', origin: 'Old Harbour' });
+        });
+
+        /** Liking a video leaves the same link as watching it. */
+        it('does not guess what was done to a video', () => {
+            expect(video('Xyz How Tides Work')).toMatchObject({
+                action: 'other',
+                label: 'Xyz How Tides Work',
+            });
+        });
+
+        it('leaves a bare title and a broken link alone', () => {
+            const bare = 'https://www.google.com/maps/search/Mill+Bridge';
+            expect(on('Maps', 'Mill Bridge', bare).action).toBe('other');
+            expect(on('Maps', 'Xyz 100%', 'https://www.google.com/maps/search/100%').action).toBe(
+                'other'
+            );
+            expect(on('Maps', 'Xyz', 'not a url').action).toBe('other');
+        });
     });
 });
 
@@ -200,6 +348,53 @@ describe('googleActivityParser', () => {
 
         expect(rows).toHaveLength(3);
         expect(new Set(rows.map((r) => r.service))).toEqual(new Set(['youtube', 'maps']));
+    });
+
+    describe('the name Search goes by', () => {
+        const row = (product: string, title: string, titleUrl: string): RawMyActivityEntry => ({
+            header: product,
+            title,
+            titleUrl,
+            time: '2024-03-01T12:00:00.000Z',
+            products: [product],
+        });
+        const servicesOf = async (entries: RawMyActivityEntry[]) => {
+            const { activity = [] } = await googleActivityParser.parse(
+                [entry('MyActivity.json', file(entries))],
+                { paths: [], hasPathSegment: () => false }
+            );
+            return activity.map((r) => r.service);
+        };
+
+        it('is found from its searches when the language is not known', async () => {
+            const services = await servicesOf([
+                row('Ricerca', 'Hai cercato owls', 'https://www.google.it/search?q=owls'),
+                row(
+                    'Ricerca',
+                    'Xyz Owl Trust',
+                    'https://www.google.com/url?q=https://owls.example/'
+                ),
+                row('Immagini', 'Hai cercato owls', 'https://www.google.it/search?q=owls&tbm=isch'),
+                row('YouTube', 'Hai guardato Owls', 'https://www.youtube.com/watch?v=example01'),
+            ]);
+            expect(services).toEqual(['search', 'search', 'immagini', 'youtube']);
+        });
+
+        it('is never given to another service of an English export', async () => {
+            const services = await servicesOf([
+                row('Shopping', 'Searched for owls', 'https://www.google.com/search?q=owls'),
+                row('Image Search', 'Searched for owls', 'https://www.google.com/search?q=owls'),
+            ]);
+            expect(services).toEqual(['shopping', 'image-search']);
+        });
+
+        it('is not looked for when Search is already there', async () => {
+            const services = await servicesOf([
+                row('Recherche', 'Vous avez recherché owls', 'https://www.google.fr/search?q=owls'),
+                row('Achats', 'Vous avez recherché owls', 'https://www.google.fr/search?q=owls'),
+            ]);
+            expect(services).toEqual(['search', 'achats']);
+        });
     });
 
     it('skips a damaged service file instead of losing the export', async () => {

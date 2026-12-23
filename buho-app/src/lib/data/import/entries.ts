@@ -29,7 +29,8 @@ const READABLE = /\.(json|jsonl|txt|gpx|tcx)$/i;
  * single file, which the parser claiming it inflates itself.
  *
  * Apple Health's `export.xml` is text, but read a piece at a time: it runs to
- * hundreds of megabytes, close to the longest string an engine will build.
+ * hundreds of megabytes, close to the longest string an engine will build. Its
+ * name is in the phone's language, so any `.xml` gets its head looked at.
  *
  * Apple Photos' `Photos.sqlite` is a database file, opened whole by SQLite,
  * along with the write-ahead log Photos keeps beside it. Apple's Messages keeps
@@ -39,7 +40,7 @@ const READABLE = /\.(json|jsonl|txt|gpx|tcx)$/i;
  * `.buho` is Buho's own, a session saved from here (see `session.ts`).
  */
 const BINARY =
-    /\.(fit|xlsx|buho)$|\.(fit|gpx|tcx|json)\.gz$|(^|\/)export\.xml$|(^|\/)Photos\.sqlite(-wal)?$|(\.db|(^|\/)3d0d7e5fb2ce288813306e4d4636395e047a3d28)(-wal)?$/i;
+    /\.(fit|xlsx|buho)$|\.(fit|gpx|tcx|json)\.gz$|\.xml$|(^|\/)Photos\.sqlite(-wal)?$|(\.db|(^|\/)3d0d7e5fb2ce288813306e4d4636395e047a3d28)(-wal)?$/i;
 const ZIP = /\.zip$/i;
 
 const isOpenable = (name: string) =>

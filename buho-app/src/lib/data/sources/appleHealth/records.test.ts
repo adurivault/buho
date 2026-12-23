@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { fixtureEntries } from '../fixtures.testutil';
 import type { ImportEntry } from '../types';
+import { routeEntries } from '../registry';
 import { appleHealthParser } from './parser';
 import { createScanner, parseAppleDate, rowsFromScan } from './records';
 
@@ -229,19 +230,23 @@ describe('appleHealthParser', () => {
         bytes: async () => new TextEncoder().encode(content),
     });
 
-    it('claims export.xml and nothing else', () => {
-        expect(appleHealthParser.match(entry('export.xml', ''), '')).toBe(1);
-        expect(appleHealthParser.match(entry('export_cda.xml', ''), '')).toBe(0);
+    const HEALTH = '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE HealthData [\n';
+    const MEDICAL = '<?xml version="1.0"?>\n<ClinicalDocument xmlns="urn:hl7-org:v3">';
+
+    it('claims the export by what it opens on, in any language', () => {
+        for (const name of ['export.xml', 'Exportieren.xml', 'exportación.xml', '导出.xml']) {
+            expect(appleHealthParser.match(entry(name, HEALTH), HEALTH), name).toBe(1);
+        }
+        expect(appleHealthParser.match(entry('export_cda.xml', MEDICAL), MEDICAL)).toBe(0);
+        expect(appleHealthParser.match(entry('notes.txt', HEALTH), HEALTH)).toBe(0);
     });
 
-    it("reads nothing from another export's file of the same name", async () => {
-        const payload = await appleHealthParser.parse(
-            [entry('export.xml', '<?xml version="1.0"?>\n<Export/>')],
-            {
-                paths: [],
-                hasPathSegment: () => false,
-            }
-        );
-        expect(payload).toEqual({ steps: [], gait: [], health: [], sleep: [] });
+    it('leaves its medical twin aside without calling it unread', async () => {
+        const { matched, unmatched } = await routeEntries([
+            entry('exportar.xml', HEALTH),
+            entry('exportar_cda.xml', MEDICAL),
+        ]);
+        expect(matched.get(appleHealthParser)?.map(({ name }) => name)).toEqual(['exportar.xml']);
+        expect(unmatched).toEqual([]);
     });
 });

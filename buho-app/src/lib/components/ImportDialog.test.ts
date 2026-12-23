@@ -50,7 +50,7 @@ describe('ImportDialog', () => {
 
         expect(inputs).toHaveLength(2);
         expect((inputs[0] as HTMLInputElement).accept).toBe(
-            '.json,.txt,.zip,.xlsx,.fit,.db,.db-wal,.buho'
+            '.json,.txt,.xml,.zip,.xlsx,.fit,.db,.db-wal,.buho'
         );
         expect((inputs[0] as HTMLInputElement).multiple).toBe(true);
         // Folder picking needs its own control: `webkitdirectory` turns the

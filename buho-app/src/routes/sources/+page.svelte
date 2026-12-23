@@ -146,13 +146,21 @@
         {/each}
     </div>
 
+    <nav class="viewers" aria-labelledby="viewers">
+        <p id="viewers">Already have the file? Open it here:</p>
+        <ul>
+            {#each VIEWERS as viewer (viewer.id)}
+                <li>
+                    <a href={resolve('/viewer/[source]', { source: viewer.id })}>{viewer.title}</a>
+                </li>
+            {/each}
+        </ul>
+    </nav>
+
     <footer>
         <a href={resolve('faq')}>
             Your data stays in your browser: how to check, and other questions →
         </a>
-        {#each VIEWERS as viewer (viewer.id)}
-            <a href={resolve('/viewer/[source]', { source: viewer.id })}>{viewer.title} →</a>
-        {/each}
     </footer>
 </div>
 
@@ -381,20 +389,41 @@
         vertical-align: 0.08em;
     }
 
-    footer {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.4rem 1.5rem;
+    .viewers {
+        margin-bottom: 2rem;
         padding-top: 1.5rem;
         border-top: 1px solid hsl(var(--border));
         font-size: var(--text-small);
     }
 
+    .viewers p {
+        margin: 0 0 0.75rem;
+        font-size: var(--text-body);
+        font-weight: 600;
+    }
+
+    .viewers ul {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+        gap: 0.4rem 1.5rem;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    footer {
+        padding-top: 1.5rem;
+        border-top: 1px solid hsl(var(--border));
+        font-size: var(--text-small);
+    }
+
+    .viewers a,
     footer a {
         color: hsl(var(--muted-foreground));
         transition: color 0.15s;
     }
 
+    .viewers a:hover,
     footer a:hover {
         color: hsl(var(--foreground));
     }

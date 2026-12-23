@@ -8,6 +8,7 @@ import {
     MODULE_SHOTS,
     REPLAY_SHOTS,
     shotSrc,
+    SLEEP_SHOT,
     TIMELAPSE_SHOTS,
     type Shot,
 } from './shots';
@@ -20,6 +21,7 @@ const every: Shot[] = [
         main,
         side,
     ]),
+    SLEEP_SHOT,
 ];
 
 describe('the explorer captures', () => {

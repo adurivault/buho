@@ -18,17 +18,44 @@ function wallClock(iso: string): { timestamp: string; date: string } | null {
     return { timestamp: localTimestamp(d), date: localDate(d) };
 }
 
+/** Takeout names the services in the account's language, so any alphabet's letters are kept. */
 function slug(value: string): string {
     return value
         .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/[^\p{L}\p{M}\p{N}]+/gu, '-')
         .replace(/^-+|-+$/g, '');
 }
 
 /**
- * Verb prefixes Takeout writes, mapped to a stable action. Google's wording is
- * per-service and occasionally per-locale, so anything unrecognised is kept as
- * `other` with the title intact rather than guessed at.
+ * A service's name in the account's language → the slug its English name gives.
+ * Only names reported from real exports; the others keep a slug of their own, but for
+ * web search, which `nameWebSearch` finds by its links.
+ */
+const SERVICE_NAMES: Readonly<Record<string, string>> = {
+    // French
+    recherche: 'search',
+    "recherche d'images": 'image-search',
+    'recherche de vidéos': 'video-search',
+    hôtels: 'hotels',
+    vols: 'flights',
+    'applications gemini': 'gemini-apps',
+    'mode ia': 'ai-mode',
+    // German
+    'google suche': 'search',
+    // Japanese
+    検索: 'search',
+};
+
+function serviceOf(name: string): string {
+    // French names come with no-break spaces, and either apostrophe.
+    const key = name.normalize('NFC').toLowerCase().replace(/\s+/g, ' ').replace(/’/g, "'").trim();
+    return SERVICE_NAMES[key] ?? (slug(name) || 'unknown');
+}
+
+/**
+ * Verb prefixes Takeout writes in English, mapped to a stable action. Google's
+ * wording is per-service, so anything unrecognised is kept as `other` with the
+ * title intact rather than guessed at.
  *
  * Order matters only where one prefix starts another; none currently does.
  */
@@ -57,13 +84,117 @@ const VERB_PREFIXES: ReadonlyArray<readonly [string, string]> = [
     ['Said ', 'said'],
 ];
 
-function splitTitle(title: string): { action: string; label: string } {
+/**
+ * The same sentences when the account isn't in English, their subject in the
+ * group: the verb can come after it. `\s`, because Google puts a no-break space
+ * before a French colon.
+ *
+ * Only wordings found in real exports, or in the parsers of people who have one.
+ * What is missing is left to `readFromLinks`.
+ */
+const SENTENCES: ReadonlyArray<readonly [RegExp, string]> = [
+    // French
+    [/^Vous avez recherché\s+(.+)$/s, 'searched'],
+    [/^Recherche effectuée avec\s+(.+)$/s, 'searched'],
+    [/^Vous avez regardé\s+(.+)$/s, 'watched'],
+    [/^Vous avez consulté\s+(.+)$/s, 'visited'],
+    [/^A consulté\s+(.+)$/s, 'viewed'],
+    [/^Itinéraire pour\s+(.+)$/s, 'directions'],
+    [/^Vous vous êtes abonnée? à\s+(.+)$/s, 'subscribed'],
+    [/^A aimé\s+(.+)$/s, 'liked'],
+    [/^N['’]a pas aimé\s+(.+)$/s, 'disliked'],
+    [/^Vous avez traduit\s+(.+)$/s, 'translated'],
+    [/^Vous avez dit\s+(.+)$/s, 'said'],
+    [/^Prompt\s*:\s+(.+)$/s, 'prompted'],
+    [/^(?:Vous avez utilisé|A utilisé|Application utilisée\s*:)\s+(.+)$/s, 'used'],
+    // German
+    [/^Gesucht nach:?\s+(.+)$/s, 'searched'],
+    [/^Mit\s+(.+)\s+gesucht$/s, 'searched'],
+    [/^Route nach\s+(.+)$/s, 'directions'],
+    [/^Angesehene\s+(.+)$/s, 'viewed'],
+    [/^Mit ["„]Mag ich["“] bewertet:\s+(.+)$/s, 'liked'],
+    [/^Mit ["„]Mag ich nicht["“] bewertet:\s+(.+)$/s, 'disliked'],
+    [/^Eingegebener Prompt:\s+(.+)$/s, 'prompted'],
+    [/^Verwendet:\s+(.+)$/s, 'used'],
+    [/^(.+)\s+angesehen$/s, 'seen'],
+    [/^(.+)\s+aufgerufen$/s, 'visited'],
+    [/^(.+)\s+abonniert$/s, 'subscribed'],
+    [/^(.+)\s+übersetzt$/s, 'translated'],
+    [/^(.+)\s+gesagt$/s, 'said'],
+    [/^(.+)\s+(?:verwendet|genutzt)$/s, 'used'],
+    // Italian
+    [/^Hai cercato\s+(.+)$/s, 'searched'],
+    [/^Hai guardato\s+(.+)$/s, 'watched'],
+    // Spanish
+    [/^Has buscado\s+(.+)$/s, 'searched'],
+    [/^Has visto\s+(.+)$/s, 'watched'],
+    // Portuguese
+    [/^Assistiu a\s+(.+)$/s, 'watched'],
+    // Japanese
+    [/^(.+?)\s*を検索しました$/s, 'searched'],
+    [/^(.+?)\s*を視聴しました$/s, 'watched'],
+];
+
+interface Sentence {
+    action: string;
+    label: string;
+}
+
+function splitTitle(title: string, service: string): Sentence | null {
     for (const [prefix, action] of VERB_PREFIXES) {
         if (title.startsWith(prefix)) {
             return { action, label: title.slice(prefix.length) };
         }
     }
-    return { action: 'other', label: title };
+    for (const [sentence, action] of SENTENCES) {
+        const label = sentence.exec(title)?.[1];
+        if (!label) continue;
+        // German has one verb for a video watched and a page viewed.
+        if (action === 'seen') {
+            return { action: service === 'youtube' ? 'watched' : 'viewed', label };
+        }
+        return { action, label };
+    }
+    return null;
+}
+
+/** The words a results page was opened for: YouTube's, Google's or Maps'. */
+function queryOf(rawUrl: string): string | null {
+    let url: URL;
+    try {
+        url = new URL(rawUrl);
+        if (/(^|\.)youtube\.com$/.test(url.hostname)) {
+            return url.pathname === '/results' ? url.searchParams.get('search_query') : null;
+        }
+        if (!/(^|\.)google\.[a-z.]+$/.test(url.hostname)) return null;
+        if (url.pathname === '/search') return url.searchParams.get('q');
+        const place = /^\/maps\/search\/([^/]+)/.exec(url.pathname)?.[1];
+        return place ? decodeURIComponent(place.replace(/\+/g, ' ')) : null;
+    } catch {
+        return null; // not a URL, or a stray % in it
+    }
+}
+
+/**
+ * What an entry says without its sentence, for a wording not listed above.
+ *
+ * A search links to its results, and a route ends its description with where it
+ * goes. When the title repeats those words, whatever surrounds them is the verb,
+ * in any language. A video has no such rule: liking or dismissing one leaves the
+ * same link as watching it, so those entries stay `other`.
+ */
+function readFromLinks(entry: RawMyActivityEntry, service: string): Sentence | null {
+    const title = entry.title ?? '';
+    const isWrapped = (words: string) => words !== '' && words !== title && title.includes(words);
+
+    const query = (entry.titleUrl && queryOf(entry.titleUrl)?.trim()) || '';
+    if (isWrapped(query)) return { action: 'searched', label: query };
+
+    const destination = routeOf(entry.description)?.at(-1)?.trim() ?? '';
+    if (service === 'maps' && isWrapped(destination)) {
+        return { action: 'directions', label: destination };
+    }
+    return null;
 }
 
 /**
@@ -138,21 +269,24 @@ function userCoordsOf(url: string): { lat: number; lon: number } | null {
 }
 
 /**
- * Where a route started, from the first line of `description`.
+ * A route's stops, first to last, from the lines of `description`.
  *
  * `description` carries two unrelated things depending on the service: a route's
  * "origin\ndestination" on Maps, and — on YouTube ads only — a single line
  * restating the hour already held by `time`. The line count tells them apart, so
- * the rule is shape-based rather than a service check: one line is never an
- * origin. Multi-stop routes list their waypoints below, and the first line is
- * still the start.
+ * the rule is shape-based rather than a service check: one line is never a
+ * route. Multi-stop routes list their waypoints between the two ends.
  */
-function originOf(description: string | undefined): string | null {
-    if (!description) return null;
-    const lines = description.split('\n');
-    if (lines.length < 2) return null;
-    return lines[0].trim() || null;
+function routeOf(description: string | undefined): string[] | null {
+    const lines = description?.split('\n') ?? [];
+    return lines.length < 2 ? null : lines;
 }
+
+/**
+ * The detail Google puts on an ad. Most languages keep the "Google Ads" brand;
+ * French ("Des annonces Google") and Japanese ("Google 広告から") translate it.
+ */
+const AD_DETAIL = /Google\s+Ads|annonces\s+Google|Google\s*広告/i;
 
 /** One raw entry into a row, or null if it carries no usable timestamp. */
 export function parseActivityEntry(entry: RawMyActivityEntry): ActivityRow | null {
@@ -162,8 +296,10 @@ export function parseActivityEntry(entry: RawMyActivityEntry): ActivityRow | nul
 
     // `products` names the service; `header` is not a substitute — for Video
     // Search it holds the domain that was searched ("youtube.com", "tf1.fr").
-    const service = slug(entry.products?.[0] ?? entry.header ?? 'unknown') || 'unknown';
-    const { action, label } = splitTitle(entry.title ?? '');
+    const service = serviceOf(entry.products?.[0] ?? entry.header ?? 'unknown');
+    const title = entry.title ?? '';
+    const { action, label } = splitTitle(title, service) ??
+        readFromLinks(entry, service) ?? { action: 'other', label: title };
 
     const url = entry.titleUrl ?? null;
     const place = url ? placeCoordsOf(url) : null;
@@ -182,14 +318,44 @@ export function parseActivityEntry(entry: RawMyActivityEntry): ActivityRow | nul
         targetId: url ? targetIdOf(url) : null,
         url,
         domain: externalDomain(url),
-        origin: originOf(entry.description),
+        origin: routeOf(entry.description)?.[0].trim() || null,
         placeLat: place?.lat ?? null,
         placeLon: place?.lon ?? null,
         lat: user?.lat ?? null,
         lon: user?.lon ?? null,
         locSource: user ? (locationInfo?.source ?? null) : null,
-        isAd: entry.details?.some((d) => d.name === 'From Google Ads') ?? false,
+        isAd: entry.details?.some((d) => AD_DETAIL.test(d.name ?? '')) ?? false,
     };
+}
+
+/** A Google results page of the web: `tbm` or `udm` make it one of images, videos, news… */
+const isWebResults = (url: string): boolean =>
+    /^https?:\/\/(?:www\.)?google\.[a-z.]+\/search\?/.test(url) && !/[?&](?:tbm|udm)=/.test(url);
+
+/**
+ * How many web searches each service holds that `SERVICE_NAMES` doesn't know, in
+ * an export that isn't in English: there, Search always goes by its own name.
+ */
+function countWebSearch(
+    counts: Map<string, number>,
+    { service, action, url }: ActivityRow,
+    title: string
+): void {
+    if (action !== 'searched' || !url || !isWebResults(url)) return;
+    if (title.startsWith('Searched ') || service === 'unknown') return;
+    if (service === 'youtube' || Object.values(SERVICE_NAMES).includes(service)) return;
+    counts.set(service, (counts.get(service) ?? 0) + 1);
+}
+
+/**
+ * Gives Search its slug when its name in the export's language isn't one of
+ * `SERVICE_NAMES`: it is the service with the most web searches. All of its rows
+ * take it, the pages visited from a result too.
+ */
+function nameWebSearch(rows: ActivityRow[], counts: ReadonlyMap<string, number>): void {
+    if (counts.size === 0 || rows.some((row) => row.service === 'search')) return;
+    const [[named]] = [...counts].sort((a, b) => b[1] - a[1]);
+    for (const row of rows) if (row.service === named) row.service = 'search';
 }
 
 export const googleActivityParser: SourceParser = {
@@ -212,20 +378,25 @@ export const googleActivityParser: SourceParser = {
 
     async parse(entries: ImportEntry[]): Promise<ParsedRows> {
         const rows: ActivityRow[] = [];
+        const webSearches = new Map<string, number>();
 
         // One entry at a time, and nothing kept beyond the rows: a service's file
         // can run to hundreds of megabytes, more than a string can hold.
         for (const entry of entries) {
             try {
-                await forEachJsonItem(chunksOf(entry), (raw) => {
-                    const row = parseActivityEntry(raw as RawMyActivityEntry);
-                    if (row) rows.push(row);
+                await forEachJsonItem(chunksOf(entry), (item) => {
+                    const raw = item as RawMyActivityEntry;
+                    const row = parseActivityEntry(raw);
+                    if (!row) return;
+                    rows.push(row);
+                    countWebSearch(webSearches, row, raw.title ?? '');
                 });
             } catch (error) {
                 // A damaged service file shouldn't sink the whole export.
                 console.warn(`Could not read "${entry.path}":`, error);
             }
         }
+        nameWebSearch(rows, webSearches);
 
         return { activity: rows };
     },

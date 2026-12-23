@@ -28,10 +28,11 @@ export type ShotFile =
     | 'watching-series'
     | 'positions-map'
     | 'messages-conversations'
-    | 'activity-services'
+    | 'activity-channels'
     | 'steps-cadence'
     | 'health-heart-rate'
     | 'health-stress'
+    | 'health-sleep'
     | 'photos-faces'
     | 'calendar-year'
     | 'calendar-clock'
@@ -79,7 +80,7 @@ export const MODULE_SHOTS: Record<ModuleId, Preview & { page: Shot }> = {
     listening: {
         page: page('listening'),
         main: constellation('listening'),
-        side: { file: 'listening-artists', focus: 'center' },
+        side: { file: 'listening-artists', focus: 'center top' },
     },
     watching: {
         page: page('watching'),
@@ -99,7 +100,7 @@ export const MODULE_SHOTS: Record<ModuleId, Preview & { page: Shot }> = {
     activity: {
         page: page('activity'),
         main: constellation('activity'),
-        side: { file: 'activity-services', focus: 'center' },
+        side: { file: 'activity-channels', focus: 'center 80%' },
     },
     steps: {
         page: page('steps'),
@@ -117,6 +118,9 @@ export const MODULE_SHOTS: Record<ModuleId, Preview & { page: Shot }> = {
         side: { file: 'photos-faces', focus: '70% center' },
     },
 };
+
+/** The health raster on the nights, for the exports that are mostly about them. */
+export const SLEEP_SHOT: Shot = { file: 'health-sleep', focus: 'left top' };
 
 /** The calendar's pair: a year's lanes, and the same year round a clock. */
 export const CALENDAR_SHOTS: Preview = {

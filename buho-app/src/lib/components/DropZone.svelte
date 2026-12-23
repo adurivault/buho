@@ -114,7 +114,7 @@
 
 <input
     type="file"
-    accept=".json,.txt,.zip,.xlsx,.fit,.db,.db-wal,.buho"
+    accept=".json,.txt,.xml,.zip,.xlsx,.fit,.db,.db-wal,.buho"
     multiple
     class="offscreen"
     bind:this={fileInput}

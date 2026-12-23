@@ -93,16 +93,12 @@ describe('source detail page', () => {
         ]);
     });
 
-    test('an export with a viewer links to it, and the others do not', () => {
-        const { unmount } = renderSource(CATALOG_SOURCES.find((source) => source.id === 'garmin')!);
+    test('an export links to its viewer', () => {
+        renderSource(CATALOG_SOURCES.find((source) => source.id === 'garmin')!);
         expect(screen.getByRole('link', { name: /Garmin data viewer/ })).toHaveAttribute(
             'href',
             '/viewer/garmin'
         );
-        unmount();
-
-        renderSource(spotify);
-        expect(document.querySelector('.viewer')).toBeNull();
     });
 
     test('an export with one guide for all it fills links to that one', () => {

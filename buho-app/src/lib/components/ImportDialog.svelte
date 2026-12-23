@@ -168,7 +168,7 @@
      native chooser, so the input has to outlive it to report back. -->
 <input
     type="file"
-    accept=".json,.txt,.zip,.xlsx,.fit,.db,.db-wal,.buho"
+    accept=".json,.txt,.xml,.zip,.xlsx,.fit,.db,.db-wal,.buho"
     multiple
     class="hidden"
     bind:this={fileInput}

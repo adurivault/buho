@@ -6,8 +6,9 @@ import type { ImportEntry, SourceParser, ParsedRows } from '../types';
 /**
  * Google Timeline's location history.
  *
- * Two shapes ship under that name: the phone export is a bare array of entries,
- * the Takeout one wraps the same entries in `semanticSegments`.
+ * Two shapes ship under that name: an iPhone writes a bare array of entries, an
+ * Android phone wraps them in `semanticSegments`, beside the raw signals they
+ * were worked out from. `types.ts` has the rest of what tells them apart.
  */
 function toEntryArray(data: unknown): RawTimelineEntry[] {
     if (Array.isArray(data)) return data as RawTimelineEntry[];
