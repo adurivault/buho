@@ -35,6 +35,7 @@ Data flow: drop → `data/import/entries.ts` (files/ZIPs → entries, read as st
 - `calendar/`: what the cross-module calendar derives from `calendarQueries`. A record belongs to the calendar day of its stored wall-clock time (the `date` column every table has), the same day as on the module pages
 - `explorer/`: the engine every Explorer runs on. `explorer.svelte.ts` holds one module's points, its dimensions, measures, filters and search, on top of the cross-filter; a page declares those and draws its own views inside `ExplorerShell`
 - `guide/`: what the guides share. A module fed by several sources has one guide per source (`/<module>/guide/<source>`). `guides.ts` lists every guide there is (title, address, search metadata), `guide.svelte.ts` holds the period and the figures one reads; a page writes its prose inside `GuideShell`
+- `viewer/`: `viewers.ts` holds the `/viewer/<source>` pages, one per export, for whoever already has the file: where to open it and what comes up. How to get it stays on `/sources/<source>`, what is in it in the guides. Adding a viewer = one entry
 - `visualizations/`: the maths behind the charts, apart from the components that draw them. `d3/` has the chart factories, on the style of `d3/chart.ts`; `deckMap.svelte.ts` is the map every map with data on it starts from
 - `components/`: guide sections, the Explorers' heavy visualizations, shared UI. `ModuleShell` is the layout of every module
 - `utils/`: `dates.ts`, `format.ts` and `duration.ts` are the one place a date, a number or a length of time is turned into text

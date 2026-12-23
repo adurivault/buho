@@ -9,6 +9,7 @@
     import { DATA_MODULES } from '#lib/data/modules.ts';
     import { guidesAbout } from '#lib/guide/guides.ts';
     import { plainText, SITE_URL } from '#lib/seo.ts';
+    import { viewerOf } from '#lib/viewer/viewers.ts';
     import type { PageProps } from './$types';
 
     /**
@@ -21,6 +22,7 @@
 
     const source = $derived(data.source);
     const guides = $derived(guidesAbout(source));
+    const viewer = $derived(viewerOf(source.id));
 
     /**
      * Every other export once, under the first dataset it feeds, quickest
@@ -115,6 +117,13 @@
                     >
                         {guide.topic}
                     </a>{/each}
+            </p>
+        {/if}
+
+        {#if viewer}
+            <p class="viewer">
+                Already have the file?
+                <a href={resolve('/viewer/[source]', { source: viewer.id })}>{viewer.title} →</a>
             </p>
         {/if}
     </header>
@@ -220,11 +229,17 @@
         vertical-align: -0.12em;
     }
 
-    .guides {
+    .guides,
+    .viewer {
         margin: 1.25rem 0 0;
     }
 
-    .guides a {
+    .guides + .viewer {
+        margin-top: 0.4rem;
+    }
+
+    .guides a,
+    .viewer a {
         font-weight: 600;
         color: hsl(var(--foreground));
         text-decoration: underline;
@@ -233,7 +248,8 @@
         text-decoration-color: hsl(var(--border-strong));
     }
 
-    .guides a:hover {
+    .guides a:hover,
+    .viewer a:hover {
         text-decoration-color: currentColor;
     }
 

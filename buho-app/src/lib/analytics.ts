@@ -18,7 +18,7 @@
 // neither question:
 //
 //   page     where it happened: the dataset's route ("listening", "steps"), or
-//            "home" / "sources" / "other". Added automatically.
+//            "home" / "sources" / "viewer" / "other". Added automatically.
 //   mode     "guide" | "explore" on a dataset route. Added automatically.
 //   module   a dataset acted on: "listening", "positions", "messages"…
 //   service  an *export* the rows came from: "spotify", "lastfm", "deezer",
@@ -118,6 +118,7 @@ export type PageKey =
     | 'photos'
     | 'calendar'
     | 'sources'
+    | 'viewer'
     | 'home'
     | 'other';
 
@@ -131,6 +132,7 @@ const PAGES = new Set<string>([
     'photos',
     'calendar',
     'sources',
+    'viewer',
 ]);
 
 /** Guide narration vs. Explorer, derived from the route. */
