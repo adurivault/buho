@@ -1,7 +1,7 @@
 import { TIME_POINT_SQL } from './points';
 import type { TimePoint } from '#lib/visualizations/constellation.ts';
 import { query } from '#lib/data/db/index.ts';
-import type { DeviceFamily } from '#lib/types/watching.ts';
+import type { DeviceFamily, WatchingSource } from '#lib/types/watching.ts';
 import {
     slotsWithin,
     tableWithin,
@@ -11,8 +11,11 @@ import {
 } from './common';
 
 /**
- * The watching guide's questions about `viewings`: what the export adds up to,
+ * The watching guides' questions about `viewings`: what the export adds up to,
  * one day of it, the episodes watched one after the other, and the years.
+ *
+ * There is one guide per service, and each question reads that service's rows
+ * only.
  */
 
 const MINUTES_SQL = 'CAST(COALESCE(SUM(seconds_watched), 0) / 60 AS DOUBLE)';
@@ -30,8 +33,12 @@ export interface WatchingSummary {
     resumed: number;
 }
 
-export async function getWatchingSummary(dateRange?: DateRange): Promise<WatchingSummary> {
-    const [summary] = await query<WatchingSummary>(`
+export async function getWatchingSummary(
+    source: WatchingSource,
+    dateRange?: DateRange
+): Promise<WatchingSummary> {
+    const [summary] = await query<WatchingSummary>(
+        `
         SELECT
             COUNT(*) AS viewings,
             ${MINUTES_SQL} AS minutes,
@@ -42,18 +49,23 @@ export async function getWatchingSummary(dateRange?: DateRange): Promise<Watchin
             COUNT(*) FILTER (WHERE autoplayed) AS autoplayed,
             COUNT(*) - COUNT(DISTINCT (profile, title)) AS resumed
         FROM ${tableWithin('viewings', dateRange)}
-    `);
+        WHERE source = ?`,
+        [source]
+    );
     return summary;
 }
 
 /** Minutes watched on each day with any. */
-export async function getWatchingDays(): Promise<DayAmount[]> {
-    return query<DayAmount>(`
+export async function getWatchingDays(source: WatchingSource): Promise<DayAmount[]> {
+    return query<DayAmount>(
+        `
         SELECT CAST(date AS VARCHAR) AS date, ${MINUTES_SQL} AS value
         FROM viewings
+        WHERE source = ?
         GROUP BY date
-        ORDER BY date
-    `);
+        ORDER BY date`,
+        [source]
+    );
 }
 
 /** A sitting, as its row in the export has it. */
@@ -68,22 +80,24 @@ export interface DayViewing {
     show: string;
     season: string | null;
     episode: string | null;
+    episodeNumber: number | null;
     device: string | null;
     country: string | null;
     autoplayed: boolean | null;
 }
 
-export async function getDayViewings(date: string): Promise<DayViewing[]> {
+export async function getDayViewings(source: WatchingSource, date: string): Promise<DayViewing[]> {
     return query<DayViewing>(
         `SELECT
             CAST(timestamp AS VARCHAR) AS at,
             CAST((epoch(timestamp) - epoch(date)) / 60.0 AS DOUBLE) AS start,
             seconds_watched AS seconds,
-            profile, title, show_title AS "show", season, episode, device, country, autoplayed
+            profile, title, show_title AS "show", season, episode,
+            episode_number, device, country, autoplayed
          FROM viewings
-         WHERE date = CAST(? AS DATE)
+         WHERE source = ? AND date = CAST(? AS DATE)
          ORDER BY timestamp, profile`,
-        [date]
+        [source, date]
     );
 }
 
@@ -98,14 +112,20 @@ export interface WatchingPlaces {
     profiles: NamedMinutes[];
 }
 
-export async function getWatchingPlaces(dateRange?: DateRange): Promise<WatchingPlaces> {
+export async function getWatchingPlaces(
+    source: WatchingSource,
+    dateRange?: DateRange
+): Promise<WatchingPlaces> {
     const by = <T extends NamedMinutes>(column: 'device_family' | 'profile') =>
-        query<T>(`
+        query<T>(
+            `
             SELECT ${column} AS name, ${MINUTES_SQL} AS minutes
             FROM ${tableWithin('viewings', dateRange)}
+            WHERE source = ?
             GROUP BY ${column}
-            ORDER BY minutes DESC, name
-        `);
+            ORDER BY minutes DESC, name`,
+            [source]
+        );
     const [devices, profiles] = await Promise.all([
         by<WatchingPlaces['devices'][number]>('device_family'),
         by<NamedMinutes>('profile'),
@@ -126,8 +146,9 @@ export interface Run {
 }
 
 /** The runs of at least two episodes, the longest first. */
-export async function getRuns(dateRange?: DateRange): Promise<Run[]> {
-    return query<Run>(`
+export async function getRuns(source: WatchingSource, dateRange?: DateRange): Promise<Run[]> {
+    return query<Run>(
+        `
         WITH steps AS (
             SELECT
                 *,
@@ -135,6 +156,7 @@ export async function getRuns(dateRange?: DateRange): Promise<Run[]> {
                     OR timestamp > LAG(timestamp + to_seconds(seconds_watched)) OVER sitting
                         + INTERVAL ${RUN_GAP_MINUTES} MINUTE AS opens
             FROM ${tableWithin('viewings', dateRange)}
+            WHERE source = ?
             WINDOW sitting AS (PARTITION BY profile ORDER BY timestamp)
         ),
         runs AS (
@@ -152,8 +174,9 @@ export async function getRuns(dateRange?: DateRange): Promise<Run[]> {
         WHERE kind = 'series'
         GROUP BY profile, run
         HAVING COUNT(DISTINCT title) > 1
-        ORDER BY episodes DESC, minutes DESC, MIN(timestamp)
-    `);
+        ORDER BY episodes DESC, minutes DESC, MIN(timestamp)`,
+        [source]
+    );
 }
 
 /** One series on one day. */
@@ -166,10 +189,14 @@ export interface SeriesDay {
 }
 
 /** The days of the series watched the most, `limit` of them. */
-export async function getSeriesDays(dateRange?: DateRange, limit = 14): Promise<SeriesDay[]> {
+export async function getSeriesDays(
+    source: WatchingSource,
+    dateRange?: DateRange,
+    limit = 14
+): Promise<SeriesDay[]> {
     return query<SeriesDay>(
         `WITH series AS (
-            SELECT * FROM ${tableWithin('viewings', dateRange)} WHERE kind = 'series'
+            SELECT * FROM ${tableWithin('viewings', dateRange)} WHERE source = ? AND kind = 'series'
          ),
          top AS (
             SELECT show_title FROM series
@@ -183,7 +210,7 @@ export async function getSeriesDays(dateRange?: DateRange, limit = 14): Promise<
          FROM series SEMI JOIN top USING (show_title)
          GROUP BY show_title, date
          ORDER BY date, show_title`,
-        [limit]
+        [source, limit]
     );
 }
 
@@ -195,33 +222,44 @@ export interface ShowMonth {
     value: number;
 }
 
-export async function getShowMonths(dateRange?: DateRange): Promise<ShowMonth[]> {
-    return query<ShowMonth>(`
+export async function getShowMonths(
+    source: WatchingSource,
+    dateRange?: DateRange
+): Promise<ShowMonth[]> {
+    return query<ShowMonth>(
+        `
         SELECT
             show_title AS name,
             CAST(CAST(date_trunc('month', viewings.date) AS DATE) AS VARCHAR) AS month,
             ${MINUTES_SQL} AS value
         FROM ${tableWithin('viewings', dateRange)}
-        WHERE kind = 'series'
+        WHERE source = ? AND kind = 'series'
         GROUP BY ALL
-        ORDER BY month, value DESC, name
-    `);
+        ORDER BY month, value DESC, name`,
+        [source]
+    );
 }
 
 /** Minutes watched in each hour of the week, an evening shared between the hours it ran through. */
-export async function getWatchingWeek(dateRange?: DateRange): Promise<WeekHourCell[]> {
+export async function getWatchingWeek(
+    source: WatchingSource,
+    dateRange?: DateRange
+): Promise<WeekHourCell[]> {
     const stretches = `
         SELECT timestamp AS opens, timestamp + to_seconds(seconds_watched) AS closes
-        FROM ${tableWithin('viewings', dateRange)}`;
-    return query<WeekHourCell>(`
+        FROM ${tableWithin('viewings', dateRange)}
+        WHERE source = ?`;
+    return query<WeekHourCell>(
+        `
         SELECT
             DAYOFWEEK(timestamp) AS dow,
             HOUR(timestamp) AS hour,
             CAST(SUM(lasted) AS DOUBLE) AS value
         FROM ${slotsWithin(stretches, 60)}
         GROUP BY ALL
-        ORDER BY dow, hour
-    `);
+        ORDER BY dow, hour`,
+        [source]
+    );
 }
 
 export interface ViewingPoint extends TimePoint {
@@ -230,14 +268,20 @@ export interface ViewingPoint extends TimePoint {
     minutes: number;
 }
 
-export async function getViewingPoints(dateRange?: DateRange): Promise<ViewingPoint[]> {
-    return query<ViewingPoint>(`
+export async function getViewingPoints(
+    source: WatchingSource,
+    dateRange?: DateRange
+): Promise<ViewingPoint[]> {
+    return query<ViewingPoint>(
+        `
         SELECT
             ${TIME_POINT_SQL},
             show_title AS "show",
             CONCAT_WS(' · ', season, episode) AS episode,
             CAST(seconds_watched / 60.0 AS DOUBLE) AS minutes
         FROM ${tableWithin('viewings', dateRange)}
-        ORDER BY timestamp
-    `);
+        WHERE source = ?
+        ORDER BY timestamp`,
+        [source]
+    );
 }

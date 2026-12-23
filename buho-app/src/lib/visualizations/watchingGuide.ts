@@ -6,12 +6,13 @@ import type {
     Run,
     SeriesDay,
 } from '#lib/data/queries/watchingGuideQueries.ts';
+import type { DeviceFamily } from '#lib/types/watching.ts';
 import { DAY_MS, dayMs, formatDay, pad } from '#lib/utils/dates.ts';
 import { formatDuration } from '#lib/utils/duration.ts';
 import type { RecordLine } from './jsonListing';
 
 /**
- * What the watching guide works out from its queries before drawing: plain
+ * What the watching guides work out from its queries before drawing: plain
  * functions over plain rows, so each figure the prose quotes can be tested.
  */
 
@@ -25,6 +26,7 @@ const EXAMPLE: DayViewing = {
     show: 'The Harbour',
     season: 'Season 2',
     episode: 'Low Tide',
+    episodeNumber: 3,
     device: 'Living Room Smart TV',
     country: 'FR',
     autoplayed: false,
@@ -45,48 +47,112 @@ const cell = (key: string, value: string, note: string): RecordLine => ({
     note,
 });
 
-/** The columns' names as they are padded: the longest, and " = ". */
-const KEY_WIDTH = 'Profile Name'.length + 3;
-/** The longest a line of the title is, to fit a phone. */
+/** The longest a line of a title is, to fit a phone. */
 const VALUE_WIDTH = 28;
 
-/** The title, on as many lines as it takes, level with one another; the note after the last. */
-function titleLines(title: string): RecordLine[] {
+/** The rows of a file, the title on as many lines as it takes, level with one another. */
+function listing(file: RecordLine, cells: RecordLine[]): RecordLine[] {
+    // The names are padded to the longest, and " = " follows.
+    const keyWidth = Math.max(...cells.map(({ key }) => key!.length)) + 3;
+    return [file, ...cells.flatMap((line) => wrapped(line, keyWidth))];
+}
+
+function wrapped(line: RecordLine, keyWidth: number): RecordLine[] {
     const lines = [''];
     // "(Episode 3)" stays in one piece.
-    for (const word of title.split(/ (?!\d+\)$)/)) {
+    for (const word of line.value.split(/ (?!\d+\)$)/)) {
         const longer = `${lines.at(-1)} ${word}`.trimStart();
         if (longer.length > VALUE_WIDTH && lines.at(-1) !== '') lines.push(word);
         else lines[lines.length - 1] = longer;
     }
     return lines.map((value, index) => ({
         indent: 1,
-        ...(index === 0 ? { key: 'Title', value } : { value: ' '.repeat(KEY_WIDTH) + value }),
+        ...(index === 0 ? { key: line.key, value } : { value: ' '.repeat(keyWidth) + value }),
         tone: 'plain',
-        ...(index === lines.length - 1 && {
-            note: 'Series, season and episode, or a film’s name',
-        }),
+        // The note after the last.
+        ...(index === lines.length - 1 && { note: line.note }),
     }));
 }
 
-/** A row of the file, the columns worth a word: the sitting picked, or an invented one. */
-export function viewingListing(viewing: DayViewing | null): RecordLine[] {
+const UTC_NOTE = 'In UTC in the file, on your clock here';
+
+/** A Netflix row, the columns worth a word: the sitting picked, or an invented one. */
+export function netflixRowListing(viewing: DayViewing | null): RecordLine[] {
     const row = viewing ?? EXAMPLE;
-    return [
+    return listing(
         { value: 'ViewingActivity.csv', tone: 'plain', note: 'A row per sitting, latest first' },
-        cell('Profile Name', row.profile, 'Whose it is, on a shared account'),
-        cell('Start Time', row.at, 'In UTC in the file, on your clock here'),
-        cell('Duration', exportLength(row.seconds), 'How long you watched'),
-        cell(
-            'Attributes',
-            row.autoplayed ? 'Autoplayed: user action: None;' : '',
-            row.autoplayed ? 'It started by itself' : 'Empty: you pressed play'
-        ),
-        ...titleLines(row.title),
-        cell('Device Type', row.device ?? '', 'What you watched it on'),
-        cell('Country', row.country ?? '', 'Where you were'),
-    ];
+        [
+            cell('Profile Name', row.profile, 'Whose it is, on a shared account'),
+            cell('Start Time', row.at, UTC_NOTE),
+            cell('Duration', exportLength(row.seconds), 'How long you watched'),
+            cell(
+                'Attributes',
+                row.autoplayed ? 'Autoplayed: user action: None;' : '',
+                row.autoplayed ? 'It started by itself' : 'Empty: you pressed play'
+            ),
+            cell('Title', row.title, 'Series, season and episode, or a film’s name'),
+            cell('Device Type', row.device ?? '', 'What you watched it on'),
+            cell('Country', row.country ?? '', 'Where you were'),
+        ]
+    );
 }
+
+/** The same for Prime Video, out of some sixty columns. */
+export function primeRowListing(viewing: DayViewing | null): RecordLine[] {
+    const row = viewing ?? {
+        ...EXAMPLE,
+        title: 'Low Tide-The Harbour - Season 2',
+        profile: 'Adult',
+        device: 'Fire TV Stick 4K',
+    };
+    return listing({ value: 'Viewing History.csv', tone: 'plain', note: 'A row per sitting' }, [
+        cell('Title', row.title, 'The episode, then the series; or a film’s name'),
+        cell('Playback Start Datetime (UTC)', row.at, UTC_NOTE),
+        cell('Seconds Viewed', String(row.seconds), 'How long you watched'),
+        cell(
+            'Is Autoplay',
+            row.autoplayed === null ? 'Not Available' : row.autoplayed ? 'Yes' : 'No',
+            'Whether it started by itself'
+        ),
+        cell('Profile Type', row.profile.toUpperCase(), 'An adult’s profile or a child’s'),
+        cell('Device', row.device ?? 'Not Available', 'Several columns: the maker, the model'),
+        cell('Country Code', row.country ?? 'Not Available', 'Where you were'),
+    ]);
+}
+
+/** The same for Apple TV, out of some 120. */
+export function appleTvRowListing(viewing: DayViewing | null): RecordLine[] {
+    const row = viewing ?? { ...EXAMPLE, device: 'AppleTV14,1' };
+    const film = !row.season && !row.episode && row.episodeNumber === null;
+    return listing(
+        { value: 'Video Play Activity.csv', tone: 'plain', note: 'A row each time a video stops' },
+        [
+            ...(film
+                ? [cell('Content Title', row.show, 'The film')]
+                : [
+                      cell('Content Episode Name', row.show, 'The series, despite the name'),
+                      cell('Content Season Name', row.season ?? '', 'Its season'),
+                      cell(
+                          'Episode Number',
+                          String(row.episodeNumber ?? ''),
+                          'Its place in the season'
+                      ),
+                      cell('Content Title', row.episode ?? '', 'The episode'),
+                  ]),
+            cell('UTC Start Time', row.at, UTC_NOTE),
+            cell(
+                'Feature Play Duration',
+                String(row.seconds * 1000),
+                'How long you watched, in milliseconds'
+            ),
+            cell('Hardware Model', row.device ?? '', 'What you watched it on'),
+        ]
+    );
+}
+
+/** A kind of device in a sentence, after "a". */
+export const deviceWords = (family: DeviceFamily): string =>
+    family === 'TV' ? 'TV' : family === 'Other' ? 'device of another kind' : family.toLowerCase();
 
 /** The day's sittings on its line; past midnight, a bar stops at the edge. */
 export function viewingMarks(viewings: DayViewing[]): DayMark[] {

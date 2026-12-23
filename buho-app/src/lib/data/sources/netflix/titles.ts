@@ -1,26 +1,20 @@
-import type { ViewingKind } from '#lib/types/watching.ts';
+import { SEASON_WORDS, type TitleParts } from '../watching';
+
+/** What a run of episodes is called: a season, or one of the names Netflix gives them. */
+const SEASON = new RegExp(
+    String.raw`^(?:(?:${SEASON_WORDS}|part|partie|parte|teil|volume|vol\.?|volumen|book|livre|libro|buch|chapter|chapitre|collection)\s*\d+|limited series|mini-?s[eé]rie|miniserie|s[eé]rie limitée|miniserie limitada)\b`,
+    'iu'
+);
+
+/** "(Episode 3)" at the end of a title. */
+const EPISODE =
+    /\s*\((?:episode|épisode|episodio|episódio|folge|aflevering|avsnitt|afsnit|odcinek|bölüm|ep\.?)\s*(\d+)\)\s*$/iu;
 
 /**
  * What a Netflix title says. The export has one string per sitting and nothing
  * else about it: "The Harbour: Season 2: Low Tide (Episode 3)" for an episode,
  * "Two Weeks in Lisbon" for a film, in the language of the account.
  */
-export interface TitleParts {
-    showTitle: string;
-    kind: ViewingKind;
-    season: string | null;
-    episode: string | null;
-    episodeNumber: number | null;
-}
-
-/** What a run of episodes is called, in the languages Netflix writes titles in most. */
-const SEASON =
-    /^(?:(?:season|series|saison|temporada|staffel|stagione|seizoen|säsong|sæson|sesong|sezon|part|partie|parte|teil|volume|vol\.?|volumen|book|livre|libro|buch|chapter|chapitre|collection)\s*\d+|limited series|mini-?s[eé]rie|miniserie|s[eé]rie limitée|miniserie limitada)\b/iu;
-
-/** "(Episode 3)" at the end of a title. */
-const EPISODE =
-    /\s*\((?:episode|épisode|episodio|episódio|folge|aflevering|avsnitt|afsnit|odcinek|bölüm|ep\.?)\s*(\d+)\)\s*$/iu;
-
 export function readTitle(title: string): TitleParts {
     const numbered = EPISODE.exec(title);
     const episodeNumber = numbered ? Number(numbered[1]) : null;

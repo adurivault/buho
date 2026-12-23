@@ -16,6 +16,8 @@ export type IconName =
     | 'lastfm'
     | 'clapperboard'
     | 'netflix'
+    | 'prime-video'
+    | 'apple-tv'
     | 'map-pin'
     | 'arc'
     | 'dawarich'

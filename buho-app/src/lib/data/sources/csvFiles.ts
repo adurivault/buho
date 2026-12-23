@@ -10,8 +10,12 @@ const NAMES = [
     // Apple Music
     'Apple Music Play Activity',
     'Apple Music - (Play History Daily Tracks|Recently Played Tracks|Track Play History)',
+    // Apple TV
+    'Video Play Activity',
     // Netflix
     'ViewingActivity',
+    // Prime Video, which older exports put in front of the name
+    '(?:(?:Digital\\.)?PrimeVideo\\.)?Viewing ?History',
     // Fitbit
     'Heart Rate Variability Details - \\d{4}-\\d{2}-\\d{2}',
     'Profile',

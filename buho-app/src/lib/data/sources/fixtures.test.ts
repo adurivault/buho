@@ -23,6 +23,8 @@ const EXPECTED: Record<FixtureSource, { parser: string; dataset: keyof Rows }> =
     strava: { parser: 'strava', dataset: 'positions' },
     appleHealth: { parser: 'apple-health', dataset: 'steps' },
     netflix: { parser: 'netflix', dataset: 'viewings' },
+    primeVideo: { parser: 'prime-video', dataset: 'viewings' },
+    appleTv: { parser: 'apple-tv', dataset: 'viewings' },
     fitbit: { parser: 'fitbit', dataset: 'steps' },
     oura: { parser: 'oura', dataset: 'sleep' },
 };

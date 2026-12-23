@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import type { DayViewing, SeriesDay } from '#lib/data/queries/watchingGuideQueries.ts';
 import { seriesSpansChart } from './d3/seriesSpans';
 import {
+    appleTvRowListing,
     exportLength,
     longestViewing,
+    netflixRowListing,
+    primeRowListing,
     runRows,
     seriesSpans,
-    viewingListing,
     viewingMarks,
 } from './watchingGuide';
 
@@ -19,6 +21,7 @@ const viewing = (over: Partial<DayViewing> = {}): DayViewing => ({
     show: 'The Harbour',
     season: 'Season 2',
     episode: 'Low Tide',
+    episodeNumber: 3,
     device: null,
     country: null,
     autoplayed: true,
@@ -30,19 +33,19 @@ it('writes a length as the export does', () => {
 });
 
 describe('one row', () => {
-    const value = (lines: ReturnType<typeof viewingListing>, key: string) =>
+    const value = (lines: ReturnType<typeof netflixRowListing>, key: string) =>
         lines.find((line) => line.key === key)?.value;
 
     it('is the one picked, or an invented one', () => {
-        const lines = viewingListing(viewing());
+        const lines = netflixRowListing(viewing());
         expect(value(lines, 'Duration')).toBe('01:00:00');
         expect(value(lines, 'Attributes')).toContain('Autoplayed');
         expect(value(lines, 'Country')).toBe('');
-        expect(value(viewingListing(null), 'Title')).toContain('The Harbour');
+        expect(value(netflixRowListing(null), 'Title')).toContain('The Harbour');
     });
 
     it('breaks a long title over lines that stay level', () => {
-        const lines = viewingListing(viewing());
+        const lines = netflixRowListing(viewing());
         const at = lines.findIndex(({ key }) => key === 'Title');
         expect(lines[at]).toMatchObject({ indent: 1, value: 'The Harbour: Season 2: Low' });
         expect(lines[at].note).toBeUndefined();
@@ -52,6 +55,25 @@ describe('one row', () => {
             note: expect.any(String),
         });
         expect(lines[at + 1].key).toBeUndefined();
+    });
+
+    it('is written the way each service does', () => {
+        const prime = primeRowListing(viewing({ profile: 'Child', autoplayed: null }));
+        expect(value(prime, 'Seconds Viewed')).toBe('3600');
+        expect(value(prime, 'Profile Type')).toBe('CHILD');
+        expect(value(prime, 'Is Autoplay')).toBe('Not Available');
+
+        const apple = appleTvRowListing(viewing());
+        expect(value(apple, 'Content Episode Name')).toBe('The Harbour');
+        expect(value(apple, 'Content Title')).toBe('Low Tide');
+        expect(value(apple, 'Feature Play Duration')).toBe('3600000');
+    });
+
+    it('has no episode for a film from Apple', () => {
+        const film = { show: 'Paper Boats', season: null, episode: null, episodeNumber: null };
+        const lines = appleTvRowListing(viewing(film));
+        expect(value(lines, 'Content Title')).toBe('Paper Boats');
+        expect(value(lines, 'Episode Number')).toBeUndefined();
     });
 });
 

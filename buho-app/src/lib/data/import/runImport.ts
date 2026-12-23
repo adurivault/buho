@@ -239,7 +239,7 @@ export async function runImport(
             // recognised — reporting it as unreadable would send us looking at
             // the export instead of at the bug.
             failures.length ? 'recognised-empty' : 'unrecognised',
-            `Nothing Buho reads in ${entries.length.toLocaleString()} file${entries.length > 1 ? 's' : ''}. Here's what it can read: Spotify's *extended* streaming history, a Deezer .xlsx, a Last.fm scrobbles .json, the Apple Music play activity, a Netflix account export, a Google Timeline, Arc or Dawarich export (GeoJSON, not GPX), Takeout's My Activity as JSON, Messenger or Instagram archives, WhatsApp .txt chats, a Telegram result.json, the chat.db of Messages on a Mac, a Garmin, Fitbit, Oura or Apple Health export, or an Apple Photos library.`
+            `Nothing Buho reads in ${entries.length.toLocaleString()} file${entries.length > 1 ? 's' : ''}. Here's what it can read: Spotify's *extended* streaming history, a Deezer .xlsx, a Last.fm scrobbles .json, the Apple Music play activity, a Netflix account export, Prime Video's Viewing History.csv, Apple TV's Video Play Activity.csv, a Google Timeline, Arc or Dawarich export (GeoJSON, not GPX), Takeout's My Activity as JSON, Messenger or Instagram archives, WhatsApp .txt chats, a Telegram result.json, the chat.db of Messages on a Mac, a Garmin, Fitbit, Oura or Apple Health export, or an Apple Photos library.`
         );
     }
 

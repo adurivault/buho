@@ -1,8 +1,9 @@
 import { csvHeader, forEachCsvRow, type CsvRow } from '#lib/data/formats/csv.ts';
-import type { DeviceFamily, Viewing } from '#lib/types/watching.ts';
+import type { Viewing } from '#lib/types/watching.ts';
 import { wallClock, wallClockDate } from '#lib/utils/dates.ts';
 import { readerOffset, type OffsetAt } from '../timeZones';
 import { chunksOf, type ImportEntry, type ParsedRows, type SourceParser } from '../types';
+import { deviceFamily } from '../watching';
 import { readTitle } from './titles';
 
 /**
@@ -32,27 +33,6 @@ export function readDuration(text: string): number | null {
     const parts = /^(\d+):(\d{2}):(\d{2})$/.exec(text);
     return parts ? Number(parts[1]) * 3600 + Number(parts[2]) * 60 + Number(parts[3]) : null;
 }
-
-/**
- * Tried in order: a Chromecast is no Chrome, and an Android TV no phone. Netflix
- * names devices after their maker's model, so what none of these knows is Other.
- */
-const FAMILIES: [DeviceFamily, RegExp][] = [
-    ['Console', /playstation|\bps ?[345]\b|xbox|nintendo|\bwii\b/i],
-    [
-        'TV',
-        /\btvs?\b|chromecast|roku|fire ?(tv|stick)|streaming stick|bravia|shield|set.?top|\bstb\b|smart ?tv|media ?room|blu.?ray|projector/i,
-    ],
-    ['Tablet', /ipad|tablet|\btab\b|kindle/i],
-    ['Phone', /iphone|ipod|phone|mobile|android/i],
-    [
-        'Computer',
-        /\bpc\b|\bmac\b|macos|windows|linux|chrome|safari|firefox|edge|opera|browser|cadmium|computer/i,
-    ],
-];
-
-export const deviceFamily = (device: string): DeviceFamily =>
-    FAMILIES.find(([, named]) => named.test(device))?.[0] ?? 'Other';
 
 /** The time a title was started, which the export writes on UTC. */
 function readStart(text: string): number | null {

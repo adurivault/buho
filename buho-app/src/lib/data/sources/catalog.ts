@@ -234,7 +234,7 @@ export const CATALOG_SOURCES: CatalogSource[] = [
                 body: 'Apple checks that the request is yours first. The link is on the same page once it is ready.',
             },
             dropNote:
-                'Drop the <code>.zip</code> without unzipping it. The list of plays has no artists in it, so Buho finds them in the other music files of the zip. Purchases, apps and the rest are never opened.',
+                'Drop the <code>.zip</code> without unzipping it. The list of plays has no artists in it, so Buho finds them in the other music files of the zip. If you watch Apple TV, it is in the same zip and goes to the Watching pages. Purchases, apps and the rest are never opened.',
         },
     },
     {
@@ -321,6 +321,67 @@ export const CATALOG_SOURCES: CatalogSource[] = [
             },
             dropNote:
                 'Drop the <code>.zip</code> as it is. Buho reads <code>ViewingActivity.csv</code> and skips the rest. If the account is shared, <strong>Add more</strong>, at the top of the Watching pages, is where you then pick the profiles to count.',
+        },
+    },
+    {
+        id: 'prime-video',
+        label: 'Prime Video',
+        metaDescription:
+            'Request your Prime Video viewing history from Amazon, every episode and film to the second, and chart it in your browser. Nothing leaves your device.',
+        icon: 'prime-video',
+        parserIds: ['prime-video'],
+        request: 'Your Prime Video data, from Amazon',
+        format: '.csv files, in a .zip',
+        delay: 'A few days, 30 at most',
+        wait: 'days',
+        fills: ['watching'],
+        link: {
+            href: 'https://www.amazon.com/gp/privacycentral/dsar/preview.html',
+            label: 'Open Amazon’s data request',
+        },
+        guide: {
+            intro: 'Amazon hands over what it has on you one category at a time. The one for Prime Video has every title you played, with the time, the length and the device. The watch history in your Prime Video settings has no download, and only days.',
+            get: 'Request it from Amazon',
+            steps: [
+                'Sign in on the Amazon of your own country. The page is at the same address on each.',
+                'Pick <strong>Prime Video</strong> in the list and nothing else. Buho reads no other part.',
+                'Click <strong>Submit request</strong>, then confirm in the email Amazon sends.',
+            ],
+            wait: {
+                title: 'Wait for the email, up to 30 days',
+                body: 'It is usually a matter of days. The email leads to a page with the files.',
+            },
+            dropNote:
+                'Drop the <code>.zip</code> as it is, or every one of them if there are several. Buho reads <code>Viewing History.csv</code> and skips the rest. The city, the postcode and the internet provider in it are never read.',
+        },
+    },
+    {
+        id: 'apple-tv',
+        label: 'Apple TV',
+        metaDescription:
+            'Request what you watched on Apple TV from Apple, a few days away, and chart every episode and film in your browser. Nothing leaves your device.',
+        icon: 'apple-tv',
+        parserIds: ['apple-tv'],
+        request: 'Apple Media Services information',
+        format: '.csv files, in a .zip inside a .zip',
+        delay: 'Up to a week',
+        wait: 'days',
+        fills: ['watching'],
+        link: { href: 'https://privacy.apple.com/', label: 'Open Apple’s privacy page' },
+        guide: {
+            intro: 'What you watched on Apple TV comes with the same request as Apple Music, the one called Apple Media Services information: Apple’s own series, and the films you bought or rented. If you have that export already, there is nothing more to ask for.',
+            get: 'Request it from Apple',
+            steps: [
+                'Sign in and choose <strong>Request a copy of your data</strong>.',
+                'Tick <strong>Apple Media Services information</strong> and nothing else. Buho reads no other part.',
+                'Pick a maximum file size and confirm.',
+            ],
+            wait: {
+                title: 'Wait for the email, up to seven days',
+                body: 'Apple checks that the request is yours first. The link is on the same page once it is ready.',
+            },
+            dropNote:
+                'Drop the <code>.zip</code> without unzipping it. Buho reads <code>Video Play Activity.csv</code>, and your Apple Music plays if there are any. What you watch in other companies’ apps is not in it with a time and a length, even when it shows in the TV app.',
         },
     },
     {

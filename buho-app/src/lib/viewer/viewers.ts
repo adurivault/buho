@@ -419,6 +419,115 @@ export const VIEWERS: Viewer[] = [
                 question: 'In which time zone are the hours?',
                 answer: 'Your computer’s. Netflix writes its times in UTC, so what you watched on a trip far away is at the hour it was at home.',
             },
+            {
+                question: 'Can I add Prime Video or Apple TV?',
+                answer: 'Yes. They go in the same charts, and you can colour them by service.',
+                link: { href: 'viewer/prime-video', label: 'Prime Video history viewer' },
+            },
+            UPLOADED,
+        ],
+    },
+    {
+        id: 'prime-video',
+        title: 'Prime Video history viewer',
+        seoTitle: 'Prime Video history viewer: open Viewing History.csv — Buho',
+        description:
+            'Open the Prime Video data Amazon sends and see every episode and film, by series, hour and year. Free, no login, and nothing is uploaded.',
+        lede: 'Drop the .zip Amazon sent you and see every episode and film you played on Prime Video: what, when, for how long and on which device. It opens in your browser, with no login and nothing to install.',
+        drop: {
+            title: 'Drop your Prime Video export here',
+            pickTitle: 'Pick your Prime Video export',
+            hint: 'The .zip as it arrives, the unzipped folder, or Viewing History.csv alone.',
+        },
+        parts: [
+            {
+                ...VIEWINGS,
+                title: 'Every episode and film',
+                body: 'Each one is a dot, by date and time of day, so years of evenings fit in one picture. Colour them by device or by kind, or search a series to see when you watched it.',
+                caption: 'Four years of an invented account, on Netflix.',
+            },
+            {
+                ...SERIES,
+                title: 'Series, season by season',
+                body: 'Every series and film is a tile, as big as the time it took. Click a series for its seasons, then their episodes. It follows the dates and hours you keep, so one winter has its own.',
+                caption: 'The same invented account, with invented titles.',
+            },
+        ],
+        questions: [
+            {
+                question: 'Where do I get the export?',
+                answer: 'From Amazon’s data request page. Pick Prime Video in the list. It usually takes a few days, and up to 30.',
+                link: { href: 'sources/prime-video', label: 'How to request it' },
+            },
+            {
+                question: 'What about Watch Events.csv?',
+                answer: 'It adds up all the times you watched a title in one row, with the last date only. Buho reads Viewing History.csv, beside it, which has each time.',
+            },
+            {
+                question: 'Are trailers counted?',
+                answer: 'No. The file has a row for each, and Buho leaves them out.',
+            },
+            {
+                question: 'Why is an episode listed as a film?',
+                answer: 'Amazon writes the episode, the series and the season in one title, and sometimes forgets the season. Buho then goes by the other episodes of the series. With none, nothing tells it from a film.',
+            },
+            {
+                question: 'Can I leave out what the children watched?',
+                answer: 'Yes. The file has no names, but it says whether a profile is a child’s. Under Add more, at the top of the Watching pages, you pick the kinds to keep.',
+            },
+            UPLOADED,
+        ],
+    },
+    {
+        id: 'apple-tv',
+        title: 'Apple TV history viewer',
+        seoTitle: 'Apple TV viewing history viewer: open the .zip — Buho',
+        description:
+            'Open the .zip of your Apple data and see every episode and film you watched on Apple TV, by series, hour and year. Free, no login, nothing uploaded.',
+        lede: 'Drop the .zip Apple sent you and see every episode and film you watched on Apple TV: what, when, for how long and on which device. It opens in your browser, with no login and nothing to install.',
+        drop: {
+            title: 'Drop your Apple export here',
+            pickTitle: 'Pick your Apple export',
+            hint: 'The .zip of Apple Media Services information, as it arrives, the unzipped folder, or Video Play Activity.csv alone.',
+        },
+        parts: [
+            {
+                ...VIEWINGS,
+                title: 'Every episode and film',
+                body: 'Each one is a dot, by date and time of day, so years of evenings fit in one picture. Colour them by device or by kind, or search a series to see when you watched it.',
+                caption: 'Four years of an invented account, on Netflix.',
+            },
+            {
+                ...SERIES,
+                title: 'Series, season by season',
+                body: 'Every series and film is a tile, as big as the time it took. Click a series for its seasons, then their episodes. It follows the dates and hours you keep, so one winter has its own.',
+                caption: 'The same invented account, with invented titles.',
+            },
+        ],
+        questions: [
+            {
+                question: 'Where do I get the export?',
+                answer: 'From Apple’s privacy page. Tick Apple Media Services information and nothing else. The email takes up to a week.',
+                link: { href: 'sources/apple-tv', label: 'How to request it' },
+            },
+            {
+                question: 'Is it the same export as Apple Music?',
+                answer: 'Yes. Drop the .zip once: the songs go to the Listening pages, the films and series to the Watching ones.',
+                link: { href: 'viewer/apple-music', label: 'Apple Music history viewer' },
+            },
+            {
+                question: 'What about the other apps in the TV app?',
+                answer: 'They are not in it. Apple only has where you left each of their titles, with no length. Netflix and Prime Video have exports of their own, which go in the same charts.',
+                link: { href: 'viewer/netflix', label: 'Netflix history viewer' },
+            },
+            {
+                question: 'Is a paused film counted twice?',
+                answer: 'Not if you went on within 15 minutes. Apple writes a new line after each pause, and Buho puts them back together.',
+            },
+            {
+                question: 'Does it say who was watching?',
+                answer: 'No. The file is about one Apple account and has no profiles.',
+            },
             UPLOADED,
         ],
     },

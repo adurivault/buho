@@ -287,7 +287,7 @@ const GUIDES = {
     },
     watching: {
         topic: 'viewings',
-        href: () => resolve('/watching/guide'),
+        href: (source) => resolve('/watching/guide/[source]', { source }),
         about: [
             {
                 id: 'netflix',
@@ -297,6 +297,24 @@ const GUIDES = {
                 description:
                     'What ViewingActivity.csv in a Netflix personal information export records: every start and length in UTC, the device, the country, autoplay and all the profiles of the account.',
                 about: 'Netflix personal information export (ViewingActivity.csv)',
+            },
+            {
+                id: 'prime-video',
+                label: 'Prime Video',
+                title: 'Inside a Prime Video viewing history',
+                seoTitle: 'Prime Video Viewing History.csv, explained row by row — Buho',
+                description:
+                    'What Viewing History.csv in an Amazon data request records: every title played, trailers included, when it started, Seconds Viewed, the device, the country and autoplay.',
+                about: 'Amazon personal data export (Prime Video Viewing History.csv)',
+            },
+            {
+                id: 'apple-tv',
+                label: 'Apple TV',
+                title: 'Inside an Apple TV viewing history',
+                seoTitle: 'Apple TV Video Play Activity.csv, explained row by row — Buho',
+                description:
+                    'What Video Play Activity.csv in Apple’s data export records: a row each time a video stops in the TV app, the series, the episode, the device, and how long you watched.',
+                about: 'Apple Media Services data export (Video Play Activity.csv)',
             },
         ],
     },

@@ -10,6 +10,7 @@ import {
 import { appleHealthParser } from './appleHealth/parser';
 import { appleMusicParser } from './appleMusic/parser';
 import { applePhotosParser } from './applePhotos/parser';
+import { appleTvParser } from './appleTv/parser';
 import { arcParser } from './arc/parser';
 import { READ_CSV } from './csvFiles';
 import { dawarichParser } from './dawarich/parser';
@@ -24,6 +25,7 @@ import { metaJsonParser } from './metaJson/parser';
 import { netflixParser } from './netflix/parser';
 import { normalizedJsonParser } from './normalizedJson/parser';
 import { ouraParser } from './oura/parser';
+import { primeVideoParser } from './primeVideo/parser';
 import { spotifyJsonParser } from './spotify/parser';
 import { stravaParser } from './strava/parser';
 import { telegramJsonParser } from './telegramJson/parser';
@@ -53,6 +55,8 @@ export const SOURCE_PARSERS: SourceParser[] = [
     deezerXlsxParser,
     lastfmJsonParser,
     netflixParser,
+    primeVideoParser,
+    appleTvParser,
     applePhotosParser,
 ];
 

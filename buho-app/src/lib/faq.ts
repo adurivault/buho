@@ -136,7 +136,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
                 id: 'which-services',
                 question: 'Which services can Buho read?',
                 answer: [
-                    'Spotify, Apple Music, Deezer and Last.fm for music. Netflix for films and series. Google Timeline, Arc, Dawarich, Garmin and Strava for places. Garmin, Fitbit and Apple Health for steps, sleep and heart rate, Garmin for stress too. Oura for sleep and heart rate. Google Takeout for your activity on YouTube, Search, Maps and the rest. WhatsApp, iMessage, Telegram, Messenger and Instagram for messages. Apple Photos for pictures.',
+                    'Spotify, Apple Music, Deezer and Last.fm for music. Netflix, Prime Video and Apple TV for films and series. Google Timeline, Arc, Dawarich, Garmin and Strava for places. Garmin, Fitbit and Apple Health for steps, sleep and heart rate, Garmin for stress too. Oura for sleep and heart rate. Google Takeout for your activity on YouTube, Search, Maps and the rest. WhatsApp, iMessage, Telegram, Messenger and Instagram for messages. Apple Photos for pictures.',
                 ],
                 links: [
                     { href: 'sources', label: 'Every export, how to get it and where to open it' },
@@ -146,7 +146,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
                 id: 'how-long',
                 question: 'How long until I get my export?',
                 answer: [
-                    'WhatsApp, Last.fm, Google Timeline, Arc and Apple Health: right away. Apple Photos and iMessage: nothing to ask for, the files are on your Mac. Strava, Telegram and Dawarich: a few minutes. Google Takeout, with Fitbit in it: minutes to hours. Messenger, Instagram and Garmin: a few hours. Spotify: about a day. Deezer and Netflix: a few days, usually. Apple Music: up to a week. Oura: up to ten days.',
+                    'WhatsApp, Last.fm, Google Timeline, Arc and Apple Health: right away. Apple Photos and iMessage: nothing to ask for, the files are on your Mac. Strava, Telegram and Dawarich: a few minutes. Google Takeout, with Fitbit in it: minutes to hours. Messenger, Instagram and Garmin: a few hours. Spotify: about a day. Deezer, Netflix and Prime Video: a few days, usually. Apple Music and TV: up to a week. Oura: up to ten days.',
                     'If you want to try something today, export a WhatsApp chat from your phone.',
                 ],
             },

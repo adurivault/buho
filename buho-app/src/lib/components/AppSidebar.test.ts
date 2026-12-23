@@ -150,7 +150,7 @@ describe('AppSidebar', () => {
             'Your routes by time of day, with messages, music and searches',
             'Your plays, messages and searches on the map',
             'From Last.fm, Spotify, Apple Music or Deezer',
-            'From Netflix',
+            'From Netflix, Prime Video or Apple TV',
             'From Google Timeline, Arc Timeline, Dawarich, Strava or Garmin Connect',
             'From WhatsApp, iMessage, Telegram, Messenger or Instagram',
             'From Google Takeout',

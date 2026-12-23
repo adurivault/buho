@@ -133,6 +133,17 @@
         {:else if name === 'netflix'}
             <!-- An N of three bars, as its mark is folded. -->
             <path d="M7 21V3l10 18V3" />
+        {:else if name === 'prime-video'}
+            <!-- Something to play, over Amazon's smiling arrow. -->
+            <path d="M9.5 3.5v8l6.5-4z" />
+            <path d="M3 15.5c5.5 4.5 11.5 4.5 17 .5" />
+            <path d="M16.5 15h4v4" />
+        {:else if name === 'apple-tv'}
+            <!-- The two letters of its mark, on a tile like Apple Music's notes. -->
+            <rect x="2.5" y="4.5" width="19" height="15" rx="4.5" />
+            <path d="M8.5 8.5v5a1.5 1.5 0 0 0 1.5 1.5h.5" />
+            <path d="M6.5 10.8h4" />
+            <path d="m13 10.8 2.2 4.2 2.2-4.2" />
         {:else if name === 'fitbit'}
             <!-- Rows of dots, growing to the middle and shrinking again. -->
             <path

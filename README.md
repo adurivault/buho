@@ -1,6 +1,6 @@
 # Buho
 
-Buho turns personal data exports (Spotify, Apple Music, Deezer, Last.fm, Netflix, Google Timeline and activity, Arc, Dawarich, Garmin, Fitbit, Oura, Strava, Apple Health, Messenger, Instagram, WhatsApp, Telegram, iMessage, Apple Photos) into interactive charts.
+Buho turns personal data exports (Spotify, Apple Music, Deezer, Last.fm, Netflix, Prime Video, Apple TV, Google Timeline and activity, Arc, Dawarich, Garmin, Fitbit, Oura, Strava, Apple Health, Messenger, Instagram, WhatsApp, Telegram, iMessage, Apple Photos) into interactive charts.
 
 It's a static webapp, just a front end: no backend, no server.
 

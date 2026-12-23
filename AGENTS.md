@@ -16,7 +16,7 @@ All the code lives in `buho-app/`.
 
 Two concepts, never mixed:
 
-- **Source** — an export Buho can read (`spotify`, `apple-music`, `deezer`, `lastfm`, `netflix`, `google-timeline`, `google-activity`, `garmin`, `fitbit`, `oura`, `strava`, `messenger`, `instagram`, `whatsapp`, `apple-photos`…). Named after the service.
+- **Source** — an export Buho can read (`spotify`, `apple-music`, `deezer`, `lastfm`, `netflix`, `prime-video`, `apple-tv`, `google-timeline`, `google-activity`, `garmin`, `fitbit`, `oura`, `strava`, `messenger`, `instagram`, `whatsapp`, `apple-photos`…). Named after the service.
 - **Module** — a dataset with its own table, route and sidebar entry (`listening`, `watching`, `positions`, `messages`, `activity`, `steps`, `health`, `photos`). Named after the data. One source can feed several modules (Garmin fills `steps`, `health` and `positions`) and one module can be fed by several sources.
 
 Anything module-level — routes, stores, query files, tables, CSS tokens — is named after the module, never the company: `/positions`, `positionsQueries.ts`, `listeningFilterStore`, `--accent-listening`.

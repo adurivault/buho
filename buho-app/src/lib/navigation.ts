@@ -118,7 +118,7 @@ const MODULE_PAGES: Record<ModuleId, NavPage[]> = {
             href: 'watching/guide',
             icon: 'book-open',
             readsEmpty: true,
-            description: 'What a Netflix account export holds, evening by evening',
+            description: 'What each service’s export holds, evening by evening',
         },
         {
             label: 'Explore',

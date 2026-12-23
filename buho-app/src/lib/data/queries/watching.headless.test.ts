@@ -65,7 +65,7 @@ beforeEach(async () => {
 describe('the table', () => {
     it('takes the same export twice for one', async () => {
         await insertRows(VIEWINGS_TABLE, ROWS);
-        expect((await getWatchingSummary()).viewings).toBe(ROWS.length);
+        expect((await getWatchingSummary('netflix')).viewings).toBe(ROWS.length);
     });
 });
 
@@ -94,13 +94,13 @@ describe('the profiles that count', () => {
             { profile: 'Robin' },
         ]);
         await setCountedProfiles('netflix', ['Robin', 'Sacha']);
-        expect((await getWatchingSummary()).profiles).toBe(2);
+        expect((await getWatchingSummary('netflix')).profiles).toBe(2);
     });
 });
 
 describe('the guide', () => {
     it('adds the export up', async () => {
-        expect(await getWatchingSummary()).toEqual({
+        expect(await getWatchingSummary('netflix')).toEqual({
             viewings: 8,
             minutes: 345,
             series: 2,
@@ -113,20 +113,20 @@ describe('the guide', () => {
     });
 
     it('finds the episodes in a row, past midnight, an episode in two goes counted once', async () => {
-        expect(await getRuns()).toEqual([
+        expect(await getRuns('netflix')).toEqual([
             { show: 'The Harbour', at: '2024-03-02 22:30:00', episodes: 3, minutes: 135 },
         ]);
     });
 
     it('opens a day in order, and only that day', async () => {
-        const day = await getDayViewings('2024-03-02');
+        const day = await getDayViewings('netflix', '2024-03-02');
         expect(day.map(({ start, profile }) => [start, profile])).toEqual([
             [1350, 'Robin'],
             [1360, 'Sacha'],
             [1396, 'Robin'],
             [1420, 'Robin'],
         ]);
-        expect(await getWatchingDays()).toEqual([
+        expect(await getWatchingDays('netflix')).toEqual([
             { date: '2024-03-02', value: 120 },
             { date: '2024-03-03', value: 45 },
             { date: '2024-03-09', value: 90 },
@@ -136,7 +136,7 @@ describe('the guide', () => {
 
     it('shares an evening between its hours', async () => {
         const range = { startDate: '2024-03-02', endDate: '2024-03-02' };
-        expect(await getWatchingWeek(range)).toEqual([
+        expect(await getWatchingWeek('netflix', range)).toEqual([
             // The last one runs five minutes into Sunday.
             { dow: 0, hour: 0, value: 5 },
             { dow: 6, hour: 22, value: 50 },
@@ -145,17 +145,59 @@ describe('the guide', () => {
     });
 
     it('follows the series, the films left out', async () => {
-        expect(await getSeriesDays(undefined, 1)).toEqual([
+        expect(await getSeriesDays('netflix', undefined, 1)).toEqual([
             { show: 'The Harbour', date: '2024-03-02', episodes: 2, minutes: 90 },
             { show: 'The Harbour', date: '2024-03-03', episodes: 1, minutes: 45 },
             { show: 'The Harbour', date: '2024-03-09', episodes: 2, minutes: 90 },
         ]);
-        expect(await getShowMonths()).toEqual([
+        expect(await getShowMonths('netflix')).toEqual([
             { name: 'The Harbour', month: '2024-03-01', value: 225 },
             { name: 'Pebble', month: '2024-03-01', value: 30 },
         ]);
-        const { devices } = await getWatchingPlaces();
+        const { devices } = await getWatchingPlaces('netflix');
         expect(devices.map(({ name }) => name)).toEqual(['TV', 'Tablet', 'Phone']);
+    });
+});
+
+describe('with another service', () => {
+    // At the same time, which one person cannot do, and a table can.
+    beforeEach(async () => {
+        await insertRows(VIEWINGS_TABLE, [
+            viewing('2024-03-02 22:30:00', 60, 'Paper Boats', {
+                source: 'apple-tv',
+                profile: '',
+                country: null,
+                autoplayed: null,
+            }),
+            viewing('2024-03-02 23:31:00', 50, harbour(6), { source: 'apple-tv', profile: '' }),
+        ]);
+    });
+
+    it('keeps each guide to its own rows', async () => {
+        expect((await getWatchingSummary('netflix')).viewings).toBe(ROWS.length);
+        expect(await getWatchingSummary('apple-tv')).toMatchObject({
+            viewings: 2,
+            minutes: 110,
+            series: 1,
+            films: 1,
+        });
+        expect(await getDayViewings('apple-tv', '2024-03-02')).toHaveLength(2);
+        expect(await getWatchingDays('apple-tv')).toEqual([{ date: '2024-03-02', value: 110 }]);
+        expect(await getRuns('apple-tv')).toEqual([]);
+        expect(await getWatchingDays('prime-video')).toEqual([]);
+    });
+
+    it('leaves the others alone when one’s profiles are set aside', async () => {
+        await setCountedProfiles('netflix', ['Robin']);
+        expect((await getWatchingSummary('apple-tv')).viewings).toBe(2);
+    });
+
+    it('tells them apart in the Explorer', async () => {
+        const points = await getViewingBasePoints();
+        expect(points.filter(({ fSource }) => fSource === 'apple-tv')).toMatchObject([
+            { fProfile: 'Unknown', fAutoplay: 'Unknown', fCountry: 'Unknown' },
+            { fProfile: 'Unknown', fShow: 'The Harbour' },
+        ]);
     });
 });
 

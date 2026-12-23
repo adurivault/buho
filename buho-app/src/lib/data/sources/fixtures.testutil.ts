@@ -21,6 +21,8 @@ export const FIXTURE_SOURCES = [
     'appleMusic',
     'lastfm',
     'netflix',
+    'primeVideo',
+    'appleTv',
     'googleTimeline',
     'arc',
     'dawarich',

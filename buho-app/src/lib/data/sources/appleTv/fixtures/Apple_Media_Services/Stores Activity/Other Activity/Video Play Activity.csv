@@ -1,0 +1,9 @@
+Action Type,Birth Year,Content Episode Name,Content Length MS,Content Season Name,Content Sub-Type,Content Title,Episode Number,Event Type,Feature Play Duration,Hardware Family,Hardware Model,Is User Agent Web,Play Duration,Postal Code,Stop Reason Type,Store Front Name,UTC End Time,UTC Start Time
+play,,Harvest Moon Garage,2940000,Season 1,TV Episode,Spark Plugs,1.0,playActivity,,AppleTV,"AppleTV14,1",false,,,PAUSE,France,2024-05-04 19:30:00,2024-05-04 19:30:00
+stop,,Harvest Moon Garage,2940000,Season 1,TV Episode,Spark Plugs,1.0,playActivity,1200000,AppleTV,"AppleTV14,1",false,1200000,,PAUSE,France,2024-05-04 19:50:00,2024-05-04 19:30:00
+stop,,Harvest Moon Garage,2940000,Season 1,TV Episode,Spark Plugs,1.0,playActivity,1198000,AppleTV,"AppleTV14,1",false,1198000,,PAUSE,France,2024-05-04 19:49:58,2024-05-04 19:30:00
+stop,,Harvest Moon Garage,2940000,Season 1,TV Episode,Spark Plugs,1.0,playActivity,1500000,AppleTV,"AppleTV14,1",false,1500000,,END,France,2024-05-04 20:20:00,2024-05-04 19:55:00
+stop,,Harvest Moon Garage,2940000,Season 1,Preview,Spark Plugs,1.0,playActivity,30000,AppleTV,"AppleTV14,1",false,30000,,PAUSE,France,2024-05-04 19:29:50,2024-05-04 19:29:20
+stop,,Harvest Moon Garage,2940000,Season 1,TV Episode,Gearbox,2.0,playActivity,2820000,AppleTV,"AppleTV14,1",false,2835000,,END,France,2024-05-05 19:47:00,2024-05-05 19:00:00
+stop,,A Short Winter,5520000,,Movie,A Short Winter,,playActivity,5520000,iPad,"iPad13,4",false,5520000,,END,France,2024-05-11 15:32:00,2024-05-11 14:00:00
+stop,,Paper Boats,5400000,,Movie,Paper Boats,,playActivity,600000,Mac,,true,600000,,PAUSE,France,2024-05-12 08:10:00,2024-05-12 08:00:00

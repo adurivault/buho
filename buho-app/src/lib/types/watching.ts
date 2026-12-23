@@ -1,5 +1,5 @@
 /** The services whose films and series the Watching module holds, by catalog id. */
-export type WatchingSource = 'netflix';
+export type WatchingSource = 'netflix' | 'prime-video' | 'apple-tv';
 
 export type ViewingKind = 'series' | 'film';
 
@@ -13,7 +13,7 @@ export interface Viewing {
     timestamp: string;
     /** Local day "YYYY-MM-DD". */
     date: string;
-    /** Whose it is, on an account several people share. */
+    /** Whose it is, on an account several people share; '' when the export does not say. */
     profile: string;
     /** The title as the export writes it, episode and season included. */
     title: string;

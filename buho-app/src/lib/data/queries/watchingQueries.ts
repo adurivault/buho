@@ -19,6 +19,8 @@ export interface ViewingBasePoint extends ExplorerPoint, SearchablePoint {
     /** "3. Low Tide"; '' for a film. */
     fEpisode: string;
     fKind: string;
+    /** The service it was watched on, by its catalog id. */
+    fSource: string;
     fProfile: string;
     fDevice: string;
     fCountry: string;
@@ -40,6 +42,7 @@ export async function getViewingBasePoints(): Promise<ViewingBasePoint[]> {
                 ELSE CONCAT_WS('. ', episode_number, COALESCE(episode, 'Unnamed episode'))
             END AS f_episode,
             CASE kind WHEN 'film' THEN 'Films' ELSE 'Series' END AS f_kind,
+            source AS f_source,
             ${facetSql('profile')} AS f_profile,
             device_family AS f_device,
             ${facetSql('country')} AS f_country,

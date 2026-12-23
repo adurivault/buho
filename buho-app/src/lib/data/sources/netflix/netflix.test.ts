@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fixtureEntries } from '../fixtures.testutil';
 import { readDrop } from '../registry';
-import { deviceFamily, readDuration } from './parser';
+import { readDuration } from './parser';
 import { readTitle } from './titles';
 
 describe('the example export', () => {
@@ -108,18 +108,6 @@ describe('readTitle', () => {
             });
         }
     );
-});
-
-it('sorts the devices, a Chromecast apart from Chrome', () => {
-    expect(
-        ['Google Chromecast V3 Streaming Stick', 'Netflix Chrome MAC (Cadmium)', 'PS4', 'iPhone XR']
-            .concat(
-                'Android DefaultWidevineL3Phone Android Phone',
-                'Sony Android TV 2017',
-                'Frobnicator'
-            )
-            .map(deviceFamily)
-    ).toEqual(['TV', 'Computer', 'Console', 'Phone', 'Phone', 'TV', 'Other']);
 });
 
 it('reads a length, and nothing that is not one', () => {

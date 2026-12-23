@@ -7,6 +7,7 @@
         getViewingBasePoints,
         type ViewingBasePoint,
     } from '#lib/data/queries/watchingQueries.ts';
+    import { sourceLabel } from '#lib/data/sources/catalog.ts';
     import { dowLabel } from '#lib/explorer/crossfilter.ts';
     import { Explorer, YEAR } from '#lib/explorer/explorer.svelte.ts';
     import { formatAt } from '#lib/utils/dates.ts';
@@ -32,6 +33,7 @@
         breakdowns: [
             // First: an account is often shared, and the profiles share nothing else.
             { key: 'profile', field: 'fProfile', label: 'Profile' },
+            { key: 'source', field: 'fSource', label: 'Service', format: sourceLabel },
             { key: 'kind', field: 'fKind', label: 'Kind' },
             { key: 'device', field: 'fDevice', label: 'Device' },
             {
@@ -94,7 +96,7 @@
         lines: [
             [fSeason, fEpisode].filter(Boolean).join(' · '),
             `${formatAt(at)}, for ${formatDuration(mins)}`,
-            fProfile,
+            fProfile === 'Unknown' ? '' : fProfile,
         ].filter(Boolean),
     });
 </script>
