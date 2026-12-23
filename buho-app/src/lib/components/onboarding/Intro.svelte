@@ -1,10 +1,15 @@
 <script lang="ts">
+    import { onDestroy } from 'svelte';
+    import { goto } from '$app/navigation';
+    import CirclePlay from '@lucide/svelte/icons/circle-play';
     import { resolvePage } from '#lib/paths.ts';
     import Icon from '#lib/components/Icon.svelte';
     import DropZone from '#lib/components/DropZone.svelte';
     import Shot from '#lib/components/Shot.svelte';
-    import { DATA_MODULES } from '#lib/data/modules.ts';
+    import { warmUpDuckDB } from '#lib/data/db/index.ts';
+    import { DATA_MODULES, moduleById } from '#lib/data/modules.ts';
     import { MODULE_SHOTS } from '#lib/shots.ts';
+    import { dataStore } from '#lib/stores/dataStore.svelte.ts';
 
     /**
      * The door: the top of the home page.
@@ -16,22 +21,57 @@
      * nobody arriving here is equipped to make. Then on two cards, WhatsApp and
      * "another service", the second of which only led back to that decision.
      *
-     * So the drop zone is the action, the same one every page that asks for a
-     * file shows, and for anyone with no file yet a single line makes the
-     * decision for them: WhatsApp, the only export that exists in two minutes.
-     * Every other service is one footer link away.
+     * So there are two actions, for the two people who arrive. Whoever is only
+     * curious has no file, and gets the sample first: one click to a full
+     * Explorer, Listening's, the one the headline is about. Whoever has a file
+     * gets the drop zone every page that asks for one shows, under a line
+     * saying what an export is, since the word means nothing until then.
      *
-     * Beside them, the six modules, each as a whole explorer page drawn from
+     * Under it, for anyone convinced but without a file, the way to the list of
+     * services, and WhatsApp by name: the only export that exists in two
+     * minutes. The headline says Spotify, so WhatsApp cannot be the only door.
+     *
+     * Beside them, the modules, each as a whole explorer page drawn from
      * the demo, opening its own page. They answer "what does it make of my
-     * file" by showing it. Two to a row and three rows, sized by the window's
-     * height so all six fit the first screen.
+     * file" by showing it. Two to a row, sized by the window's height so that
+     * three rows fit the first screen.
      */
     interface Props {
+        /** To the list of services. */
+        onBrowse: () => void;
         /** Straight to the WhatsApp how-to, skipping the picker entirely. */
         onQuickStart: () => void;
     }
 
-    let { onQuickStart }: Props = $props();
+    let { onBrowse, onQuickStart }: Props = $props();
+
+    const sample = moduleById('listening');
+
+    let building = $state(false);
+    /** Whether the visitor is still here once the sample is built. */
+    let here = true;
+    onDestroy(() => (here = false));
+
+    /**
+     * Opens the Explorer on the sample, building it unless it is there already.
+     * The generator is behind a dynamic import, as in {@link ModuleEmptyState}:
+     * whoever drops a file never downloads it.
+     */
+    async function tryDemo() {
+        building = true;
+        try {
+            if (!dataStore.loaded[sample.id]) {
+                const { loadDemo } = await import('#lib/demo/load.ts');
+                await loadDemo(sample.id);
+            }
+        } finally {
+            building = false;
+        }
+        // Not when it failed, which the page says, nor over a page opened meanwhile.
+        if (!here || !dataStore.loaded[sample.id]) return;
+        // eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved by `resolvePage`
+        await goto(resolvePage(sample.explorer));
+    }
 </script>
 
 <div class="intro">
@@ -43,6 +83,22 @@
             <span class="line">Open the data they keep on you, and poke around.</span>
         </p>
 
+        <!-- Reaching for it starts the engine, as on the drop zone. -->
+        <button
+            class="demo"
+            type="button"
+            onclick={tryDemo}
+            onpointerenter={warmUpDuckDB}
+            onfocus={warmUpDuckDB}
+            disabled={building || dataStore.isLoading}
+        >
+            <CirclePlay size={18} strokeWidth={1.75} aria-hidden="true" />
+            {building ? 'Building the sample…' : 'Try it with demo data'}
+        </button>
+
+        <p class="own">
+            Or open your own export: the copy of your data a service gives you when you ask for it.
+        </p>
         <div class="drop">
             <DropZone
                 surface="onboarding"
@@ -52,9 +108,10 @@
         <p class="safe">Read in your browser, never uploaded.</p>
         <p class="quick">
             No export yet?
-            <button type="button" data-module="messages" onclick={() => onQuickStart()}>
-                Start with WhatsApp
-            </button>, about two minutes from the phone app.
+            <button type="button" onclick={() => onBrowse()}>Pick a service</button> to see how to
+            get one. The fastest is
+            <button type="button" onclick={() => onQuickStart()}>WhatsApp</button>, about two
+            minutes from the phone app.
         </p>
     </div>
 
@@ -121,8 +178,41 @@
         text-wrap: balance;
     }
 
+    .demo {
+        display: inline-flex;
+        align-items: center;
+        align-self: flex-start;
+        gap: 0.5rem;
+        margin-top: clamp(1rem, 3vh, 1.5rem);
+        padding: 0.6rem 1.2rem 0.6rem 0.95rem;
+        border-radius: var(--radius-pill);
+        background: hsl(var(--foreground));
+        font-size: var(--text-body);
+        font-weight: 600;
+        color: hsl(var(--background));
+        cursor: pointer;
+        transition: opacity 0.15s;
+    }
+
+    .demo:hover:not(:disabled) {
+        opacity: 0.88;
+    }
+
+    .demo:disabled {
+        opacity: 0.6;
+        cursor: default;
+    }
+
+    .own {
+        margin: clamp(1.25rem, 4vh, 2rem) 0 0;
+        font-size: var(--text-body);
+        line-height: 1.5;
+        color: hsl(var(--muted-foreground));
+        text-wrap: pretty;
+    }
+
     .drop {
-        margin-top: clamp(1.25rem, 4vh, 2rem);
+        margin-top: 0.75rem;
     }
 
     .safe,
@@ -132,12 +222,11 @@
         color: hsl(var(--muted-foreground));
     }
 
-    /* The fast path, underlined in the colour of the module it fills. */
     .quick button {
         font-weight: 600;
         color: hsl(var(--foreground));
         text-decoration: underline;
-        text-decoration-color: var(--module-fill);
+        text-decoration-color: hsl(var(--foreground) / 0.35);
         text-decoration-thickness: 2px;
         text-underline-offset: 3px;
         cursor: pointer;
@@ -145,7 +234,7 @@
     }
 
     .quick button:hover {
-        text-decoration-color: var(--module-peak);
+        text-decoration-color: hsl(var(--foreground));
     }
 
     .tiles {

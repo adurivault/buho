@@ -149,9 +149,9 @@
                  started, and hands the visit over to a computer. -->
             <HandheldIntro onPick={pick} onBrowse={toPick} onExploreAnyway={desktopDoor} />
         {:else if step.kind === 'intro'}
-            <!-- The door skips step one for the export that needs no deciding:
-                 straight to the WhatsApp how-to. -->
-            <Intro onQuickStart={() => pick(quickStartSource())} />
+            <!-- To step one for whoever has a service in mind, past it for the
+                 export that needs no deciding: straight to the WhatsApp how-to. -->
+            <Intro onBrowse={toPick} onQuickStart={() => pick(quickStartSource())} />
         {:else if step.kind === 'pick'}
             <FunnelShell
                 {step}

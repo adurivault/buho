@@ -51,24 +51,30 @@ describe('the intro', () => {
     });
 
     /**
-     * A neutral "Start" led straight into a decision a first-time visitor is
-     * not equipped to make, and so did an "another service" door. The drop
-     * zone is the action, and one line makes the decision for whoever has no
-     * file yet.
+     * The sample for whoever is only curious, the drop zone for whoever has a
+     * file, and one line for whoever has none yet: the list of services, and
+     * WhatsApp by name, the one that takes no waiting. A neutral "Start" led
+     * straight into the list, which nobody arriving here can choose from.
      */
-    test('offers the drop zone and the fast path, and nothing else', () => {
+    test('offers the sample, the drop zone and the ways to a file, and nothing else', () => {
         render(LandingPage);
 
         expect(
             screen
                 .getAllByRole('button')
                 .map((button) => button.getAttribute('aria-label') ?? button.textContent?.trim())
-        ).toEqual(['Choose files', 'Choose a folder', 'Start with WhatsApp']);
+        ).toEqual([
+            'Try it with demo data',
+            'Choose files',
+            'Choose a folder',
+            'Pick a service',
+            'WhatsApp',
+        ]);
         expect(screen.getByText('Drop your export here')).toBeInTheDocument();
         expect(screen.getByText(/about two minutes/i)).toBeInTheDocument();
     });
 
-    /** A menu is one thing too many here; the footer link leads to the list. */
+    /** A menu is one thing too many here; the list is a step of its own. */
     test('does not lay out the whole catalog', () => {
         render(LandingPage);
 
@@ -97,10 +103,18 @@ describe('the intro', () => {
         expect(screen.getByRole('heading', { name: 'How it works' })).toBeInTheDocument();
     });
 
+    test('leads to the list of services, for whoever has one in mind', async () => {
+        render(LandingPage);
+
+        await fireEvent.click(screen.getByRole('button', { name: 'Pick a service' }));
+
+        expect(nav.goto).toHaveBeenCalledWith('/?step=pick', expect.anything());
+    });
+
     test('the fast path skips the picker entirely', async () => {
         render(LandingPage);
 
-        await fireEvent.click(screen.getByRole('button', { name: /Start with WhatsApp/i }));
+        await fireEvent.click(screen.getByRole('button', { name: 'WhatsApp' }));
 
         expect(nav.goto).toHaveBeenCalledWith('/?source=whatsapp', expect.anything());
     });
@@ -232,7 +246,7 @@ describe('step two — getting the export', () => {
         nav.url = new URL('http://localhost/?source=myspace');
         render(LandingPage);
 
-        expect(screen.getByRole('button', { name: /Start with WhatsApp/i })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Try it with demo data' })).toBeInTheDocument();
     });
 });
 
@@ -297,7 +311,7 @@ describe('once something is imported', () => {
 
         expect(screen.getByRole('heading', { name: /Your data is in/i })).toBeInTheDocument();
         expect(
-            screen.queryByRole('button', { name: /Start with WhatsApp/i })
+            screen.queryByRole('button', { name: 'Try it with demo data' })
         ).not.toBeInTheDocument();
 
         // The module holds data: it opens on its Explorer, its guide beside it.
@@ -315,6 +329,6 @@ describe('once something is imported', () => {
         dataStore.demoModules.listening = true;
         render(LandingPage);
 
-        expect(screen.getByRole('button', { name: /Start with WhatsApp/i })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Try it with demo data' })).toBeInTheDocument();
     });
 });

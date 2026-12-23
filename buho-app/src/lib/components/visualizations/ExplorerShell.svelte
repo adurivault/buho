@@ -6,6 +6,7 @@
     import { trackControl } from '#lib/analytics.ts';
     import LoadingOverlay from '#lib/components/LoadingOverlay.svelte';
     import ModuleEmptyState from '#lib/components/ModuleEmptyState.svelte';
+    import { dataStore } from '#lib/stores/dataStore.svelte.ts';
     import ClearFiltersButton from './ClearFiltersButton.svelte';
     import ConstellationChart from './ConstellationChart.svelte';
     import DimensionBars from './DimensionBars.svelte';
@@ -83,6 +84,11 @@
             <div class="header-tools">
                 {#if explorer.filters.hasActiveFilters}
                     <ClearFiltersButton onclick={() => explorer.filters.clearAll()} />
+                {:else if dataStore.isSample(module.id)}
+                    <!-- The one thing a first look doesn't show. It gives its place
+                         to the clear button at the first filter, so it takes no
+                         height from the charts, coming or going. -->
+                    <p class="gesture">Click or drag on a chart to filter the others.</p>
                 {/if}
                 {#if searchPlaceholder}
                     <ExplorerSearch
@@ -223,6 +229,14 @@
         align-items: center;
         gap: 0.75rem;
         min-width: 0;
+    }
+
+    .gesture {
+        margin: 0;
+        font-size: var(--text-small);
+        line-height: 1.35;
+        color: hsl(var(--muted-foreground));
+        text-wrap: balance;
     }
 
     .loading {
