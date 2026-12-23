@@ -376,13 +376,19 @@ export function buildAgenda(options: LifeOptions = {}): Agenda {
             if (day.run === 'none' || day.trip) return;
             const key = day.run === 'short' ? 'runB' : 'longRunB';
             const loop = route(`foot:${key}`) ?? [at(w.here), at(w.here)];
+            const part = (share: number) => loop.slice(0, Math.floor(loop.length * share));
             const effort =
                 day.run === 'race' ? 1 : day.run === 'long' ? 0.55 : 0.6 + 0.3 * random.float();
-            // The race is a half marathon: the long loop, twice and a half.
+            // The race is a half marathon: the long loop, twice and a half. The
+            // Sundays before it get there by a half loop at a time.
             const path =
                 day.run === 'race'
-                    ? [...loop, ...loop, ...loop.slice(0, Math.floor(loop.length / 2))]
-                    : loop;
+                    ? [...loop, ...loop, ...part(1 / 2)]
+                    : day.run === 'long' && day.fitness > 0.68
+                      ? [...loop, ...loop]
+                      : day.run === 'long' && day.fitness > 0.45
+                        ? [...loop, ...part(1 / 4), ...part(1 / 4).reverse()]
+                        : loop;
             w.go(m(hour), place(home), { mode: 'run', path }, 'home', effort);
         };
 
@@ -414,6 +420,20 @@ export function buildAgenda(options: LifeOptions = {}): Agenda {
                         'marais',
                     ]);
                     outing(leave, where, 'friends', m(random.range(23, 24.3)));
+                } else if (plan === 'walk') {
+                    // Out and back on foot while it is light.
+                    const where = random.pick<PlaceKey>(
+                        day.phase === 'A'
+                            ? ['canal', 'buttesS', 'pereLachaise', 'bastille', 'louvre']
+                            : ['bercyVillage', 'luxembourg', 'gareDeLyon']
+                    );
+                    w.go(leave, place(where), journey(home, where, 'walk', random), 'park');
+                    w.go(
+                        w.since + random.range(5, 35),
+                        place(home),
+                        journey(where, home, 'walk', random),
+                        'home'
+                    );
                 } else if (plan === 'cinema') {
                     const mode: Mode = day.phase === 'A' ? 'bike' : 'walk';
                     w.go(leave, place(cinema), journey(home, cinema, mode, random), 'cinema');
@@ -463,7 +483,7 @@ export function buildAgenda(options: LifeOptions = {}): Agenda {
             case 'remote':
             case 'off': {
                 if (day.run === 'short') run(random.range(7.8, 9));
-                if (day.kind === 'remote') {
+                if (day.kind === 'remote' && !day.laidUp) {
                     // A break at lunch: the bakery and back.
                     w.go(
                         m(random.range(12.5, 13.3)),
@@ -481,6 +501,8 @@ export function buildAgenda(options: LifeOptions = {}): Agenda {
                     museum(w, m(random.range(13, 14.5)), home, random);
                 } else if (day.outings[0] === 'park') {
                     park(w, m(random.range(14, 15.5)), home, day, random);
+                } else if (day.outings[0] === 'hike') {
+                    hike(w, m(random.range(8.5, 9.5)), home, random);
                 }
                 evening(w.since + 60);
                 break;
@@ -503,32 +525,7 @@ export function buildAgenda(options: LifeOptions = {}): Agenda {
                     );
                 }
                 if (day.outings.includes('hike')) {
-                    w.go(
-                        Math.max(w.since + 20, m(random.range(8.5, 9.5))),
-                        place('franchard'),
-                        journey(home, 'franchard', 'car'),
-                        'park'
-                    );
-                    const loop = route('foot:hikeFranchard') ?? [];
-                    w.go(
-                        w.since + random.range(10, 25),
-                        place('franchard'),
-                        { mode: 'walk', path: loop },
-                        'park'
-                    );
-                    w.switchTo(w.since + random.range(40, 70), 'park');
-                    w.go(
-                        w.since + random.range(30, 60),
-                        place('franchard'),
-                        { mode: 'walk', path: loop.slice().reverse() },
-                        'park'
-                    );
-                    w.go(
-                        w.since + random.range(15, 40),
-                        place(home),
-                        journey('franchard', home, 'car'),
-                        'home'
-                    );
+                    hike(w, m(random.range(8.5, 9.5)), home, random);
                 }
                 if (day.outings.includes('museum'))
                     museum(w, m(random.range(14, 15)), home, random);
@@ -546,7 +543,7 @@ export function buildAgenda(options: LifeOptions = {}): Agenda {
                 break;
             }
             case 'sick': {
-                if (random.bool(0.5)) {
+                if (random.bool(0.5) && !day.laidUp) {
                     // The pharmacy, round the corner.
                     w.go(m(random.range(11, 16)), place(bar), journey(home, bar, 'walk'), 'market');
                     w.go(
@@ -604,6 +601,22 @@ function museum(w: Writer, minute: number, home: PlaceKey, random: Random) {
             'home'
         );
     }
+}
+
+/** A day in Fontainebleau: the loop of the Franchard gorges, there and back. */
+function hike(w: Writer, minute: number, home: PlaceKey, random: Random) {
+    const loop = route('foot:hikeFranchard') ?? [];
+    const drive = Math.max(w.since + 20, minute);
+    w.go(drive, place('franchard'), journey(home, 'franchard', 'car'), 'park');
+    w.go(w.since + random.range(10, 25), place('franchard'), { mode: 'walk', path: loop }, 'park');
+    w.switchTo(w.since + random.range(40, 70), 'park');
+    w.go(
+        w.since + random.range(30, 60),
+        place('franchard'),
+        { mode: 'walk', path: loop.slice().reverse() },
+        'park'
+    );
+    w.go(w.since + random.range(15, 40), place(home), journey('franchard', home, 'car'), 'home');
 }
 
 /** A walk in a park: the Bois de Vincennes by bike, or round the corner. */
