@@ -17,3 +17,10 @@ npm install
 npm run dev      # dev server
 npm run build    # static build into buho-app/build/
 ```
+
+## License
+
+Buho's code is under the [MIT license](LICENSE). What it is built with keeps its own terms, in particular:
+
+- the [Garmin FIT SDK](https://developer.garmin.com/fit/), which reads the FIT files of a Garmin or Strava export, under Garmin's FIT Protocol License Agreement;
+- the borders, the city names and the demo's routes, credited in [NOTICE.txt](buho-app/static/geo/NOTICE.txt).
