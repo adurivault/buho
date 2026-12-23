@@ -16,9 +16,12 @@
  * segment — unrelated data that happens to share the word.
  */
 export interface RawMyActivityEntry {
-    /** Service label, e.g. "YouTube", "Search", "Maps". */
+    /** Service label, e.g. "YouTube", "Search", "Maps", in the account's language. */
     header?: string;
-    /** Verb + subject, e.g. "Watched <title>", "Searched for <query>". */
+    /**
+     * Verb + subject, e.g. "Watched <title>", "Searched for <query>", in the
+     * account's language: "Vous avez regardé <title>", "<title> angesehen".
+     */
     title?: string;
     titleUrl?: string;
     /** Channel (YouTube) or a secondary label, with its URL. */
@@ -32,7 +35,7 @@ export interface RawMyActivityEntry {
     time?: string;
     products?: string[];
     activityControls?: string[];
-    /** Provenance tags; the only one we keep is "From Google Ads". */
+    /** Provenance tags; the only one we keep is "From Google Ads", translated too. */
     details?: Array<{ name?: string }>;
     /**
      * Where Google thought you were. Coarse on purpose — the URL carries a

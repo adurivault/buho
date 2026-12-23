@@ -809,7 +809,7 @@ export const VIEWERS: Viewer[] = [
             },
             {
                 question: 'Does my account’s language matter?',
-                answer: 'Yes. In English, Buho tells a video you watched from a search you made. In another language every entry is there, in Google’s own words, but they are sorted by service only.',
+                answer: 'A little. In English, French, German, Spanish, Italian, Portuguese and Japanese, Buho tells a video you watched from one you liked. In another language it still finds your searches, but the videos keep Google’s own words.',
             },
             {
                 question: 'Does it show where I was?',
