@@ -78,7 +78,7 @@ export const MODULE_SHOTS: Record<ModuleId, Preview & { page: Shot }> = {
     listening: {
         page: page('listening'),
         main: constellation('listening'),
-        side: { file: 'listening-artists', focus: 'center' },
+        side: { file: 'listening-artists', focus: 'center top' },
     },
     positions: {
         page: page('positions'),

@@ -97,7 +97,7 @@ describe('source detail page', () => {
         );
         unmount();
 
-        renderSource(spotify);
+        renderSource(CATALOG_SOURCES.find((source) => source.id === 'deezer')!);
         expect(document.querySelector('.viewer')).toBeNull();
     });
 

@@ -20,7 +20,8 @@ describe('viewers', () => {
     test('each one opens an export of the catalog, and shows every module it fills', () => {
         for (const viewer of VIEWERS) {
             const fills = modulesFilledBy(viewerSource(viewer)).map((module) => module.id);
-            expect(viewer.parts.map((part) => part.module).sort()).toEqual([...fills].sort());
+            const shown = new Set(viewer.parts.map((part) => part.module));
+            expect([...shown].sort(), viewer.id).toEqual([...fills].sort());
         }
     });
 
@@ -75,6 +76,14 @@ describe('viewer page', () => {
         );
         expect(screen.queryByRole('button', { name: garmin.demo!.label })).not.toBeInTheDocument();
         expect(screen.getByText(/Ready to open/)).toBeInTheDocument();
+    });
+
+    test('two parts on one module share a single way into it', () => {
+        dataStore.loaded.listening = true;
+        renderViewer(viewerOf('spotify')!);
+        expect(document.querySelectorAll('.part')).toHaveLength(2);
+        expect(document.querySelectorAll('.words a')).toHaveLength(1);
+        expect(document.querySelectorAll('.open a')).toHaveLength(1);
     });
 
     test('someone with no export yet is sent to the page that says how to get it', () => {

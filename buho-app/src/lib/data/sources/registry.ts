@@ -48,7 +48,13 @@ export const SOURCE_PARSERS: SourceParser[] = [
 ];
 
 /** Only these are ever opened; everything else is an attachment. */
-const READABLE = /\.(json|jsonl|txt|gpx|tcx)$/i;
+const READABLE = /\.(json|jsonl|txt|gpx|tcx|xml)$/i;
+/**
+ * Opened for one file only, Apple Health's, which goes by a different name in
+ * every language. Any other, its medical twin first, is an attachment like the
+ * rest and not a file Buho failed to read.
+ */
+const APPLE_HEALTH_ONLY = /\.xml$/i;
 /**
  * Formats routed on their path alone, without a peek.
  *
@@ -60,13 +66,12 @@ const READABLE = /\.(json|jsonl|txt|gpx|tcx)$/i;
  * export Buho reads ships either; so is a `.jsonl`, which only Dawarich writes.
  *
  * Skipping the peek also saves opening every file twice, and a Garmin export
- * holds ten thousand of them. Apple Health's `export.xml` is named by Apple and
- * by nobody else. Apple Photos' `Photos.sqlite` is binary, as is the database
+ * holds ten thousand of them. Apple Photos' `Photos.sqlite` is binary, as is the database
  * behind Apple's Messages: a `.db`, or in an iPhone backup a file named after the
  * hash of its path.
  */
 const NO_PEEK =
-    /\.(fit|xlsx|gpx|tcx|jsonl)$|\.(fit|gpx|tcx|json)\.gz$|^export\.xml$|^Photos\.sqlite(-wal)?$|(\.db|^3d0d7e5fb2ce288813306e4d4636395e047a3d28)(-wal)?$/i;
+    /\.(fit|xlsx|gpx|tcx|jsonl)$|\.(fit|gpx|tcx|json)\.gz$|^Photos\.sqlite(-wal)?$|(\.db|^3d0d7e5fb2ce288813306e4d4636395e047a3d28)(-wal)?$/i;
 
 export function buildArchiveContext(entries: ImportEntry[]): ArchiveContext {
     const paths = entries.map((e) => e.path.toLowerCase());
@@ -114,7 +119,7 @@ export async function routeEntries(entries: ImportEntry[]): Promise<RoutingResul
         }
 
         if (!winner) {
-            unmatched.push(entry);
+            if (!APPLE_HEALTH_ONLY.test(entry.name)) unmatched.push(entry);
             continue;
         }
         const list = matched.get(winner);

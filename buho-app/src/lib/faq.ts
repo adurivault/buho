@@ -1,6 +1,7 @@
 import type { Path } from '$app/types';
 import { FEEDBACK_EMAIL, FEEDBACK_HREF } from '#lib/feedback.ts';
 import { SOURCE_HREF } from '#lib/repo.ts';
+import { VIEWERS } from '#lib/viewer/viewers.ts';
 
 /**
  * The questions people ask before they drop a file in, and after.
@@ -140,7 +141,10 @@ export const FAQ_GROUPS: FaqGroup[] = [
                 ],
                 links: [
                     { href: 'sources', label: 'Every export, and how to get it' },
-                    { href: 'viewer/garmin', label: 'Garmin data viewer' },
+                    ...VIEWERS.map(({ id, title }) => ({
+                        href: `viewer/${id}` as const,
+                        label: title,
+                    })),
                 ],
             },
             {

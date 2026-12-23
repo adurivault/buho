@@ -1,6 +1,7 @@
 import type { LocationSegment } from '#lib/types/positions.ts';
 import type {
     RawActivityEntry,
+    RawPosition,
     RawTimelineEntry,
     RawTimelinePathEntry,
     RawVisitEntry,
@@ -8,12 +9,30 @@ import type {
 import { haversineMeters, bearingDegrees } from '#lib/data/geo/haversine.ts';
 import { wallClock } from '#lib/utils/dates.ts';
 
-/** Parse a `"geo:lat,lon"` string. Returns null if malformed. */
-function parseGeo(geo: string | undefined | null): { lat: number; lon: number } | null {
-    if (!geo) return null;
-    const m = /^geo:(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/.exec(geo);
-    if (!m) return null;
-    return { lat: parseFloat(m[1]), lon: parseFloat(m[2]) };
+/** `geo:48.8566,2.3522` from an iPhone, `48.8566°, 2.3522°` from an Android phone. */
+const POSITION = /^(?:geo:)?(-?\d+(?:\.\d+)?)°?,\s*(-?\d+(?:\.\d+)?)°?$/;
+
+/** Read a position in either spelling. Returns null if malformed. */
+function parsePosition(raw: RawPosition | undefined | null): { lat: number; lon: number } | null {
+    const text = typeof raw === 'object' ? raw?.latLng : raw;
+    const m = typeof text === 'string' ? POSITION.exec(text) : null;
+    return m && { lat: parseFloat(m[1]), lon: parseFloat(m[2]) };
+}
+
+/** Android's constants in an iPhone's words: `IN_BUS` is "in bus", `INFERRED_HOME` "Inferred Home". */
+const CONSTANT = /^[A-Z]+(?:_[A-Z]+)*$/;
+
+function activityLabel(type: string | undefined): string | null {
+    if (type === undefined) return null;
+    return CONSTANT.test(type) ? type.toLowerCase().replaceAll('_', ' ') : type;
+}
+
+function placeLabel(type: string | undefined): string | null {
+    if (type === undefined) return null;
+    if (!CONSTANT.test(type)) return type;
+    return type
+        .toLowerCase()
+        .replace(/(^|_)([a-z])/g, (_, gap, c) => (gap && ' ') + c.toUpperCase());
 }
 
 /**
@@ -29,10 +48,17 @@ function parseOffsetMinutes(iso: string): number | null {
     return sign * (parseInt(m[2], 10) * 60 + parseInt(m[3], 10));
 }
 
+/** The local offset Android writes beside a visit or an activity, null elsewhere. */
+function statedOffset(entry: RawTimelineEntry): number | null {
+    const minutes = (entry as { startTimeTimezoneUtcOffsetMinutes?: unknown })
+        .startTimeTimezoneUtcOffsetMinutes;
+    return typeof minutes === 'number' ? minutes : null;
+}
+
 interface EntryRecord {
     startMs: number;
     endMs: number;
-    offsetMinutes: number | null; // explicit local offset, or null for `Z`
+    offsetMinutes: number | null; // explicit local offset, or null when the entry states none
     entry: RawTimelineEntry;
 }
 
@@ -49,7 +75,8 @@ function speedKmh(meters: number, seconds: number): number | null {
 }
 
 /**
- * Parse a Google Timeline export into flat location segments.
+ * Parse a Google Timeline export into flat location segments, from either phone
+ * (`types.ts` sets the two spellings side by side).
  *
  * Three entry types become segments:
  *   - `visit`        → one `stationary` segment (position = placeLocation)
@@ -64,6 +91,10 @@ function speedKmh(meters: number, seconds: number): number | null {
  * recent local offset seen on a neighbouring offset-bearing entry (entries are
  * processed in chronological order) and apply it to the UTC points.
  *
+ * Android states the local offset in a field of its own, on visits and
+ * activities only. Where a file has it, it is the one that counts, and a path
+ * takes its neighbour's just the same, whatever offset its times are written in.
+ *
  * @throws {Error} if jsonData is null, undefined, or not an array.
  */
 export function parseTimelineData(jsonData: RawTimelineEntry[]): LocationSegment[] {
@@ -76,6 +107,7 @@ export function parseTimelineData(jsonData: RawTimelineEntry[]): LocationSegment
 
     // Build chronological records. Every entry with a valid startTime feeds the
     // offset chain, even timelineMemory, so the carried offset stays accurate.
+    const statesOffsets = jsonData.some((entry) => statedOffset(entry) !== null);
     const records: EntryRecord[] = [];
     for (const entry of jsonData) {
         const e = entry as { startTime?: string; endTime?: string };
@@ -86,7 +118,7 @@ export function parseTimelineData(jsonData: RawTimelineEntry[]): LocationSegment
         records.push({
             startMs,
             endMs: Number.isFinite(endMs) ? endMs : startMs,
-            offsetMinutes: parseOffsetMinutes(e.startTime),
+            offsetMinutes: statesOffsets ? statedOffset(entry) : parseOffsetMinutes(e.startTime),
             entry,
         });
     }
@@ -104,7 +136,7 @@ export function parseTimelineData(jsonData: RawTimelineEntry[]): LocationSegment
 
         if ('visit' in entry) {
             const tc = (entry as RawVisitEntry).visit?.topCandidate;
-            const loc = parseGeo(tc?.placeLocation);
+            const loc = parsePosition(tc?.placeLocation);
             if (!loc) continue;
             const timestamp = wallClock(startMs, eff);
             segments.push({
@@ -117,8 +149,8 @@ export function parseTimelineData(jsonData: RawTimelineEntry[]): LocationSegment
                 lon: loc.lon,
                 segmentType: 'stationary',
                 activityType: null,
-                semanticType: tc?.semanticType ?? null,
-                placeId: tc?.placeID ?? null,
+                semanticType: placeLabel(tc?.semanticType),
+                placeId: tc?.placeID ?? tc?.placeId ?? null,
                 distanceMeters: null,
                 speedKmh: null,
                 azimuthDegrees: null,
@@ -126,11 +158,10 @@ export function parseTimelineData(jsonData: RawTimelineEntry[]): LocationSegment
             });
         } else if ('activity' in entry) {
             const activity = (entry as RawActivityEntry).activity;
-            const loc = parseGeo(activity?.start);
+            const loc = parsePosition(activity?.start);
             if (!loc) continue;
-            const endLoc = parseGeo(activity?.end);
-            const routed =
-                activity?.distanceMeters != null ? parseFloat(activity.distanceMeters) : NaN;
+            const endLoc = parsePosition(activity?.end);
+            const routed = Number(activity?.distanceMeters ?? NaN);
             const dur = durationSeconds(startMs, endMs);
             const timestamp = wallClock(startMs, eff);
             segments.push({
@@ -142,7 +173,7 @@ export function parseTimelineData(jsonData: RawTimelineEntry[]): LocationSegment
                 lat: loc.lat,
                 lon: loc.lon,
                 segmentType: 'moving',
-                activityType: activity?.topCandidate?.type ?? null,
+                activityType: activityLabel(activity?.topCandidate?.type),
                 semanticType: null,
                 placeId: null,
                 // Distance is derived from the raw GPS path only; the routed
@@ -159,17 +190,20 @@ export function parseTimelineData(jsonData: RawTimelineEntry[]): LocationSegment
             const path = (entry as RawTimelinePathEntry).timelinePath ?? [];
             const points = path
                 .map((p) => ({
-                    offsetMin: parseInt(p.durationMinutesOffsetFromStartTime ?? '', 10),
-                    geo: parseGeo(p.point),
+                    ms: p.time
+                        ? new Date(p.time).getTime()
+                        : startMs +
+                          parseInt(p.durationMinutesOffsetFromStartTime ?? '', 10) * 60_000,
+                    geo: parsePosition(p.point),
                 }))
-                .filter((p) => Number.isFinite(p.offsetMin) && p.geo !== null)
-                .sort((a, b) => a.offsetMin - b.offsetMin);
+                .filter((p) => Number.isFinite(p.ms) && p.geo !== null)
+                .sort((a, b) => a.ms - b.ms);
 
             for (let i = 0; i < points.length; i++) {
                 const cur = points[i];
                 const next = points[i + 1];
-                const pointMs = startMs + cur.offsetMin * 60_000;
-                const nextMs = next ? startMs + next.offsetMin * 60_000 : endMs;
+                const pointMs = cur.ms;
+                const nextMs = next ? next.ms : endMs;
                 const legDur = durationSeconds(pointMs, nextMs);
                 // Distance is the raw path leg to the next point (the last point
                 // has none). The path is the single distance source, so there is
