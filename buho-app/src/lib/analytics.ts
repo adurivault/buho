@@ -347,10 +347,24 @@ export function trackChunkFailure(error: unknown): void {
     });
 }
 
+/**
+ * The browser saying a resize took more than one frame to settle: an element we
+ * measure changed size because of another one we had just measured. Nothing threw
+ * and the next frame delivers the rest, but it reaches `window.onerror` all the
+ * same, with no error object and the page's own address for a file. Recognised by
+ * its message, which every engine words from the same spec; the message is still
+ * never sent.
+ */
+function isResizeNotice(event: ErrorEvent): boolean {
+    return !event.error && event.message.startsWith('ResizeObserver loop');
+}
+
 export function initErrorTracking(): void {
     if (typeof window === 'undefined') return;
 
     window.addEventListener('error', (event) => {
+        if (isResizeNotice(event)) return;
+
         // A script from *another origin* throwing — a browser extension, an
         // injected tag, anything the visitor's own setup put on the page. The
         // browser censors all of it for us: no error object, no filename, and a

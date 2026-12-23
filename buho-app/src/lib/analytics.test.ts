@@ -257,6 +257,20 @@ describe('error tracking', () => {
         expect(track.mock.calls[0][0]).toBe('third-party-error');
     });
 
+    it.each([
+        'ResizeObserver loop completed with undelivered notifications.',
+        // Older Chromium
+        'ResizeObserver loop limit exceeded',
+    ])('does not count a layout that took two frames to settle as a crash: %s', (message) => {
+        const track = useTracker();
+        initErrorTracking();
+        window.dispatchEvent(
+            new ErrorEvent('error', { message, filename: 'https://buho-app.com/calendar' })
+        );
+
+        expect(track).not.toHaveBeenCalled();
+    });
+
     it('reports our own errors with a name, a chunk and a position', () => {
         const track = useTracker();
         initErrorTracking();
